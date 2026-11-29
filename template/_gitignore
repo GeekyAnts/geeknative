@@ -5,6 +5,9 @@ node_modules/
 .geeknative/logs/
 *.geeknative-new
 
+# geeknative npm cache
+.geeknative/npm-cache
+
 # iOS
 apps/ios/.build/
 apps/ios/App/Generated/AppSecrets.swift
