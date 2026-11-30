@@ -7,7 +7,7 @@ Each app has its own `AGENTS.md` with these conventions, for agents working in t
 
 ## iOS
 
-**Stack:** SwiftUI and Observation (`@Observable`), iOS 17 and later. Swift 6 language mode, with code isolated to the main actor by default: background work is marked `nonisolated` or `@concurrent` explicitly. Swift Testing for tests. No third-party dependencies.
+**Stack:** SwiftUI and Observation (`@Observable`), iOS 17 and later. Swift 6 language mode, with code isolated to the main actor by default: background work is marked `nonisolated` or `@concurrent` explicitly. Swift Testing for tests. `InjectionLite` is linked for Debug simulator hot reload (`make run-ios HOT=1`) and compiles out of Release builds; no runtime third-party dependencies ship in Release.
 
 **Project:** `apps/ios/App.xcodeproj` uses synchronized folders for `App/`, `AppTests/` and `AppUITests/`, so new files are picked up without editing `project.pbxproj`. Build settings live in `Config/*.xcconfig`:
 
@@ -20,13 +20,13 @@ Each app has its own `AGENTS.md` with these conventions, for agents working in t
 | `AppUITests.xcconfig` | The UI test target (XCUITest), which launches the app and taps through it. Not main-actor isolated by default, so UI test methods are marked `@MainActor`. |
 | `Identity.xcconfig` | Generated from `contracts/app.json` |
 
-**Patterns:** a screen is `struct NotesScreen: View`; it holds its `@Observable final class NotesViewModel` in `@State`; data goes through `protocol NotesRepository`; dependencies come from `@Environment(AppContainer.self)`. Navigation is one `NavigationStack` in `RootView`: add a case to `Route` and handle it in `navigationDestination`. Each screen has a `#Preview` using `AppContainer.preview()` or in-memory repositories.
+**Patterns:** a screen is `struct NotesScreen: View`; it holds its `@Observable final class NotesViewModel` in `@State`, and carries `@ObserveInjection private var injection` plus `.enableInjection()` (`Core/HotReload.swift`) so `make run-ios HOT=1` refreshes `body` in place; data goes through `protocol NotesRepository`; dependencies come from `@Environment(AppContainer.self)`. Navigation is one `NavigationStack` in `RootView`: add a case to `Route` and handle it in `navigationDestination`. Each screen has a `#Preview` using `AppContainer.preview()` or in-memory repositories.
 
 **Environment:** `APP_ENVIRONMENT` is `development` in Debug and `production` in Release. It becomes an `APP_ENV_<name>` compilation condition that the generated `AppEnvironment.current` reads. See [config.json](/docs/reference/contracts/#configjson).
 
 **Appearance:** `RootView` applies the chosen appearance to the windows themselves, so sheets and alerts follow it too.
 
-**Commands:** `make check-ios` (build, unit tests and UI tests on a simulator), `make run-ios`, `make run-all` (web, plus a key to launch this simulator), or `open apps/ios/App.xcodeproj`.
+**Commands:** `make check-ios` (build, unit tests and UI tests on a simulator), `make run-ios` (`HOT=1` for live SwiftUI hot reload), `make run-all` (web, plus a key to launch this simulator), or `open apps/ios/App.xcodeproj`.
 
 **Gotchas:** adding a Swift package changes the project file, so the agent asks you first.
 
@@ -44,7 +44,7 @@ Each app has its own `AGENTS.md` with these conventions, for agents working in t
 
 **Appearance:** `MainActivity` themes the whole app from the stored appearance, waits for it to load before the first frame, and keeps the system bar icons readable.
 
-**Commands:** `make check-android` (build and unit tests), `make run-android`, `make run-all` (web, plus a key to launch this emulator or device), or open `apps/android` in Android Studio for previews.
+**Commands:** `make check-android` (build and unit tests), `make run-android` (`HOT=1` for live Compose hot reload on API 26 or later), `make run-all` (web, plus a key to launch this emulator or device), or open `apps/android` in Android Studio for previews.
 
 ## Web
 
