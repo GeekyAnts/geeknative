@@ -24,6 +24,9 @@ jobs:
       - name: Install CLI dependencies
         working-directory: ${{ github.workspace }}
         run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
       - name: Run the CLI test suite
         run: npm test
       - name: Run the publish and showcase script tests
@@ -42,6 +45,9 @@ jobs:
       - name: Install CLI dependencies
         working-directory: ${{ github.workspace }}
         run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
       - name: Create a project from the template and check it
         run: npm run smoke -- contracts web
 
@@ -61,6 +67,9 @@ jobs:
       - name: Install CLI dependencies
         working-directory: ${{ github.workspace }}
         run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Type-check, test and build
@@ -93,6 +102,9 @@ jobs:
       - name: Install CLI dependencies
         working-directory: ${{ github.workspace }}
         run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -130,6 +142,9 @@ jobs:
       - name: Install CLI dependencies
         working-directory: ${{ github.workspace }}
         run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
       - name: Show Xcode version
         run: xcodebuild -version
       - name: Build and run tests on a simulator

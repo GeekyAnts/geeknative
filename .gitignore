@@ -7,6 +7,9 @@ packages/geeknative/template/
 # Build output and local state from developing the template in place
 template/node_modules/
 template/logic/target/
+template/apps/ios/App/Generated/Rust/
+template/apps/android/app/src/main/jniLibs/
+template/apps/web/src/generated/logic/*.wasm
 template/package-lock.json
 template/.geeknative/logs/
 template/apps/ios/.build/

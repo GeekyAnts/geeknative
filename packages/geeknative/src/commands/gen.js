@@ -6,16 +6,75 @@ import { generateAll, staleFiles } from '../codegen/index.js'
 import { LEGACY_APP_ICON } from '../codegen/assets.js'
 import { writeIfChanged } from '../lib/fsutil.js'
 import { CliError, log } from '../lib/log.js'
+import { orchestrate } from '../logic/orchestrate.js'
 
 /**
- * Regenerates platform code from contracts/. With `check`, writes nothing and fails if
- * anything is out of date (used by `geeknative check`).
+ * Regenerates platform code from contracts/ and, when logic/ is present, the shared Rust crate.
+ * With `check`, writes no generated source and fails if anything is out of date.
+ * Gitignored secret files are still written. Named platforms also receive their compiled libraries.
+ * `platforms` is `ios`, `android`, and/or `web`. Plain gen does not cross-compile.
  * @param {string} root
- * @param {{ check?: boolean, quiet?: boolean }} [options]
+ * @param {{ check?: boolean, quiet?: boolean, platforms?: string[] }} [options]
  * @returns {{ changed: string[], removed: string[] }}
  */
-export function gen(root, { check = false, quiet = false } = {}) {
+export function gen(root, { check = false, quiet = false, platforms = [] } = {}) {
   const { outputs, warnings, assetWarnings } = generateAll(root)
+  const contracts = apply(root, outputs, { check })
+  if (check && contracts.changed.length) failOutOfDate(contracts.changed)
+
+  const logic = orchestrate(root, { platforms, quiet })
+  const bindings = apply(root, logic.sources, { check })
+  const produced = new Set([
+    ...outputs.map((output) => output.path),
+    ...logic.sources.map((output) => output.path),
+    ...logic.kept,
+  ])
+  const removed = staleFiles(root, produced)
+
+  let iconSource = 'assets/icon.png'
+  try {
+    iconSource = `assets/${readApp(root).icon.image}`
+  } catch {
+    // generateAll already reported the contract error when the file was the problem.
+  }
+  const legacyIcon = path.join(root, LEGACY_APP_ICON)
+  const ownsLauncher = existsSync(path.join(root, iconSource))
+  if (ownsLauncher && existsSync(legacyIcon) && !removed.includes(LEGACY_APP_ICON)) {
+    removed.push(LEGACY_APP_ICON)
+  }
+
+  if (check && (bindings.changed.length || removed.length)) {
+    failOutOfDate([...bindings.changed, ...removed])
+  }
+  if (!check) {
+    for (const file of removed) {
+      rmSync(path.join(root, file), { recursive: file === LEGACY_APP_ICON, force: true })
+    }
+  }
+
+  if (!quiet) {
+    for (const warning of warnings) log.warn('secrets', warning)
+    for (const warning of assetWarnings) log.warn('assets', warning)
+    const changed = check ? [] : [...contracts.changed, ...bindings.changed]
+    if (check) log.ok('contracts', 'valid, generated files up to date')
+    else if (changed.length || removed.length) {
+      log.ok('gen', `${changed.length} file${changed.length === 1 ? '' : 's'} updated${removed.length ? `, ${removed.length} removed` : ''}`)
+      for (const file of [...changed, ...removed]) log.detail(file)
+    } else log.ok('gen', 'already up to date')
+    if (logic.binaries.length && !check) {
+      log.ok('logic', `${logic.binaries.length} ${logic.binaries.length === 1 ? 'library' : 'libraries'}`)
+      for (const file of logic.binaries) log.detail(file)
+    }
+  }
+  return { changed: check ? [] : [...contracts.changed, ...bindings.changed], removed: check ? [] : removed }
+}
+
+/**
+ * @param {string} root
+ * @param {{ path: string, content: string | Buffer, local?: boolean }[]} outputs
+ * @param {{ check: boolean }} options
+ */
+function apply(root, outputs, { check }) {
   /** @type {string[]} */
   const changed = []
   for (const output of outputs) {
@@ -34,38 +93,12 @@ export function gen(root, { check = false, quiet = false } = {}) {
       changed.push(output.path)
     }
   }
-  const removed = staleFiles(root, new Set(outputs.map((o) => o.path)))
-  const legacyIcon = path.join(root, LEGACY_APP_ICON)
-  let iconSource = 'assets/icon.png'
-  try {
-    iconSource = `assets/${readApp(root).icon.image}`
-  } catch {
-    // generateAll already reported the contract error when the file was the problem.
-  }
-  const ownsLauncher = existsSync(path.join(root, iconSource))
-  if (!check) {
-    for (const file of removed) rmSync(path.join(root, file), { force: true })
-    if (ownsLauncher && existsSync(legacyIcon)) {
-      rmSync(legacyIcon, { recursive: true, force: true })
-      if (!removed.includes(LEGACY_APP_ICON)) removed.push(LEGACY_APP_ICON)
-    }
-  } else if (ownsLauncher && existsSync(legacyIcon) && !removed.includes(LEGACY_APP_ICON)) {
-    removed.push(LEGACY_APP_ICON)
-  }
+  return { changed }
+}
 
-  if (check && (changed.length || removed.length)) {
-    throw new CliError(
-      `Generated files are out of date:\n${[...changed, ...removed].map((f) => `  ${f}`).join('\n')}\nRun \`make gen\`, and never edit generated files by hand.`,
-    )
-  }
-  if (!quiet) {
-    for (const warning of warnings) log.warn('secrets', warning)
-    for (const warning of assetWarnings) log.warn('assets', warning)
-    if (check) log.ok('contracts', 'valid, generated files up to date')
-    else if (changed.length || removed.length) {
-      log.ok('gen', `${changed.length} file${changed.length === 1 ? '' : 's'} updated${removed.length ? `, ${removed.length} removed` : ''}`)
-      for (const file of [...changed, ...removed]) log.detail(file)
-    } else log.ok('gen', 'already up to date')
-  }
-  return { changed, removed }
+/** @param {string[]} files */
+function failOutOfDate(files) {
+  throw new CliError(
+    `Generated files are out of date:\n${files.map((f) => `  ${f}`).join('\n')}\nRun \`make gen\`, and never edit generated files by hand.`,
+  )
 }
