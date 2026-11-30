@@ -8,7 +8,7 @@ import { assertIdentifier, OUT, xcodeJson } from './util.js'
 
 const SOURCE = 'assets'
 
-/** @typedef {{ path: string, content: string | Buffer }} Output */
+/** @typedef {{ path: string, content: string | Buffer, local?: boolean }} Output */
 /** @typedef {'images' | 'videos' | 'documents'} Group */
 /** @typedef {{ group: Group, name: string, file: string, data: Buffer }} Asset */
 
@@ -328,6 +328,15 @@ function source(png, where, min) {
   return { where, min, png: png.toString('base64') }
 }
 
+/**
+ * Launcher rasters are drawn on the machine that runs gen. Sharp's PNG bytes differ across
+ * operating systems, so these files are written locally and never compared or committed.
+ * @param {string} file
+ * @param {Buffer} content
+ * @returns {Output}
+ */
+const raster = (file, content) => ({ path: file, content, local: true })
+
 /** @param {RenderedIcons} rendered */
 function iconFiles(rendered) {
   const catalog = `${OUT.iosGenerated}/AppIcon.xcassets`
@@ -352,33 +361,33 @@ function iconFiles(rendered) {
   for (const slot of IOS_SLOTS) {
     if (written.has(slot.px)) continue
     written.add(slot.px)
-    outputs.push({ path: `${set}/icon-${slot.px}.png`, content: Buffer.from(rendered.ios[String(slot.px)], 'base64') })
+    outputs.push(raster(`${set}/icon-${slot.px}.png`, Buffer.from(rendered.ios[String(slot.px)], 'base64')))
   }
 
   for (const [density, size] of LAUNCHER_DENSITIES) {
     const png = Buffer.from(rendered.launcher[String(size)], 'base64')
-    outputs.push({ path: `${OUT.androidRes}/mipmap-${density}/ic_launcher.png`, content: png })
-    outputs.push({ path: `${OUT.androidRes}/mipmap-${density}/ic_launcher_round.png`, content: png })
+    outputs.push(raster(`${OUT.androidRes}/mipmap-${density}/ic_launcher.png`, png))
+    outputs.push(raster(`${OUT.androidRes}/mipmap-${density}/ic_launcher_round.png`, png))
   }
-  outputs.push({ path: PLAY_STORE_ICON, content: Buffer.from(rendered.playStore, 'base64') })
-  outputs.push({ path: FAVICON, content: Buffer.from(rendered.favicon, 'base64') })
+  outputs.push(raster(PLAY_STORE_ICON, Buffer.from(rendered.playStore, 'base64')))
+  outputs.push(raster(FAVICON, Buffer.from(rendered.favicon, 'base64')))
 
   for (const [density, size] of ADAPTIVE_DENSITIES) {
-    outputs.push({
-      path: `${OUT.androidRes}/mipmap-${density}/ic_launcher_foreground.png`,
-      content: Buffer.from(rendered.foreground[String(size)], 'base64'),
-    })
+    outputs.push(raster(
+      `${OUT.androidRes}/mipmap-${density}/ic_launcher_foreground.png`,
+      Buffer.from(rendered.foreground[String(size)], 'base64'),
+    ))
     if (rendered.background) {
-      outputs.push({
-        path: `${OUT.androidRes}/mipmap-${density}/ic_launcher_background.png`,
-        content: Buffer.from(rendered.background[String(size)], 'base64'),
-      })
+      outputs.push(raster(
+        `${OUT.androidRes}/mipmap-${density}/ic_launcher_background.png`,
+        Buffer.from(rendered.background[String(size)], 'base64'),
+      ))
     }
     if (rendered.monochrome) {
-      outputs.push({
-        path: `${OUT.androidRes}/mipmap-${density}/ic_launcher_monochrome.png`,
-        content: Buffer.from(rendered.monochrome[String(size)], 'base64'),
-      })
+      outputs.push(raster(
+        `${OUT.androidRes}/mipmap-${density}/ic_launcher_monochrome.png`,
+        Buffer.from(rendered.monochrome[String(size)], 'base64'),
+      ))
     }
   }
 

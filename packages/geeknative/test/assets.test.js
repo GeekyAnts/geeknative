@@ -160,6 +160,33 @@ test('icon validation rejects a bad master and a short adaptive layer', async ()
   assert.throws(() => launcherOutputs(dir), /needs foreground\.png and background\.png/)
 })
 
+test('launcher images are written by check and are not compared', async () => {
+  const dir = tempProject()
+  put(dir, 'assets/icon.png', await png(1024, 1024))
+  const rendered = launcherOutputs(dir)
+  assert.ok(rendered.outputs.find((item) => item.path.endsWith('icon-1024.png'))?.local)
+  assert.ok(rendered.outputs.find((item) => item.path.endsWith('favicon.ico'))?.local)
+  assert.ok(!rendered.outputs.find((item) => item.path.endsWith('Contents.json'))?.local)
+  gen(dir, { quiet: true })
+  for (const relative of [
+    'apps/ios/App/Generated/AppIcon.xcassets/AppIcon.appiconset/icon-1024.png',
+    'apps/android/app/src/main/res/mipmap-mdpi/ic_launcher.png',
+    'apps/android/app/src/main/ic_launcher-playstore.png',
+    'apps/web/public/favicon.ico',
+  ]) {
+    rmSync(path.join(dir, relative))
+  }
+  assert.doesNotThrow(() => gen(dir, { check: true, quiet: true }))
+  for (const relative of [
+    'apps/ios/App/Generated/AppIcon.xcassets/AppIcon.appiconset/icon-1024.png',
+    'apps/android/app/src/main/res/mipmap-mdpi/ic_launcher.png',
+    'apps/android/app/src/main/ic_launcher-playstore.png',
+    'apps/web/public/favicon.ico',
+  ]) {
+    assert.ok(existsSync(path.join(dir, relative)), relative)
+  }
+})
+
 test('a project with no assets/ does not warn about the icon', () => {
   const { warnings, outputs } = launcherOutputs(tempProject())
   assert.deepEqual(warnings, [])

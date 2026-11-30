@@ -18,7 +18,15 @@ template/apps/android/local.properties
 # Secrets: values from .env that gen inlines into the mobile apps
 template/.env
 template/apps/ios/App/Generated/AppSecrets.swift
+template/apps/ios/App/Generated/AppIcon.xcassets/AppIcon.appiconset/*.png
 template/apps/android/app/src/main/kotlin/app/generated/AppSecrets.kt
+template/apps/android/app/src/main/ic_launcher-playstore.png
+template/apps/android/app/src/main/res/mipmap-*/ic_launcher.png
+template/apps/android/app/src/main/res/mipmap-*/ic_launcher_round.png
+template/apps/android/app/src/main/res/mipmap-*/ic_launcher_foreground.png
+template/apps/android/app/src/main/res/mipmap-*/ic_launcher_background.png
+template/apps/android/app/src/main/res/mipmap-*/ic_launcher_monochrome.png
+template/apps/web/public/favicon.ico
 template/apps/web/.output/
 template/apps/web/.tanstack/
 template/apps/web/.nitro/

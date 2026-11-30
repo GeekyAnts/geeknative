@@ -430,7 +430,7 @@ function projectWithSecret(env) {
 test('secrets: the template declares none, so no secret files or local outputs exist', () => {
   const { outputs, warnings } = generateAll(TEMPLATE)
   assert.deepEqual(warnings, [])
-  assert.ok(outputs.every((o) => !o.local))
+  assert.ok(outputs.filter((o) => o.local).every((o) => /\.(png|ico)$/.test(o.path)))
   assert.ok(!outputs.some((o) => /AppSecrets|secrets\.server|\.env\.example/.test(o.path)))
 })
 
