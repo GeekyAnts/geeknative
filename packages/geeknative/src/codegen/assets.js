@@ -29,17 +29,19 @@ const GROUP_TYPE = {
  * Runtime files under assets/. Missing assets/ is an empty set: icon generation
  * has its own rules, and a project can have no photos yet.
  * @param {string} root
+ * @param {string[]} [allowed] PNG paths named by contracts/app.json, relative to assets/
  * @returns {Asset[]}
  */
-export function readRuntimeAssets(root) {
+export function readRuntimeAssets(root, allowed = []) {
   const dir = path.join(root, 'assets')
   if (!existsSync(dir)) return []
+  const allowedTop = new Set(allowed.filter(Boolean).map((file) => file.split('/')[0]))
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name.startsWith('.')) continue
     const known =
       entry.name in GROUPS ||
-      (entry.isDirectory() && entry.name === 'android') ||
-      (entry.isFile() && entry.name === 'icon.png')
+      (entry.isDirectory() && (entry.name === 'android' || allowedTop.has(entry.name))) ||
+      (entry.isFile() && (entry.name === 'icon.png' || allowedTop.has(entry.name)))
     if (!known) {
       const hint =
         entry.name === 'fonts'
@@ -247,10 +249,11 @@ const LAUNCHER_PNGS = [
  * Only when assets/icon.png exists: a project that has not adopted the master icon keeps its own.
  * Only paths that exist are returned, so a missing file is not reported as stale.
  * @param {string} root
+ * @param {string} [source] master icon, relative to the project
  * @returns {string[]}
  */
-export function ownedIconFiles(root) {
-  if (!existsSync(path.join(root, 'assets', 'icon.png'))) return []
+export function ownedIconFiles(root, source = 'assets/icon.png') {
+  if (!existsSync(path.join(root, source))) return []
   /** @type {string[]} */
   const candidates = []
   for (const [density] of LAUNCHER_DENSITIES) {
@@ -270,44 +273,72 @@ export function ownedIconFiles(root) {
   return candidates.filter((file) => existsSync(path.join(root, file)))
 }
 
-const MISSING_ICON = 'assets/icon.png is missing, so the current app icon was left in place.'
+/** Paths used when contracts/app.json has no icon object. Keeps today's files. */
+const DEFAULT_ICON = {
+  image: 'icon.png',
+  imageSet: false,
+  ios: 'icon.png',
+  iosSet: false,
+  android: 'icon.png',
+  androidSet: false,
+  foreground: 'android/foreground.png',
+  foregroundSet: false,
+  background: 'android/background.png',
+  backgroundSet: false,
+  monochrome: 'android/monochrome.png',
+  monochromeSet: false,
+  favicon: /** @type {string | null} */ (null),
+}
 
 /**
  * Reads the master icon and the optional Android layers.
- * No icon.png means no launcher outputs: the project's existing icon stays.
+ * No master icon means no launcher outputs: the project's existing icon stays.
+ * A path the contract names and that is missing is an error.
  * @param {string} root
+ * @param {typeof DEFAULT_ICON} [icon]
  * @returns {{ warnings: string[], outputs: Output[] }}
  */
-export function launcherOutputs(root) {
+export function launcherOutputs(root, icon = DEFAULT_ICON) {
   const hasAssets = existsSync(path.join(root, 'assets'))
-  const iconFile = path.join(root, 'assets', 'icon.png')
-  const icon = existsSync(iconFile) ? readFileSync(iconFile) : null
-
-  const layer = (/** @type {string} */ name) => {
-    const file = path.join(root, 'assets', 'android', name)
-    return existsSync(file) ? readFileSync(file) : null
+  const load = (/** @type {string} */ relative, /** @type {boolean} */ explicit) => {
+    const file = path.join(root, 'assets', relative)
+    if (!existsSync(file)) {
+      if (explicit) throw new CliError(`assets/${relative} is missing.`)
+      return null
+    }
+    return readFileSync(file)
   }
-  const foreground = layer('foreground.png')
-  const background = layer('background.png')
-  const monochrome = layer('monochrome.png')
+  const shared = load(icon.image, icon.imageSet)
+  const ios = icon.iosSet ? load(icon.ios, true) : shared
+  const android = icon.androidSet ? load(icon.android, true) : shared
+  const favicon = icon.favicon ? load(icon.favicon, true) : null
+  const foreground = load(icon.foreground, icon.foregroundSet)
+  const background = load(icon.background, icon.backgroundSet)
+  const monochrome = load(icon.monochrome, icon.monochromeSet)
   if (Boolean(foreground) !== Boolean(background)) {
-    throw new CliError(
-      foreground ? 'assets/android/background.png is missing.' : 'assets/android/foreground.png is missing.',
-    )
+    throw new CliError(`assets/${foreground ? icon.background : icon.foreground} is missing.`)
   }
   if (monochrome && !foreground) {
-    throw new CliError('assets/android/monochrome.png needs foreground.png and background.png.')
+    throw new CliError(`assets/${icon.monochrome} needs ${path.basename(icon.foreground)} and ${path.basename(icon.background)}.`)
   }
-  if (!icon) {
-    if (foreground) throw new CliError('assets/android/ needs assets/icon.png.')
-    return { warnings: hasAssets ? [MISSING_ICON] : [], outputs: [] }
+  if (!ios || !android) {
+    if (foreground) throw new CliError(`assets/${path.dirname(icon.foreground)}/ needs assets/${icon.image}.`)
+    if (icon.imageSet || icon.iosSet || icon.androidSet || icon.favicon) {
+      throw new CliError(`assets/${shared ? icon.android : icon.image} is missing.`)
+    }
+    const warning = `assets/${icon.image} is missing, so the current app icon was left in place.`
+    return { warnings: hasAssets ? [warning] : [], outputs: [] }
   }
 
+  const faviconBuf = favicon ?? shared ?? android
+  const faviconPath = icon.favicon ?? (shared ? icon.image : icon.android)
   const rendered = renderIcons({
-    icon: source(icon, 'assets/icon.png', 1024),
-    foreground: foreground ? source(foreground, 'assets/android/foreground.png', 432) : null,
-    background: background ? source(background, 'assets/android/background.png', 432) : null,
-    monochrome: monochrome ? source(monochrome, 'assets/android/monochrome.png', 432) : null,
+    icon: source(android, `assets/${icon.android}`, 1024),
+    iosIcon: icon.ios === icon.android ? null : source(ios, `assets/${icon.ios}`, 1024),
+    faviconIcon: faviconPath === icon.android ? null : source(faviconBuf, `assets/${faviconPath}`, icon.favicon ? 32 : 1024),
+    foreground: foreground ? source(foreground, `assets/${icon.foreground}`, 432) : null,
+    background: background ? source(background, `assets/${icon.background}`, 432) : null,
+    monochrome: monochrome ? source(monochrome, `assets/${icon.monochrome}`, 432) : null,
     ios: [...new Set(IOS_SLOTS.map((slot) => slot.px))],
     iosOpaque: [1024],
     launcher: LAUNCHER_DENSITIES.map(([, size]) => size),
@@ -316,7 +347,7 @@ export function launcherOutputs(root) {
     adaptive: ADAPTIVE_DENSITIES.map(([, size]) => size),
   })
 
-  return { warnings: [], outputs: iconFiles(rendered) }
+  return { warnings: [], outputs: iconFiles(rendered, `assets/${icon.image}`) }
 }
 
 /**
@@ -337,8 +368,8 @@ function source(png, where, min) {
  */
 const raster = (file, content) => ({ path: file, content, local: true })
 
-/** @param {RenderedIcons} rendered */
-function iconFiles(rendered) {
+/** @param {RenderedIcons} rendered @param {string} from */
+function iconFiles(rendered, from) {
   const catalog = `${OUT.iosGenerated}/AppIcon.xcassets`
   const set = `${catalog}/AppIcon.appiconset`
   /** @type {Output[]} */
@@ -393,14 +424,14 @@ function iconFiles(rendered) {
 
   const backgroundRef = rendered.background ? '@mipmap/ic_launcher_background' : '@color/ic_launcher_background'
   const monoRef = rendered.monochrome ? '@mipmap/ic_launcher_monochrome' : null
-  const xml = adaptiveXml(backgroundRef, monoRef)
+  const xml = adaptiveXml(backgroundRef, monoRef, from)
   outputs.push({ path: `${OUT.androidRes}/mipmap-anydpi-v26/ic_launcher.xml`, content: xml })
   outputs.push({ path: `${OUT.androidRes}/mipmap-anydpi-v26/ic_launcher_round.xml`, content: xml })
   if (rendered.backgroundColor) {
     outputs.push({
       path: `${OUT.androidRes}/values/generated_ic_launcher_background.xml`,
       content: `<?xml version="1.0" encoding="utf-8"?>
-<!-- GENERATED by geeknative from assets/icon.png. Do not edit: change the asset, then run \`make gen\`. -->
+<!-- GENERATED by geeknative from ${from}. Do not edit: change the asset, then run \`make gen\`. -->
 <resources>
     <color name="ic_launcher_background">#${rendered.backgroundColor}</color>
 </resources>
@@ -413,11 +444,12 @@ function iconFiles(rendered) {
 /**
  * @param {string} background
  * @param {string | null} monochrome
+ * @param {string} from
  */
-function adaptiveXml(background, monochrome) {
+function adaptiveXml(background, monochrome, from) {
   const mono = monochrome ? `\n    <monochrome android:drawable="${monochrome}" />` : ''
   return `<?xml version="1.0" encoding="utf-8"?>
-<!-- GENERATED by geeknative from assets/icon.png. Do not edit: change the asset, then run \`make gen\`. -->
+<!-- GENERATED by geeknative from ${from}. Do not edit: change the asset, then run \`make gen\`. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="${background}" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />${mono}

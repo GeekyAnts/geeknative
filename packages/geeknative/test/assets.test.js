@@ -6,7 +6,7 @@ import sharp from 'sharp'
 import { launcherOutputs, readRuntimeAssets } from '../src/codegen/assets.js'
 import { generate, staleFiles } from '../src/codegen/index.js'
 import { gen } from '../src/commands/gen.js'
-import { outputOf, tempDir, tempProject } from './helpers.js'
+import { editJson, outputOf, tempDir, tempProject } from './helpers.js'
 import { MIGRATIONS } from '../src/migrations/registry.js'
 
 const PNG = Buffer.from(
@@ -87,8 +87,8 @@ test('runtime asset names and types are checked', () => {
 })
 
 /** @param {number} width @param {number} height */
-const png = (width, height) =>
-  sharp({ create: { width, height, channels: 3, background: { r: 79, g: 70, b: 229 } } }).png().toBuffer()
+const png = (width, height, color = { r: 79, g: 70, b: 229 }) =>
+  sharp({ create: { width, height, channels: 3, background: color } }).png().toBuffer()
 
 test('icon.png becomes the iOS set, Android densities, Play icon and favicon', async () => {
   const dir = tempProject()
@@ -214,6 +214,32 @@ test('a missing icon.png warns and leaves an existing launcher icon alone', asyn
   assert.ok(replaced.removed.includes(favicon))
   assert.ok(!existsSync(path.join(dir, legacy)))
   assert.ok(!existsSync(path.join(dir, favicon)))
+})
+
+test('icon.image and icon.android.foregroundImage choose the source files', async () => {
+  const dir = tempProject()
+  put(dir, 'assets/brand.png', await png(1024, 1024, { r: 10, g: 20, b: 30 }))
+  put(dir, 'assets/layers/foreground.png', await png(432, 432, { r: 200, g: 10, b: 10 }))
+  put(dir, 'assets/layers/background.png', await png(432, 432, { r: 10, g: 10, b: 200 }))
+  editJson(path.join(dir, 'contracts', 'app.json'), (app) => {
+    app.icon = {
+      image: 'brand.png',
+      android: { foregroundImage: 'layers/foreground.png', backgroundImage: 'layers/background.png' },
+    }
+  })
+  const outputs = generate(dir)
+  assert.ok(outputs.some((item) => item.path.endsWith('AppIcon.appiconset/icon-1024.png')))
+  assert.match(outputOf(outputs, 'mipmap-anydpi-v26/ic_launcher.xml'), /@mipmap\/ic_launcher_background/)
+  assert.ok(!outputs.some((item) => item.path.includes('brand.png')), 'the icon source is not copied as a runtime image')
+  const foreground = outputs.find((item) => item.path.endsWith('mipmap-xxxhdpi/ic_launcher_foreground.png'))
+  assert.ok(foreground && Buffer.isBuffer(foreground.content))
+  const pixel = await sharp(foreground.content).raw().toBuffer()
+  assert.ok(pixel[0] > pixel[2], 'the adaptive foreground comes from the named file')
+
+  editJson(path.join(dir, 'contracts', 'app.json'), (app) => {
+    app.icon = { image: 'missing.png' }
+  })
+  assert.throws(() => generate(dir), /assets\/missing\.png is missing/)
 })
 
 test('adaptive layers without a master icon fail', async () => {

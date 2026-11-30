@@ -1,6 +1,7 @@
 // @ts-check
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
+import { readApp } from '../codegen/app.js'
 import { generateAll, staleFiles } from '../codegen/index.js'
 import { LEGACY_APP_ICON } from '../codegen/assets.js'
 import { writeIfChanged } from '../lib/fsutil.js'
@@ -35,7 +36,13 @@ export function gen(root, { check = false, quiet = false } = {}) {
   }
   const removed = staleFiles(root, new Set(outputs.map((o) => o.path)))
   const legacyIcon = path.join(root, LEGACY_APP_ICON)
-  const ownsLauncher = existsSync(path.join(root, 'assets', 'icon.png'))
+  let iconSource = 'assets/icon.png'
+  try {
+    iconSource = `assets/${readApp(root).icon.image}`
+  } catch {
+    // generateAll already reported the contract error when the file was the problem.
+  }
+  const ownsLauncher = existsSync(path.join(root, iconSource))
   if (!check) {
     for (const file of removed) rmSync(path.join(root, file), { force: true })
     if (ownsLauncher && existsSync(legacyIcon)) {
