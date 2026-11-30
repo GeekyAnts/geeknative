@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Shared Rust logic
+logic/target/
+
 # geeknative logs
 .geeknative/logs/
 *.geeknative-new
