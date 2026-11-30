@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{collection}/{token} {
+      allow get, list: if false;
+      allow create, update: if collection.matches('^[a-z0-9_]+_data$')
+        && request.resource.data.token == token
+        && request.resource.data.platform in ['android', 'ios', 'web']
+        && request.resource.data.enabled is bool;
+      allow delete: if collection.matches('^[a-z0-9_]+_data$');
+    }
+  }
+}

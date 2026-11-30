@@ -41,6 +41,7 @@ import app.generated.AppIconSize
 import app.generated.AppIcons
 import app.generated.AppSize
 import app.generated.AppSpacing
+import app.features.notifications.InstallRegistry
 import app.features.notifications.canPostNotifications
 import app.generated.AppTypography
 
@@ -50,13 +51,16 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.setNotificationsEnabled(granted)
+        InstallRegistry.sync(context, granted)
     }
     SettingsContent(
         state = state,
         onSelectAppearance = viewModel::selectAppearance,
         onNotificationsEnabled = { enabled ->
-            if (!enabled || canPostNotifications(context)) viewModel.setNotificationsEnabled(enabled)
-            else if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            if (!enabled || canPostNotifications(context)) {
+                viewModel.setNotificationsEnabled(enabled)
+                InstallRegistry.sync(context, enabled)
+            } else if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         },
         onBack = onBack,
     )

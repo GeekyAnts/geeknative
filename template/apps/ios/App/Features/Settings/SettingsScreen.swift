@@ -31,10 +31,12 @@ struct SettingsScreen: View {
                     set: { enabled in
                         guard enabled else {
                             viewModel.setNotificationsEnabled(false)
+                            InstallRegistry.sync(enabled: false)
                             return
                         }
                         SystemNotificationScheduler.shared.requestPermission { granted in
                             viewModel.setNotificationsEnabled(granted)
+                            InstallRegistry.sync(enabled: granted)
                         }
                     }
                 ))

@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.hotreload) apply false
+    id("com.google.gms.google-services") version "4.6.0" apply false
 }
 
 // Enabled during `geeknative run android --hot` (including Gradle Tooling API

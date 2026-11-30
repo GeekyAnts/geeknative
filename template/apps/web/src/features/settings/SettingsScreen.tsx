@@ -1,5 +1,6 @@
 import { AppCard } from '#/core/designsystem/AppCard'
 import { Page } from '#/core/designsystem/Page'
+import { syncInstall } from '#/features/notifications/installs'
 import { strings } from '#/generated/strings'
 import { useSettingsViewModel } from './useSettingsViewModel'
 
@@ -49,11 +50,12 @@ export function SettingsScreen() {
             onChange={(event) => {
               const enabled = event.target.checked
               if (!enabled || typeof Notification === 'undefined') {
-                void viewModel.selectNotifications(enabled)
+                void viewModel.selectNotifications(enabled).then(() => syncInstall(enabled))
                 return
               }
               void Notification.requestPermission().then((permission) => {
-                void viewModel.selectNotifications(permission === 'granted')
+                const allowed = permission === 'granted'
+                void viewModel.selectNotifications(allowed).then(() => syncInstall(allowed))
               })
             }}
             className="size-4 accent-primary"
