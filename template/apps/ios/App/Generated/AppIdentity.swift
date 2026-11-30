@@ -6,4 +6,9 @@ nonisolated enum AppIdentity {
     static let id = "com.example.geeknative"
     static let version = "1.0.0"
     static let build = 1
+    static let description: String? = nil
+    static let schemes: [String] = []
+    static let orientation = "default"
+    static let userInterfaceStyle = "automatic"
+    static let splashResizeMode = "contain"
 }

@@ -36,9 +36,12 @@ export async function create(dir, { name, id, consistency, install = true, git =
   log.step('create', `${appName} (${appId}) in ${dir}`)
   copyTemplate(templateDir(), root)
 
-  // App identity: the one place the name and ID live. Everything else is generated from it.
+  // App identity: the one place the name and ID live. Platform copies in the starter stay in step.
   const appFile = path.join(root, 'contracts', 'app.json')
   const app = JSON.parse(readFileSync(appFile, 'utf8'))
+  if (app.ios && typeof app.ios === 'object' && app.ios.bundleIdentifier) app.ios.bundleIdentifier = appId
+  if (app.android && typeof app.android === 'object' && app.android.package) app.android.package = appId
+  if (app.web && typeof app.web === 'object' && app.web.name) app.web.name = appName
   writeFileSync(appFile, `${JSON.stringify({ ...app, name: appName, id: appId, consistency: chosenConsistency }, null, 2)}\n`)
 
   const pkgFile = path.join(root, 'package.json')

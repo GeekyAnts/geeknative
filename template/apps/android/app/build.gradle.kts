@@ -24,10 +24,13 @@ android {
 
     defaultConfig {
         applicationId = identity.getProperty("applicationId")
-        minSdk = 24
-        targetSdk = 37
+        minSdk = identity.getProperty("minSdkVersion").toInt()
+        targetSdk = identity.getProperty("targetSdkVersion").toInt()
         versionCode = identity.getProperty("versionCode").toInt()
         versionName = identity.getProperty("versionName")
+        manifestPlaceholders["allowBackup"] = identity.getProperty("allowBackup")
+        manifestPlaceholders["windowSoftInputMode"] = identity.getProperty("windowSoftInputMode")
+        manifestPlaceholders["screenOrientation"] = identity.getProperty("screenOrientation")
     }
 
     buildTypes {

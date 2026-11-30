@@ -155,6 +155,91 @@ const cases = [
     (c) => editJson(path.join(c, 'app.json'), (a) => (a.consistency = 'flexible')),
     /"consistency", when given, must be "strict" or "adapted"/,
   ],
+  [
+    'an unknown app.json key',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.slug = 'notes')),
+    /has an unknown key "slug"/,
+  ],
+  [
+    'a URL scheme with a space',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.scheme = 'my app')),
+    /"scheme" must be a URL scheme/,
+  ],
+  [
+    'an unknown orientation',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.orientation = 'sensor')),
+    /"orientation" must be "default" or "portrait" or "landscape"/,
+  ],
+  [
+    'an iOS bundle ID that is not reverse-DNS',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.ios = { bundleIdentifier: 'notes' })),
+    /"ios"\."bundleIdentifier" must be a reverse-DNS identifier/,
+  ],
+  [
+    'an iOS build number below 1',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.ios = { buildNumber: 0 })),
+    /"ios"\."buildNumber" must be a whole number/,
+  ],
+  [
+    'an Android minSdkVersion below 24',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.android = { minSdkVersion: 23 })),
+    /"android"\."minSdkVersion" must be a whole number of 24 or more/,
+  ],
+  [
+    'an Android targetSdkVersion below minSdkVersion',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.android = { minSdkVersion: 28, targetSdkVersion: 26 })),
+    /"targetSdkVersion" must be 28 or more/,
+  ],
+  [
+    'a permission listed as both granted and blocked',
+    (c) =>
+      editJson(path.join(c, 'app.json'), (a) => {
+        a.android = {
+          permissions: ['android.permission.CAMERA'],
+          blockedPermissions: ['android.permission.CAMERA'],
+        }
+      }),
+    /lists "android\.permission\.CAMERA" in both/,
+  ],
+  [
+    'an icon path that leaves assets/',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.icon = { image: '../icon.png' })),
+    /"icon"\."image" must be a PNG path under assets\//,
+  ],
+  [
+    'an icon that is not a PNG',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.icon = { image: 'icon.jpg' })),
+    /"icon"\."image" must be a PNG path under assets\//,
+  ],
+  [
+    'an adaptive icon with only a foreground',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.icon = { android: { foregroundImage: 'android/foreground.png' } })),
+    /needs both "foregroundImage" and "backgroundImage"/,
+  ],
+  [
+    'a web language that is not a locale',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.web = { lang: 'english' })),
+    /"web"\."lang" must be a language code/,
+  ],
+  [
+    'a scheme and a hand-written URL type',
+    (c) =>
+      editJson(path.join(c, 'app.json'), (a) => {
+        a.scheme = 'acme'
+        a.ios = { infoPlist: { CFBundleURLTypes: [] } }
+      }),
+    /"scheme" sets CFBundleURLTypes/,
+  ],
+  [
+    'a splash image that is missing',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.splash = { image: 'splash.png' })),
+    /assets\/splash\.png is missing \(splash\.image\)/,
+  ],
+  [
+    'a Google services file with the wrong name',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.ios = { googleServicesFile: 'GoogleService-Info.json' })),
+    /must be a relative path to GoogleService-Info\.plist/,
+  ],
   // contracts/config.json
   [
     'a missing config.json',
@@ -256,6 +341,50 @@ const cases = [
     /contracts\/icons\.json is missing/,
   ],
 ]
+
+test('accepts platform overrides and optional app.json fields', () => {
+  const dir = tempProject()
+  editJson(path.join(dir, 'contracts', 'app.json'), (app) => {
+    Object.assign(app, {
+      description: 'Notes for a team',
+      scheme: ['acme', 'notes'],
+      orientation: 'portrait',
+      userInterfaceStyle: 'dark',
+      splash: { resizeMode: 'cover' },
+      ios: {
+        bundleIdentifier: 'com.acme.ios',
+        buildNumber: 9,
+        deploymentTarget: '18.0',
+        infoPlist: { CFBundleDevelopmentRegion: 'en' },
+        entitlements: { 'aps-environment': 'development' },
+        googleServicesFile: 'ios/GoogleService-Info.plist',
+      },
+      android: {
+        package: 'com.acme.android',
+        versionCode: 11,
+        minSdkVersion: 26,
+        targetSdkVersion: 35,
+        permissions: ['android.permission.CAMERA'],
+        blockedPermissions: ['android.permission.RECORD_AUDIO'],
+        allowBackup: false,
+        softwareKeyboardLayoutMode: 'pan',
+        intentFilters: [{ action: 'android.intent.action.VIEW', data: [{ scheme: 'acme', host: 'open' }], autoVerify: true }],
+        googleServicesFile: 'android/google-services.json',
+      },
+      web: {
+        name: 'Acme Notes',
+        lang: 'fr',
+        shortName: 'Acme',
+        description: 'Shared notes',
+        display: 'standalone',
+        startUrl: '/',
+        scope: '/',
+        dir: 'ltr',
+      },
+    })
+  })
+  assert.doesNotThrow(() => generate(dir))
+})
 
 for (const [name, mutate, message] of cases) {
   test(`rejects ${name}`, () => {

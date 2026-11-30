@@ -6,4 +6,14 @@ export const AppIdentity = {
   id: "com.example.geeknative",
   version: "1.0.0",
   build: 1,
+  lang: "en",
+  description: null,
+  schemes: [],
+  orientation: "default",
+  userInterfaceStyle: "automatic",
+  splashResizeMode: "contain",
+  web: {
+    shortName: "GeekNative",
+    manifest: false,
+  },
 } as const

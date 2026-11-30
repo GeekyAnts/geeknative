@@ -12,6 +12,8 @@ const PNG = { compressionLevel: 9, effort: 10, adaptiveFiltering: false, force: 
  * @typedef {{ where: string, min: number, png: string }} Source
  * @typedef {{
  *   icon: Source,
+ *   iosIcon?: Source | null,
+ *   faviconIcon?: Source | null,
  *   foreground: Source | null,
  *   background: Source | null,
  *   monochrome: Source | null,
@@ -30,6 +32,10 @@ const PNG = { compressionLevel: 9, effort: 10, adaptiveFiltering: false, force: 
 export async function renderIcons(request) {
   const icon = Buffer.from(request.icon.png, 'base64')
   await inspect(icon, request.icon.where, request.icon.min)
+  const iosIcon = request.iosIcon ? Buffer.from(request.iosIcon.png, 'base64') : icon
+  if (request.iosIcon) await inspect(iosIcon, request.iosIcon.where, request.iosIcon.min)
+  const faviconIcon = request.faviconIcon ? Buffer.from(request.faviconIcon.png, 'base64') : icon
+  if (request.faviconIcon) await inspect(faviconIcon, request.faviconIcon.where, request.faviconIcon.min)
   const foreground = request.foreground ? Buffer.from(request.foreground.png, 'base64') : null
   const background = request.background ? Buffer.from(request.background.png, 'base64') : null
   const monochrome = request.monochrome ? Buffer.from(request.monochrome.png, 'base64') : null
@@ -38,10 +44,12 @@ export async function renderIcons(request) {
   if (monochrome && request.monochrome) await inspect(monochrome, request.monochrome.where, request.monochrome.min)
 
   const paper = await cornerColor(icon)
+  const iosPaper = request.iosIcon ? await cornerColor(iosIcon) : paper
+  const faviconPaper = request.faviconIcon ? await cornerColor(faviconIcon) : paper
   /** @type {Record<string, string>} */
   const ios = {}
   for (const size of request.ios) {
-    ios[String(size)] = await encode(icon, size, request.iosOpaque.includes(size) ? paper : null)
+    ios[String(size)] = await encode(iosIcon, size, request.iosOpaque.includes(size) ? iosPaper : null)
   }
 
   /** @type {Record<string, string>} */
@@ -74,7 +82,7 @@ export async function renderIcons(request) {
 
   const faviconPngs = []
   for (const size of request.favicon) {
-    faviconPngs.push({ size, png: Buffer.from(await encode(icon, size, paper), 'base64') })
+    faviconPngs.push({ size, png: Buffer.from(await encode(faviconIcon, size, faviconPaper), 'base64') })
   }
 
   return {

@@ -15,6 +15,12 @@ test('create copies the template and applies the app identity everywhere', async
   const app = readJson(path.join(dir, 'contracts', 'app.json'))
   assert.equal(app.name, 'Acme Notes')
   assert.equal(app.id, 'com.acme.notes')
+  assert.equal(app.ios.bundleIdentifier, 'com.acme.notes')
+  assert.equal(app.ios.buildNumber, 1)
+  assert.equal(app.android.package, 'com.acme.notes')
+  assert.equal(app.android.versionCode, 1)
+  assert.equal(app.web.name, 'Acme Notes')
+  assert.equal(app.icon.image, 'icon.png')
 
   const pkg = readJson(path.join(dir, 'package.json'))
   assert.equal(pkg.name, 'acme-notes')
