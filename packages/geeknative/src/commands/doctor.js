@@ -121,6 +121,7 @@ export async function doctor(root, { fix = false }) {
 
   // Secrets: warnings only, so CI and fresh clones without secrets still pass.
   checkSecrets(root, fix)
+  checkFirebase(root)
 
   // iOS
   if (process.platform !== 'darwin') {
@@ -170,6 +171,18 @@ export async function doctor(root, { fix = false }) {
   } else {
     log.info('All set. Try `make check`, then describe what you want to build to your coding agent.')
   }
+}
+
+/** Warns when this project has not connected Firebase yet. The apps still run without it. @param {string} root */
+function checkFirebase(root) {
+  const missing = [
+    ['.firebase/service-account.json', path.join(root, '.firebase', 'service-account.json')],
+    ['apps/android/app/google-services.json', path.join(root, 'apps', 'android', 'app', 'google-services.json')],
+    ['apps/web/.env.local', path.join(root, 'apps', 'web', '.env.local')],
+  ].filter(([, file]) => !existsSync(file)).map(([label]) => label)
+  if (missing.length === 0) return log.ok('firebase', 'configured')
+  log.warn('firebase', `not connected (${missing.join(', ')})`)
+  log.detail('Run `npm run admin` and choose Connect Firebase.')
 }
 
 /** Warns when `.geeknative/lock.json` was written by an older geeknative than this CLI. @param {string} root */
