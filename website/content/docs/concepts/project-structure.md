@@ -88,12 +88,12 @@ apps/web/src/
 
 ## Generated files
 
-`make gen` writes these from `contracts/` and `assets/`. They're committed, so each app builds on its own, but never edited by hand.
+`make gen` writes these from `contracts/` and `assets/`. The text is committed, so each app builds on its own, but never edited by hand. Launcher PNGs and `favicon.ico` are drawn from `assets/icon.png` on that machine and git-ignored, because the image bytes differ between operating systems.
 
 | App | Generated |
 |---|---|
-| iOS | `App/Generated/` (Swift, `Localizable.xcstrings`, `Colors.xcassets`, `AppIcon.xcassets`, copied assets) and `Config/Identity.xcconfig`. `AppSecrets.swift` is git-ignored. |
-| Android | `app/src/main/kotlin/app/generated/`, `res/values*/generated_*.xml`, launcher mipmaps, `app/src/main/ic_launcher-playstore.png` and `app/identity.properties`. `AppSecrets.kt` is git-ignored. |
-| Web | `src/generated/`, including copied assets, and `public/favicon.ico` |
+| iOS | `App/Generated/` (Swift, `Localizable.xcstrings`, `Colors.xcassets`, `AppIcon.xcassets`, copied assets) and `Config/Identity.xcconfig`. The `icon-*.png` files and `AppSecrets.swift` are git-ignored. |
+| Android | `app/src/main/kotlin/app/generated/`, `res/values*/generated_*.xml`, the adaptive icon XML and `app/identity.properties`. Launcher PNGs, `ic_launcher-playstore.png` and `AppSecrets.kt` are git-ignored. |
+| Web | `src/generated/`, including copied assets. `public/favicon.ico` is git-ignored. |
 
 See [File ownership](/docs/concepts/file-ownership/) for which files belong to you and which to the framework.
