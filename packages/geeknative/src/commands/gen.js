@@ -25,6 +25,7 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
   const produced = new Set([
     ...outputs.map((output) => output.path),
     ...logic.sources.map((output) => output.path),
+    ...logic.binaries,
     ...logic.kept,
   ])
   const removed = staleFiles(root, produced)

@@ -3,7 +3,6 @@ name = "logic-bindgen"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Host-only UniFFI bindgen for the logic crate. Not part of the app library."
 
 [[bin]]
 name = "uniffi-bindgen"

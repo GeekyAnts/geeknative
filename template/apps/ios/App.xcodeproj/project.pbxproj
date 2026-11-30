@@ -40,7 +40,6 @@
 		A1B2C3D4E5F6000000000080 /* Exceptions for "App" folder in "App" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				Generated/Logic.swift,
 				Generated/LogicFFI.h,
 				Generated/LogicFFI.modulemap,
 				Generated/Rust,

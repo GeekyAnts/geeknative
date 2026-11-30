@@ -1,7 +1,7 @@
 <!-- geeknative:begin (managed by geeknative: replaced on upgrade. Add your own rules under "Project rules" at the end.) -->
 # How to work in this repo
 
-This repo is **one product, built three times, natively**: iOS (SwiftUI), Android (Kotlin + Jetpack Compose) and web (React + TanStack Start). The apps share no code. They behave the same because every change goes through shared docs and contracts first, and you keep all three in step.
+This repo is **one product, built three times, natively**: iOS (SwiftUI), Android (Kotlin + Jetpack Compose) and web (React + TanStack Start). Screens, navigation, and storage stay in each app. Shared business rules and models live in `logic/src/lib.rs`. The apps stay in step because every change goes through shared docs and contracts first.
 
 ## 1. Every request is for all three apps
 
@@ -55,10 +55,11 @@ Before changing anything, decide what kind of request it is. State it as the fir
 | Colors, spacing, radii, icon sizes and type | contracts/tokens.json |
 | The typeface, one for all three apps | contracts/tokens.json `font`, with the files in contracts/fonts (`make font FAMILY=...`) |
 | All user-facing text | `contracts/strings/<locale>.json` |
+| Shared business rules and models | `logic/src/lib.rs`. `make gen` compiles the public API into each app. Do not add `ffi.rs` or `wasm.rs`. |
 | Icons (Lucide names, or your own SVGs in contracts/icons) | contracts/icons.json |
 | Which platform has what | feature front matter → `make parity` → spec/parity.md |
 
-`make gen` compiles contracts/ into each app (`Generated/` with `Icons.xcassets` and `Fonts/`, `generated/` including `AppConfig`, optional `generated/api/<Task>` files, one per `contracts/api/<task>.json`, `generated_*.xml`, `res/drawable/generated_*`, `res/font/generated_*`, `Identity.xcconfig`, `identity.properties`, `.env.example`). `AppSecrets.swift` and `AppSecrets.kt` are built from `.env` and git-ignored. Never edit generated files: change the contract and regenerate.
+`make gen` compiles contracts/ into each app (`Generated/` with `Icons.xcassets` and `Fonts/`, `generated/` including `AppConfig`, optional `generated/api/<Task>` files, one per `contracts/api/<task>.json`, `generated_*.xml`, `res/drawable/generated_*`, `res/font/generated_*`, `Identity.xcconfig`, `identity.properties`, `.env.example`). It also compiles `logic/src/lib.rs` into `Logic.kt`, `Logic.swift`, and the web glue under `apps/web/src/generated/logic/`. `AppSecrets.swift` and `AppSecrets.kt` are built from `.env` and git-ignored. Never edit generated files: change the contract or the Rust, then regenerate.
 
 ## 4. The loop
 
@@ -80,6 +81,7 @@ Before changing anything, decide what kind of request it is. State it as the fir
 - **Native, not identical.** Features, flows, data, copy and brand match. Navigation chrome, controls, gestures and system conventions follow each platform. DESIGN.md says which is which. How far layouts may diverge is Consistency above.
 - **One feature at a time.** Finish a feature on every platform before starting the next, unless Consistency allows shipping one platform first.
 - **Spec changes ripple.** If building one platform changes the spec, recheck the platforms you already did.
+- **Shared rules go in Rust.** Put a calculation, validation, or model that all three apps must share in `logic/src/lib.rs` as a `pub` function, struct, or enum, then run `make gen`. A repository calls the generated binding (`formatGreeting` on Kotlin and Swift, the same name in camel case on web) and then stores the result. Screens and repositories stay native. Helpers that should not cross the boundary stay private or `pub(crate)`.
 - **No backend yet.** Features read and write through a repository interface with local implementations (UserDefaults, DataStore, localStorage, in-memory, on-disk JSON). When a backend arrives, only the repositories change. Put its URLs in contracts/config.json, one per environment. If a hosted server is planned, write one file per task under `contracts/api/<task>.json` (paths and the schemas only that task uses). Put a schema used by more than one task in `contracts/api/common.json`. Do not write `contracts/api.json`. When the user drops a route list or an OpenAPI document, split it by the first path segment into those task files, then run `make gen`. `make gen` writes one generated file per task on each platform (`Generated/api/<Task>.swift`, `generated/api/<Task>.kt`, `generated/api/<task>.ts`), and a shared transport when `apiBaseUrl` is set. To wire a feature, read that task's contract and call `Api<Task>.<operationId>` (web: the function exported from `#/generated/api/<task>`). Do not read the other task files. Never edit generated API files by hand.
 
 ## 6. Ask or assume
@@ -99,7 +101,7 @@ Ask only when a wrong guess is expensive to undo: the data model, the navigation
 | Command | What it does |
 |---|---|
 | `make doctor` | Checks Xcode, the Android SDK, Java and Node (`make doctor FIX=1` installs what it can) |
-| `make gen` | Regenerates app code from contracts/ |
+| `make gen` | Regenerates app code from contracts/ and compiles `logic/src/lib.rs` |
 | `make font FAMILY="Open Sans"` | Switches the typeface of all three apps to a Google Fonts family (`FAMILY=system` for each platform's own) |
 | `make check` | Validates contracts, then builds and tests all three apps |
 | `make check-ios`, `make check-android`, `make check-web` | One app; full logs go to .geeknative/logs/ |
