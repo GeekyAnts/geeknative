@@ -17,6 +17,11 @@ template/apps/android/local.properties
 
 # Secrets: values from .env that gen inlines into the mobile apps
 template/.env
+template/apps/web/.env.local
+template/.firebase/
+template/apps/android/app/google-services.json
+template/apps/ios/App/GoogleService-Info.plist
+*firebase-adminsdk*.json
 template/apps/ios/App/Generated/AppSecrets.swift
 template/apps/android/app/src/main/kotlin/app/generated/AppSecrets.kt
 template/apps/web/.output/

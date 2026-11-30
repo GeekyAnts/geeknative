@@ -39,3 +39,5 @@ When a server exists:
 - `dismiss` cancels that system notification. Turning the Settings switch off cancels them. The switch is where the app asks for permission.
 
 Push (APNs, FCM, web push) is the remote gateway's job on the server. The push payload still becomes one inbox row through `upsert`, so the bell and the banner stay the same list.
+
+When Firebase is configured, the first launch asks for permission and writes one install document to the Firestore collection `AppIdentity.installsCollection` (`<app name>_data`). The Settings switch sets `enabled` and keeps the document. `scripts/notify.mjs` sends to those rows. Without the Firebase config files, this write is skipped and the local inbox still works.
