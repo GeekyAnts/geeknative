@@ -48,7 +48,7 @@ Before changing anything, decide what kind of request it is. State it as the fir
 | How each feature behaves, with acceptance criteria | `spec/features/<id>.md` (start from .geeknative/templates/feature.md) |
 | Screens and routes | spec/navigation.md |
 | Decisions and assumptions, dated | spec/decisions.md |
-| App name, ID, version and consistency | contracts/app.json |
+| App name, ID, version, locale, consistency, icons, and platform settings | contracts/app.json |
 | Backend URLs, feature flags and other per-environment settings | contracts/config.json |
 | Secret keys (names only; values live in .env and are never committed) | contracts/config.json `secrets` |
 | Domain models and the HTTP API a backend would expose (OpenAPI 3.1 subset) | `contracts/api/<task>.json`, one file per task, plus `contracts/api/common.json` for shared schemas (optional until a hosted backend is planned), then `make gen` |

@@ -20,14 +20,65 @@ description: The format of every file in contracts/, its validation rules, and t
 
 | Field | Rule | Becomes |
 |---|---|---|
-| `name` | Not empty; no `$`, `//` or line breaks | The display name on iOS and Android, and the web page title |
-| `id` | Reverse-DNS, like `com.acme.notes` | iOS bundle ID and Android application ID |
+| `name` | Not empty; no `$`, `//` or line breaks | Display name on iOS and Android. The web title, unless `web.name` is set |
+| `id` | Reverse-DNS, like `com.acme.notes` | iOS bundle ID and Android application ID, unless a platform override is set |
 | `version` | Like `1.0.0` | iOS marketing version, Android `versionName` |
-| `build` | A whole number, 1 or more | iOS build number, Android `versionCode` |
-| `defaultLocale` | A language code like `en` or `pt-BR`; defaults to `en` | The source locale for strings |
+| `build` | A whole number, 1 or more | iOS build number and Android `versionCode`, unless a platform override is set |
+| `defaultLocale` | A language code like `en` or `pt-BR`; defaults to `en` | The source locale for strings, and the web document language unless `web.lang` is set |
 | `consistency` | `"strict"` or `"adapted"`; defaults to `"adapted"` | How closely the three apps must match. `strict`: same features, screens and behavior, no `n/a`, native controls. `adapted`: same flows, data, copy and brand; `n/a` is allowed. See AGENTS.md, Consistency. |
+| `description` | Optional single line | `AppIdentity.description`. The web meta description, unless `web.description` is set |
+| `scheme` | Optional URL scheme, or a list of them, like `"myapp"` | iOS URL type and an Android `VIEW` intent filter |
+| `orientation` | `"default"`, `"portrait"`, or `"landscape"`. Defaults to `"default"` | iOS supported orientations and the Android activity orientation |
+| `userInterfaceStyle` | `"automatic"`, `"light"`, or `"dark"`. Defaults to `"automatic"` | iOS `UIUserInterfaceStyle` when it is not automatic |
+| `splash` | Optional `{ "image": "splash.png", "resizeMode": "contain" }` | `image` is a PNG under `assets/`. iOS launch image and the Android 12 splash icon. `resizeMode` is `"contain"` or `"cover"` |
+| `icon` | Optional object naming PNGs under `assets/` | Which files `make gen` draws into the launcher icons. Omitted, it uses `icon.png` |
 
-In code: `AppIdentity.name` and `AppIdentity.version` (iOS), `AppIdentity.NAME` and `AppIdentity.VERSION` (Android), `AppIdentity.name` and `AppIdentity.version` (web).
+`icon` names source files. The pixels stay in `assets/`.
+
+| Field | Default | Use |
+|---|---|---|
+| `icon.image` | `icon.png` | Shared source for iOS, the Android legacy launcher, and the favicon |
+| `icon.ios.image` | `icon.image` | iOS AppIcon |
+| `icon.android.image` | `icon.image` | Android legacy launcher |
+| `icon.android.foregroundImage` | `android/foreground.png` | Adaptive foreground. Set it together with `backgroundImage` |
+| `icon.android.backgroundImage` | `android/background.png` | Adaptive background |
+| `icon.android.monochromeImage` | `android/monochrome.png` | Adaptive monochrome. Needs both layers |
+| `icon.web.favicon` | drawn from `icon.image` | Favicon source |
+
+A path the contract names must exist. If `icon` is omitted and `assets/icon.png` is missing, the current launcher icon is left in place.
+
+Platform objects override the shared fields. Each key is optional.
+
+| Field | Default | Becomes |
+|---|---|---|
+| `ios.bundleIdentifier` | `id` | iOS bundle ID |
+| `ios.buildNumber` | `build` | iOS build number |
+| `ios.deploymentTarget` | `"17.0"` | iOS deployment target |
+| `ios.infoPlist` | none | Extra Info.plist keys, merged into the app target |
+| `ios.entitlements` | none | `App.entitlements` |
+| `ios.googleServicesFile` | none | Relative path to `GoogleService-Info.plist` |
+| `android.package` | `id` | Android application ID. The Kotlin package stays `app` |
+| `android.versionCode` | `build` | Android `versionCode` |
+| `android.minSdkVersion` | `24` | `minSdk`. Must be 24 or more |
+| `android.targetSdkVersion` | `37` | `targetSdk`. Must be at least `minSdkVersion` |
+| `android.permissions` | none | Extra `<uses-permission>` entries |
+| `android.blockedPermissions` | none | The same permissions removed from the merged manifest |
+| `android.allowBackup` | `true` | `android:allowBackup` |
+| `android.softwareKeyboardLayoutMode` | `"resize"` | `"resize"` or `"pan"` |
+| `android.intentFilters` | none | Extra intent filters on `MainActivity` |
+| `android.googleServicesFile` | none | Relative path to `google-services.json` |
+| `web.name` | `name` | Browser title and web `AppIdentity.name` |
+| `web.lang` | `defaultLocale` | `<html lang>`. It does not change which strings file is the source |
+| `web.shortName` | `web.name` | PWA `short_name`. Setting it writes `manifest.webmanifest` |
+| `web.description` | `description` | Web meta description. Setting it writes the manifest |
+| `web.display` | none | `"standalone"`, `"fullscreen"`, `"minimal-ui"`, or `"browser"` |
+| `web.startUrl` | none | PWA start path, such as `"/"` |
+| `web.scope` | none | PWA scope, a path starting with `"/"` |
+| `web.dir` | none | `"auto"`, `"ltr"`, or `"rtl"` |
+
+`web.shortName`, `web.description`, `web.display`, `web.startUrl`, `web.scope`, or `web.dir` writes `apps/web/public/manifest.webmanifest`. The page links it only then.
+
+In code: `AppIdentity.name` and `AppIdentity.version` (iOS), `AppIdentity.NAME` and `AppIdentity.VERSION` (Android), `AppIdentity.name` and `AppIdentity.version` (web). On each platform, `id` and `build` are that platform's resolved values. Web also has `lang`.
 
 ## tokens.json
 
@@ -326,10 +377,10 @@ The transport file holds the HTTP request, status check and error type once per 
 
 | Platform | Files |
 |---|---|
-| iOS | `apps/ios/App/Generated/`: `AppIdentity.swift`, `AppConfig.swift`, `AppSecrets.swift` (only with secrets), `api/<Task>.swift` and `api/ApiTransport.swift` (with `contracts/api/`), `Tokens.swift`, `Strings.swift`, `Icons.swift`, `Localizable.xcstrings`, `Colors.xcassets` (accent color), `Icons.xcassets`, `Fonts/`; `apps/ios/Config/Identity.xcconfig` |
+| iOS | `apps/ios/App/Generated/`: `AppIdentity.swift`, `GeneratedInfo.plist` (with a scheme, `ios.infoPlist`, or `userInterfaceStyle`), `App.entitlements` (with `ios.entitlements`), `LaunchImage.xcassets` (with `splash.image`), `AppConfig.swift`, `AppSecrets.swift` (only with secrets), `api/<Task>.swift` and `api/ApiTransport.swift` (with `contracts/api/`), `Tokens.swift`, `Strings.swift`, `Icons.swift`, `Localizable.xcstrings`, `Colors.xcassets` (accent color), `Icons.xcassets`, `Fonts/`; `apps/ios/Config/Identity.xcconfig` and `AppInfo.xcconfig` |
 | Project root | `.env.example` (only with secrets) |
-| Android | `apps/android/app/src/main/kotlin/app/generated/`: `AppIdentity.kt`, `AppConfig.kt`, `AppSecrets.kt` (only with secrets), `api/<Task>.kt` and `api/ApiTransport.kt` (with `contracts/api/`), `Tokens.kt`, `Icons.kt`; `res/values/generated_colors.xml`, `res/values-night/generated_colors.xml`, `res/values*/generated_strings.xml`, `res/drawable/generated_icon_*.xml`, `res/font/generated_*`; `apps/android/app/identity.properties` |
-| Web | `apps/web/src/generated/`: `app.ts`, `config.ts`, `secrets.server.ts` (only with secrets), `api/<task>.ts` and `api/transport.ts` (with `contracts/api/`), `tokens.css`, `strings.ts`, `icons.tsx`, `fonts/` |
+| Android | `apps/android/app/src/main/kotlin/app/generated/`: `AppIdentity.kt`, `AppConfig.kt`, `AppSecrets.kt` (only with secrets), `api/<Task>.kt` and `api/ApiTransport.kt` (with `contracts/api/`), `Tokens.kt`, `Icons.kt`; `res/values/generated_colors.xml`, `res/values-night/generated_colors.xml`, `res/values*/generated_strings.xml`, `res/drawable/generated_icon_*.xml`, `res/drawable/generated_splash.png` (with `splash.image`), `res/font/generated_*`; `src/debug/AndroidManifest.xml` and `src/release/AndroidManifest.xml` (with permissions, blocked permissions, a scheme, or intent filters); `apps/android/app/identity.properties` |
+| Web | `apps/web/src/generated/`: `app.ts`, `config.ts`, `secrets.server.ts` (only with secrets), `api/<task>.ts` and `api/transport.ts` (with `contracts/api/`), `tokens.css`, `strings.ts`, `icons.tsx`, `fonts/`; `public/manifest.webmanifest` when a PWA field is set |
 
 ## Validation errors
 
