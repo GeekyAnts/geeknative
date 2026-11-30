@@ -170,13 +170,14 @@ export async function runIos(root, environment, { hot = false } = {}) {
   )
   if (launched === null) throw new CliError(`Could not launch ${id}.`)
 
-  // InjectionLite uses its first FSEvent batch after launch to initialize `eventsStart` and scan
-  // the build log; touching a marker inside the watched tree primes it before the user's first save.
-  await sleep(500)
+  // Wait for InjectionLite's FSEventStream to attach, then write a marker inside the watched tree
+  // so its initial `eventsStart` backfill (`Setting derivedLog:`) completes before the user's first save.
+  await waitForLogPattern(simHotLog, /Watching for source changes/, 10_000)
   writeFileSync(path.join(iosDir, derivedDataRel, '.hotreload-prime'), `${Date.now()}\n`)
+  await waitForLogPattern(simHotLog, /Setting derivedLog:|Received objectsBase:/, 5_000)
 
   log.ok('ios', `hot reload active on ${simulator.name} (${simulator.runtime}); edit SwiftUI views in apps/ios/App, Ctrl-C to stop`)
-  await tailIosHotLog(simHotLog)
+  await tailIosHotLog(simHotLog, existsSync(simHotLog) ? readFileSync(simHotLog).length : 0)
 }
 
 /**
@@ -244,11 +245,30 @@ export async function runAndroid(root, environment, { hot = false } = {}) {
   const javaHome = findHotReloadJavaHome()
   mkdirSync(path.dirname(markerFile), { recursive: true })
   writeFileSync(markerFile, '1\n')
+  /** @type {import('node:child_process').ChildProcess | null} */
+  let hotChild = null
+  const cleanupMarker = () => rmSync(markerFile, { force: true })
+  /** @param {NodeJS.Signals} sig */
+  const onSignal = (sig) => {
+    cleanupMarker()
+    if (hotChild && !hotChild.killed) {
+      try {
+        hotChild.kill(sig)
+      } catch {
+        // already exited
+      }
+    }
+  }
+  process.on('SIGINT', onSignal)
+  process.on('SIGTERM', onSignal)
+  process.once('exit', cleanupMarker)
 
   try {
     log.step('android', 'building and installing for hot reload…')
     const logFile = path.join(root, '.geeknative', 'logs', 'android-hot.log')
-    const progress = createProgress({ phases: GRADLE_PHASES })
+    const progress = createProgress({
+      phases: [...GRADLE_PHASES, { match: /^hotReloadInstallCli: downloading\b/, phase: 'downloading hot-reload CLI' }],
+    })
     const install = await runLogged(
       './gradlew',
       ['-PhotReload=true', 'hotReloadInstallCli', ':app:installDebug', '--console=plain', ...(environment ? [`-PappEnvironment=${environment}`] : [])],
@@ -278,17 +298,26 @@ export async function runAndroid(root, environment, { hot = false } = {}) {
       agentDir,
       ...(javaHome ? ['--java-home', javaHome] : []),
     ]
-    const code = await runInherit('./hotreload', hotArgs, {
-      cwd: androidDir,
-      env: {
-        ANDROID_HOME: sdk,
-        ...(javaHome ? { JAVA_HOME: javaHome, PATH: `${path.join(javaHome, 'bin')}${path.delimiter}${process.env.PATH ?? ''}` } : {}),
-      },
+    const code = await new Promise((resolve) => {
+      hotChild = spawn('./hotreload', hotArgs, {
+        cwd: androidDir,
+        stdio: 'inherit',
+        env: {
+          ...process.env,
+          ANDROID_HOME: sdk,
+          ...(javaHome ? { JAVA_HOME: javaHome, PATH: `${path.join(javaHome, 'bin')}${path.delimiter}${process.env.PATH ?? ''}` } : {}),
+        },
+      })
+      hotChild.on('error', () => resolve(127))
+      hotChild.on('close', (exitCode) => resolve(exitCode ?? 0))
     })
     // Ctrl-C exits with 130 (SIGINT) or 143 (SIGTERM), which is a normal session stop.
     if (code !== 0 && code !== 130 && code !== 143) process.exitCode = code
   } finally {
-    rmSync(markerFile, { force: true })
+    process.off('SIGINT', onSignal)
+    process.off('SIGTERM', onSignal)
+    process.off('exit', cleanupMarker)
+    cleanupMarker()
   }
 }
 
@@ -398,10 +427,27 @@ function captureAsyncWithEnv(cmd, args, { cwd, env }) {
   })
 }
 
-/** @param {string} file */
-function tailIosHotLog(file) {
+/**
+ * @param {string} file
+ * @param {RegExp} pattern
+ * @param {number} timeoutMs
+ */
+async function waitForLogPattern(file, pattern, timeoutMs) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (existsSync(file) && pattern.test(readFileSync(file, 'utf8'))) return true
+    await sleep(100)
+  }
+  return false
+}
+
+/**
+ * @param {string} file
+ * @param {number} [initialOffset]
+ */
+function tailIosHotLog(file, initialOffset = 0) {
   return new Promise((resolve) => {
-    let offset = 0
+    let offset = initialOffset
     let remainder = ''
     const poll = setInterval(() => {
       if (!existsSync(file)) return
