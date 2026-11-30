@@ -222,6 +222,20 @@ const cases = [
     /"web"\."lang" must be a language code/,
   ],
   [
+    'a scheme and a hand-written URL type',
+    (c) =>
+      editJson(path.join(c, 'app.json'), (a) => {
+        a.scheme = 'acme'
+        a.ios = { infoPlist: { CFBundleURLTypes: [] } }
+      }),
+    /"scheme" sets CFBundleURLTypes/,
+  ],
+  [
+    'a splash image that is missing',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.splash = { image: 'splash.png' })),
+    /assets\/splash\.png is missing \(splash\.image\)/,
+  ],
+  [
     'a Google services file with the wrong name',
     (c) => editJson(path.join(c, 'app.json'), (a) => (a.ios = { googleServicesFile: 'GoogleService-Info.json' })),
     /must be a relative path to GoogleService-Info\.plist/,

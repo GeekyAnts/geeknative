@@ -5,7 +5,6 @@ import type { AppContainer } from '#/core/AppContainer'
 import { AppearanceEffect, appearanceScript } from '#/core/AppearanceEffect'
 import { SiteHeader } from '#/core/navigation/SiteHeader'
 import { AppIdentity } from '#/generated/app'
-import { defaultLocale } from '#/generated/strings'
 import appCss from '../styles.css?url'
 
 export interface RouterContext {
@@ -19,10 +18,12 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: AppIdentity.name },
+      ...(AppIdentity.description ? [{ name: 'description', content: AppIdentity.description }] : []),
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
       { rel: 'icon', href: '/favicon.ico' },
+      ...(AppIdentity.web.manifest ? [{ rel: 'manifest', href: '/manifest.webmanifest' }] : []),
     ],
   }),
   shellComponent: RootDocument,
@@ -31,7 +32,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
-    <html lang={defaultLocale} suppressHydrationWarning>
+    <html lang={AppIdentity.lang} suppressHydrationWarning>
       <head>
         {/* Applies the stored appearance before the first paint, so there's no flash of the wrong theme. */}
         <ScriptOnce children={appearanceScript} />

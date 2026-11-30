@@ -1,8 +1,9 @@
 // @ts-check
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { readJson } from '../lib/fsutil.js'
 import { CliError } from '../lib/log.js'
-import { banner, kotlinString, OUT, swiftString } from './util.js'
+import { banner, kotlinString, OUT, swiftString, xcodeJson } from './util.js'
 
 /**
  * @typedef {'strict' | 'adapted'} ConsistencyLevel
@@ -129,6 +130,12 @@ export function validateApp(app) {
   const ios = iosOf(app.ios, { id, build })
   const android = androidOf(app.android, { id, build })
   const web = webOf(app.web, { name, description, defaultLocale })
+  if (schemes.length && Object.hasOwn(ios.infoPlist, 'CFBundleURLTypes')) {
+    throw new CliError(`${WHERE} "scheme" sets CFBundleURLTypes. Remove that key from "ios"."infoPlist".`)
+  }
+  if (userInterfaceStyle !== 'automatic' && Object.hasOwn(ios.infoPlist, 'UIUserInterfaceStyle')) {
+    throw new CliError(`${WHERE} "userInterfaceStyle" sets UIUserInterfaceStyle. Remove that key from "ios"."infoPlist".`)
+  }
   return {
     name,
     id,
@@ -588,66 +595,348 @@ function plistValue(value, where) {
   throw new CliError(`${where} must be a string, number, boolean, array, or object.`)
 }
 
-/** @param {AppIdentity} app @returns {Output[]} */
-export function appOutputs(app) {
+const ORIENTATIONS = {
+  default: {
+    iphone: 'UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight',
+    ipad: 'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight',
+  },
+  portrait: {
+    iphone: 'UIInterfaceOrientationPortrait',
+    ipad: 'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown',
+  },
+  landscape: {
+    iphone: 'UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight',
+    ipad: 'UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight',
+  },
+}
+
+const KEYBOARD = { resize: 'adjustResize', pan: 'adjustPan' }
+const SCREEN = { default: 'unspecified', portrait: 'portrait', landscape: 'landscape' }
+
+/** The app target includes this. Test targets include Identity.xcconfig only, so plist and entitlement settings stay off them. */
+const IOS_APP_INFO = 'apps/ios/Config/AppInfo.xcconfig'
+const WEB_MANIFEST = 'apps/web/public/manifest.webmanifest'
+
+/** @param {'debug' | 'release'} variant */
+const androidManifest = (variant) => `apps/android/app/src/${variant}/AndroidManifest.xml`
+
+/**
+ * @param {AppIdentity} app
+ * @param {string} root
+ * @returns {Output[]}
+ */
+export function appOutputs(app, root) {
   const source = 'contracts/app.json'
-  return [
+  const orientations = ORIENTATIONS[app.orientation]
+  /** @type {Output[]} */
+  const outputs = [
     {
       path: OUT.iosIdentity,
       content: `// ${banner(source)}
 APP_DISPLAY_NAME = ${app.name}
-APP_BUNDLE_ID = ${app.id}
+APP_BUNDLE_ID = ${app.ios.bundleIdentifier}
 APP_VERSION = ${app.version}
-APP_BUILD = ${app.build}
+APP_BUILD = ${app.ios.buildNumber}
+APP_DEPLOYMENT_TARGET = ${app.ios.deploymentTarget}
+APP_ORIENTATIONS_IPHONE = ${orientations.iphone}
+APP_ORIENTATIONS_IPAD = ${orientations.ipad}
 `,
     },
     {
       path: `${OUT.iosGenerated}/AppIdentity.swift`,
-      content: `// ${banner(source)}
+      content: swiftIdentity(app, source),
+    },
+    {
+      path: OUT.androidIdentity,
+      content: androidProperties(app, source),
+    },
+    {
+      path: `${OUT.androidKotlin}/AppIdentity.kt`,
+      content: kotlinIdentity(app, source),
+    },
+    {
+      path: `${OUT.webGenerated}/app.ts`,
+      content: typescriptIdentity(app, source),
+    },
+    {
+      path: IOS_APP_INFO,
+      content: iosAppInfo(app, source),
+    },
+  ]
+  const plist = iosPlist(app)
+  if (plist) outputs.push({ path: `${OUT.iosGenerated}/GeneratedInfo.plist`, content: plistXml(plist, source) })
+  if (Object.keys(app.ios.entitlements).length) {
+    outputs.push({ path: `${OUT.iosGenerated}/App.entitlements`, content: plistXml(app.ios.entitlements, source) })
+  }
+  const manifest = androidManifestXml(app, source)
+  if (manifest) {
+    outputs.push({ path: androidManifest('debug'), content: manifest })
+    outputs.push({ path: androidManifest('release'), content: manifest })
+  }
+  if (app.web.manifest) outputs.push({ path: WEB_MANIFEST, content: webManifest(app, source) })
+  outputs.push(...splashOutputs(app, root, source))
+  return outputs
+}
+
+/** Files outside the generated directories that this contract may leave behind. @type {string[]} */
+export const APP_OPTIONAL_FILES = [WEB_MANIFEST, androidManifest('debug'), androidManifest('release')]
+
+/** @param {AppIdentity} app @param {string} source */
+function swiftIdentity(app, source) {
+  const description = app.description === null ? 'nil' : swiftString(app.description)
+  const schemes = app.schemes.map(swiftString).join(', ')
+  return `// ${banner(source)}
 
 /// The app's name, identifier and version, shared with the Android and web apps.
 nonisolated enum AppIdentity {
     static let name = ${swiftString(app.name)}
-    static let id = ${swiftString(app.id)}
+    static let id = ${swiftString(app.ios.bundleIdentifier)}
     static let version = ${swiftString(app.version)}
-    static let build = ${app.build}
+    static let build = ${app.ios.buildNumber}
+    static let description: String? = ${description}
+    static let schemes: [String] = [${schemes}]
+    static let orientation = ${swiftString(app.orientation)}
+    static let userInterfaceStyle = ${swiftString(app.userInterfaceStyle)}
+    static let splashResizeMode = ${swiftString(app.splash.resizeMode)}
 }
-`,
-    },
-    {
-      path: OUT.androidIdentity,
-      content: `# ${banner(source)}
-applicationId=${app.id}
+`
+}
+
+/** @param {AppIdentity} app @param {string} source */
+function androidProperties(app, source) {
+  const google = app.android.googleServicesFile ? `googleServicesFile=${app.android.googleServicesFile}\n` : ''
+  return `# ${banner(source)}
+applicationId=${app.android.package}
 versionName=${app.version}
-versionCode=${app.build}
-`,
-    },
-    {
-      path: `${OUT.androidKotlin}/AppIdentity.kt`,
-      content: `// ${banner(source)}
+versionCode=${app.android.versionCode}
+minSdkVersion=${app.android.minSdkVersion}
+targetSdkVersion=${app.android.targetSdkVersion}
+allowBackup=${app.android.allowBackup}
+windowSoftInputMode=${KEYBOARD[app.android.softwareKeyboardLayoutMode]}
+screenOrientation=${SCREEN[app.orientation]}
+${google}`
+}
+
+/** @param {AppIdentity} app @param {string} source */
+function kotlinIdentity(app, source) {
+  const description = app.description === null ? 'null' : kotlinString(app.description)
+  const schemes = app.schemes.length ? `listOf(${app.schemes.map(kotlinString).join(', ')})` : 'emptyList()'
+  return `// ${banner(source)}
 package app.generated
 
 /** The app's name, identifier and version, shared with the iOS and web apps. */
 object AppIdentity {
     const val NAME = ${kotlinString(app.name)}
-    const val ID = ${kotlinString(app.id)}
+    const val ID = ${kotlinString(app.android.package)}
     const val VERSION = ${kotlinString(app.version)}
-    const val BUILD = ${app.build}
+    const val BUILD = ${app.android.versionCode}
+    val DESCRIPTION: String? = ${description}
+    val SCHEMES: List<String> = ${schemes}
+    const val ORIENTATION = ${kotlinString(app.orientation)}
+    const val USER_INTERFACE_STYLE = ${kotlinString(app.userInterfaceStyle)}
+    const val SPLASH_RESIZE_MODE = ${kotlinString(app.splash.resizeMode)}
 }
-`,
-    },
-    {
-      path: `${OUT.webGenerated}/app.ts`,
-      content: `// ${banner(source)}
+`
+}
+
+/** @param {AppIdentity} app @param {string} source */
+function typescriptIdentity(app, source) {
+  return `// ${banner(source)}
 
 /** The app's name, identifier and version, shared with the iOS and Android apps. */
 export const AppIdentity = {
-  name: ${JSON.stringify(app.name)},
+  name: ${JSON.stringify(app.web.name)},
   id: ${JSON.stringify(app.id)},
   version: ${JSON.stringify(app.version)},
   build: ${app.build},
+  lang: ${JSON.stringify(app.web.lang)},
+  description: ${JSON.stringify(app.web.description)},
+  schemes: ${JSON.stringify(app.schemes)},
+  orientation: ${JSON.stringify(app.orientation)},
+  userInterfaceStyle: ${JSON.stringify(app.userInterfaceStyle)},
+  splashResizeMode: ${JSON.stringify(app.splash.resizeMode)},
+  web: {
+    shortName: ${JSON.stringify(app.web.shortName)},
+    manifest: ${app.web.manifest},
+  },
 } as const
+`
+}
+
+/** @param {AppIdentity} app @param {string} source */
+function iosAppInfo(app, source) {
+  const lines = [`// ${banner(source)}`]
+  if (iosPlist(app)) lines.push('INFOPLIST_FILE = App/Generated/GeneratedInfo.plist')
+  if (Object.keys(app.ios.entitlements).length) lines.push('CODE_SIGN_ENTITLEMENTS = App/Generated/App.entitlements')
+  if (app.splash.image) lines.push('INFOPLIST_KEY_UILaunchScreen_ImageName = LaunchImage')
+  if (app.ios.googleServicesFile) lines.push(`GOOGLE_SERVICE_INFO_PLIST = ${app.ios.googleServicesFile}`)
+  return `${lines.join('\n')}\n`
+}
+
+/** Merged with the generated Info.plist. Null when the contract adds nothing. @param {AppIdentity} app */
+function iosPlist(app) {
+  /** @type {Record<string, unknown>} */
+  const plist = { ...app.ios.infoPlist }
+  if (app.schemes.length) plist.CFBundleURLTypes = [{ CFBundleURLSchemes: app.schemes }]
+  if (app.userInterfaceStyle !== 'automatic') {
+    plist.UIUserInterfaceStyle = app.userInterfaceStyle === 'light' ? 'Light' : 'Dark'
+  }
+  return Object.keys(plist).length ? plist : null
+}
+
+/** @param {AppIdentity} app @param {string} source */
+function androidManifestXml(app, source) {
+  const permissions = [
+    ...app.android.permissions.map((name) => `    <uses-permission android:name="${xml(name)}" />`),
+    ...app.android.blockedPermissions.map((name) => `    <uses-permission android:name="${xml(name)}" tools:node="remove" />`),
+  ]
+  const filters = androidFilters(app).map(intentFilterXml)
+  if (!permissions.length && !filters.length) return null
+  const application = filters.length
+    ? `
+    <application>
+        <activity android:name=".MainActivity">
+${filters.join('\n')}
+        </activity>
+    </application>`
+    : ''
+  return `<?xml version="1.0" encoding="utf-8"?>
+<!-- ${banner(source)} -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+${permissions.join('\n')}${application}
+</manifest>
+`
+}
+
+/** Scheme links, then any filters from the contract. A scheme already listed there is not repeated. @param {AppIdentity} app @returns {IntentFilter[]} */
+function androidFilters(app) {
+  /** @type {IntentFilter[]} */
+  const fromSchemes = []
+  for (const scheme of app.schemes) {
+    const covered = app.android.intentFilters.some(
+      (filter) => filter.action === 'android.intent.action.VIEW' && filter.data.some((item) => item.scheme === scheme),
+    )
+    if (covered) continue
+    fromSchemes.push({
+      action: 'android.intent.action.VIEW',
+      categories: ['android.intent.category.DEFAULT', 'android.intent.category.BROWSABLE'],
+      data: [{ scheme }],
+      autoVerify: false,
+    })
+  }
+  return [...fromSchemes, ...app.android.intentFilters]
+}
+
+/** @param {IntentFilter} filter */
+function intentFilterXml(filter) {
+  const verify = filter.autoVerify ? ' android:autoVerify="true"' : ''
+  const categories = filter.categories.map((name) => `                <category android:name="${xml(name)}" />`).join('\n')
+  const data = filter.data
+    .map((item) => {
+      const attrs = [
+        item.scheme ? `android:scheme="${xml(item.scheme)}"` : '',
+        item.host ? `android:host="${xml(item.host)}"` : '',
+        item.pathPrefix ? `android:pathPrefix="${xml(item.pathPrefix)}"` : '',
+        item.mimeType ? `android:mimeType="${xml(item.mimeType)}"` : '',
+      ].filter(Boolean)
+      return `                <data ${attrs.join(' ')} />`
+    })
+    .join('\n')
+  return `            <intent-filter${verify}>
+                <action android:name="${xml(filter.action)}" />
+${categories}${data ? `\n${data}` : ''}
+            </intent-filter>`
+}
+
+/** @param {AppIdentity} app @param {string} source */
+function webManifest(app, source) {
+  /** @type {Record<string, unknown>} */
+  const manifest = {
+    name: app.web.name,
+    short_name: app.web.shortName,
+    lang: app.web.lang,
+    icons: [{ src: '/favicon.ico', sizes: '48x48', type: 'image/x-icon' }],
+  }
+  if (app.web.description) manifest.description = app.web.description
+  if (app.web.display) manifest.display = app.web.display
+  if (app.web.startUrl) manifest.start_url = app.web.startUrl
+  if (app.web.scope) manifest.scope = app.web.scope
+  if (app.web.dir) manifest.dir = app.web.dir
+  return `${JSON.stringify({ $generated: banner(source), ...manifest }, null, 2)}\n`
+}
+
+/**
+ * @param {AppIdentity} app
+ * @param {string} root
+ * @param {string} source
+ * @returns {Output[]}
+ */
+function splashOutputs(app, root, source) {
+  if (!app.splash.image) return []
+  const relative = `assets/${app.splash.image}`
+  const file = path.join(root, relative)
+  if (!existsSync(file)) throw new CliError(`${relative} is missing (splash.image).`)
+  const png = readFileSync(file)
+  const set = `${OUT.iosGenerated}/LaunchImage.xcassets/LaunchImage.imageset`
+  return [
+    {
+      path: `${OUT.iosGenerated}/LaunchImage.xcassets/Contents.json`,
+      content: `${xcodeJson({ info: { author: 'xcode', version: 1 } })}\n`,
+    },
+    {
+      path: `${set}/Contents.json`,
+      content: `${xcodeJson({
+        images: [{ filename: 'splash.png', idiom: 'universal' }],
+        info: { author: 'xcode', version: 1 },
+      })}\n`,
+    },
+    { path: `${set}/splash.png`, content: png },
+    { path: `${OUT.androidRes}/drawable/generated_splash.png`, content: png },
+    {
+      path: `${OUT.androidRes}/values/generated_splash.xml`,
+      content: `<?xml version="1.0" encoding="utf-8"?>
+<!-- ${banner(source)} -->
+<resources>
+    <style name="Theme.App">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/generated_splash</item>
+    </style>
+</resources>
 `,
     },
   ]
+}
+
+/** @param {Record<string, unknown>} value @param {string} source */
+function plistXml(value, source) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!-- ${banner(source)} -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+${plistNode(value, '')}
+</plist>
+`
+}
+
+/** @param {unknown} value @param {string} indent */
+function plistNode(value, indent) {
+  const pad = `${indent}    `
+  if (typeof value === 'string') return `${indent}<string>${xml(value)}</string>`
+  if (typeof value === 'boolean') return `${indent}<${value}/>`
+  if (typeof value === 'number') {
+    const tag = Number.isInteger(value) ? 'integer' : 'real'
+    return `${indent}<${tag}>${value}</${tag}>`
+  }
+  if (Array.isArray(value)) {
+    if (!value.length) return `${indent}<array/>`
+    return `${indent}<array>\n${value.map((item) => plistNode(item, pad)).join('\n')}\n${indent}</array>`
+  }
+  const entries = Object.entries(/** @type {Record<string, unknown>} */ (value)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  if (!entries.length) return `${indent}<dict/>`
+  const body = entries.map(([key, item]) => `${pad}<key>${xml(key)}</key>\n${plistNode(item, pad)}`).join('\n')
+  return `${indent}<dict>\n${body}\n${indent}</dict>`
+}
+
+/** @param {string} value */
+function xml(value) {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }

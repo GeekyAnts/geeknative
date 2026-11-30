@@ -7,4 +7,9 @@ object AppIdentity {
     const val ID = "com.example.geeknative"
     const val VERSION = "1.0.0"
     const val BUILD = 1
+    val DESCRIPTION: String? = null
+    val SCHEMES: List<String> = emptyList()
+    const val ORIENTATION = "default"
+    const val USER_INTERFACE_STYLE = "automatic"
+    const val SPLASH_RESIZE_MODE = "contain"
 }

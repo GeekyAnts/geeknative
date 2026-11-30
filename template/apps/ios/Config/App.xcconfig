@@ -1,18 +1,20 @@
 // The app target. Its name, bundle ID and version come from contracts/app.json (via Identity.xcconfig).
 #include "Identity.xcconfig"
+#include "AppInfo.xcconfig"
 
 PRODUCT_NAME = App
 PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_ID)
 MARKETING_VERSION = $(APP_VERSION)
 CURRENT_PROJECT_VERSION = $(APP_BUILD)
+IPHONEOS_DEPLOYMENT_TARGET = $(APP_DEPLOYMENT_TARGET)
 
 GENERATE_INFOPLIST_FILE = YES
 INFOPLIST_KEY_CFBundleDisplayName = $(APP_DISPLAY_NAME)
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES
 INFOPLIST_KEY_UILaunchScreen_Generation = YES
-INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = $(APP_ORIENTATIONS_IPHONE)
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = $(APP_ORIENTATIONS_IPAD)
 
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
