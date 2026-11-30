@@ -226,15 +226,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "geeknative-logic"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "serde",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -315,6 +306,15 @@ name = "logic-bindgen"
 version = "0.1.0"
 dependencies = [
  "uniffi",
+]
+
+[[package]]
+name = "logic-bridge"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "syn 2.0.119",
 ]
 
 [[package]]

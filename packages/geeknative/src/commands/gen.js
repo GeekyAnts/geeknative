@@ -20,7 +20,7 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
   const contracts = apply(root, outputs, { check })
   if (check && contracts.changed.length) failOutOfDate(contracts.changed)
 
-  const logic = orchestrate(root, { platforms, quiet })
+  const logic = orchestrate(root, { platforms, quiet, check })
   const bindings = apply(root, logic.sources, { check })
   const produced = new Set([
     ...outputs.map((output) => output.path),

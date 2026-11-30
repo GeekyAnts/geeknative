@@ -4,8 +4,8 @@ node_modules/
 # Bundled copy of template/, created only while packing
 packages/geeknative/template/
 
-# SDK scanner build output
-packages/geeknative-logic/target/
+# Bridge generator build output
+packages/geeknative/logic/target/
 
 # Build output and local state from developing the template in place
 template/node_modules/

@@ -4,9 +4,9 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync
 import os from 'node:os'
 import path from 'node:path'
 import { CliError } from '../lib/log.js'
-import { cargoEnv, shimDir, wasmLibrary } from './build.js'
-import { GLUE, WEB_GLUE_DIR, abs, withBanner } from './layout.js'
-import { SDK_DIR, installedSdkVersion } from './sdk.js'
+import { cargoEnv, wasmLibrary } from './build.js'
+import { GLUE, LOGIC_DIR, WEB_GLUE_DIR, abs, withBanner } from './layout.js'
+import { BRIDGE_DIR } from './sdk.js'
 
 /**
  * @typedef {{ path: string, content: string }} SourceOutput
@@ -86,14 +86,13 @@ export function webBindings(root) {
 function bindgen(root, library, language, outDir) {
   const env = cargoEnv()
   delete env.CARGO_TARGET_DIR
-  const built = spawnSync('cargo', ['build', '-p', 'logic-bindgen', '--quiet'], { cwd: SDK_DIR, env, encoding: 'utf8' })
+  const built = spawnSync('cargo', ['build', '-p', 'logic-bindgen', '--quiet'], { cwd: BRIDGE_DIR, env, encoding: 'utf8' })
   if (built.status !== 0) throw new CliError(`logic: could not build uniffi-bindgen.\n${tail(built)}`)
-  const bin = path.join(SDK_DIR, 'target', 'debug', process.platform === 'win32' ? 'uniffi-bindgen.exe' : 'uniffi-bindgen')
+  const bin = path.join(BRIDGE_DIR, 'target', 'debug', process.platform === 'win32' ? 'uniffi-bindgen.exe' : 'uniffi-bindgen')
   const result = spawnSync(bin, [
     'generate', '--library', library, '--language', language, '--out-dir', outDir, '--no-format',
-    '--config', path.join(shimDir(root), 'uniffi.toml'),
   ], {
-    cwd: shimDir(root),
+    cwd: path.join(root, LOGIC_DIR),
     env,
     encoding: 'utf8',
   })
@@ -122,7 +121,7 @@ function source(rel, file) {
   // The app target isolates every function to the main actor. UniFFI marks the
   // lowering functions @Sendable, which Swift 6 rejects on a main-actor function.
   if (rel.endsWith('.swift')) text = text.replaceAll('@Sendable ', '')
-  return { path: rel.split(path.sep).join('/'), content: withBanner(text, installedSdkVersion()) }
+  return { path: rel.split(path.sep).join('/'), content: withBanner(text) }
 }
 
 /** @param {string} dir @param {(name: string) => boolean} match */
