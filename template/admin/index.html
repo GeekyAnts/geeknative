@@ -17,7 +17,8 @@
 </head>
 <body>
   <h1>Notifications</h1>
-  <p>Devices appear here after an install allows notifications. Connect Firebase first if this list cannot load.</p>
+  <p>Devices appear here after an install allows notifications.</p>
+  <p><button id="connect" type="button">Connect Firebase</button> Sign in with <code>npx firebase-tools login</code> first. iOS still needs an APNs key uploaded in Firebase.</p>
   <form id="send">
     <label>Title <input name="title" required /></label>
     <label>Body <input name="body" required /></label>
@@ -55,6 +56,12 @@
       }))
       if (body.length === 0) status.textContent = 'No installs yet.'
     }
+    document.querySelector('#connect').addEventListener('click', async () => {
+      status.textContent = 'Connecting…'
+      const response = await fetch('/api/connect', { method: 'POST' })
+      const body = await response.json()
+      status.textContent = body.output || body.error
+    })
     document.querySelector('#send').addEventListener('submit', async (event) => {
       event.preventDefault()
       const data = Object.fromEntries(new FormData(event.target))

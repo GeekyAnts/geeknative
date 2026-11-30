@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -18,6 +19,11 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && request.url === '/api/installs') {
       const installs = await listInstalls()
       sendJson(response, 200, installs.map(publicInstall))
+      return
+    }
+    if (request.method === 'POST' && request.url === '/api/connect') {
+      const output = await runConnect()
+      sendJson(response, output.code === 0 ? 200 : 500, { output })
       return
     }
     if (request.method === 'POST' && request.url === '/api/send') {
@@ -61,6 +67,17 @@ function publicInstall(install) {
 function sendJson(response, status, body) {
   response.writeHead(status, { 'content-type': 'application/json' })
   response.end(JSON.stringify(body))
+}
+
+function runConnect() {
+  const script = path.join(dir, '..', 'scripts', 'connect-firebase.mjs')
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [script], { cwd: path.join(dir, '..') })
+    let output = ''
+    child.stdout.on('data', (chunk) => { output += chunk })
+    child.stderr.on('data', (chunk) => { output += chunk })
+    child.on('close', (code) => resolve({ code, output }))
+  })
 }
 
 function readBody(request) {
