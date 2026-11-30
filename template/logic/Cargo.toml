@@ -5,8 +5,11 @@ edition = "2021"
 publish = false
 description = "Shared business logic for the iOS, Android, and web apps."
 
-[package.metadata.geeknative]
-sdk = "0.1.0"
-
 [lib]
-crate-type = ["lib"]
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+uniffi = "=0.33.0"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"

@@ -36,10 +36,10 @@ export function cargoEnv(base = process.env) {
  * @param {string} root
  * @param {string[]} args
  */
-export function runCargo(root, args) {
+export function runCargo(root, args, extraEnv = {}) {
   const result = spawnSync('cargo', args, {
     cwd: path.join(root, LOGIC_DIR),
-    env: cargoEnv(),
+    env: { ...cargoEnv(), ...extraEnv },
     encoding: 'utf8',
   })
   if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === 'ENOENT') {
@@ -51,38 +51,15 @@ export function runCargo(root, args) {
   }
 }
 
-/** Generated UniFFI and wasm-bindgen crate. Gitignored. @param {string} root */
-export function shimDir(root) {
-  return path.join(root, LOGIC_DIR, 'target', 'sdk')
-}
-
-/** Shim build output. Independent of CARGO_TARGET_DIR so it does not collide with the app crate. @param {string} root */
-export function shimTarget(root) {
-  return path.join(shimDir(root), 'target')
-}
-
-/**
- * Builds the generated shim. The app crate itself stays an rlib.
- * @param {string} root
- * @param {string[]} args
- */
-export function runShim(root, args, extraEnv = {}) {
-  const env = { ...cargoEnv(), ...extraEnv }
-  delete env.CARGO_TARGET_DIR
-  const result = spawnSync('cargo', args, { cwd: shimDir(root), env, encoding: 'utf8' })
-  if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === 'ENOENT') {
-    throw new CliError('logic: cargo was not found. Install Rust from https://rustup.rs, then run `make gen` again.')
-  }
-  if (result.status !== 0) {
-    const detail = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim().split('\n').slice(-40).join('\n')
-    throw new CliError(`logic: \`cargo ${args.join(' ')}\` failed.\n${detail}`)
-  }
+/** Cargo output for the logic crate, honoring CARGO_TARGET_DIR. @param {string} root */
+export function targetDir(root) {
+  return process.env.CARGO_TARGET_DIR || path.join(root, LOGIC_DIR, 'target')
 }
 
 /** Host cdylib that UniFFI reads metadata from. @param {string} root */
 export function hostLibrary(root) {
   const file = process.platform === 'darwin' ? 'liblogic.dylib' : process.platform === 'win32' ? 'logic.dll' : 'liblogic.so'
-  return path.join(shimTarget(root), 'debug', file)
+  return path.join(targetDir(root), 'debug', file)
 }
 
 /**
@@ -103,8 +80,8 @@ function buildAndroid(root) {
   const written = []
   const link = androidLinkEnv()
   for (const [triple, abi] of ANDROID_TARGETS) {
-    runShim(root, ['build', '--lib', '--target', triple], link)
-    const from = path.join(shimTarget(root), triple, 'debug', 'liblogic.so')
+    runCargo(root, ['build', '--lib', '--target', triple], link)
+    const from = path.join(targetDir(root), triple, 'debug', 'liblogic.so')
     const rel = androidLib(abi)
     mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
     copyFileSync(from, abs(root, rel))
@@ -121,8 +98,8 @@ function buildIos(root) {
   /** @type {string[]} */
   const written = []
   for (const [triple, dest] of IOS_TARGETS) {
-    runShim(root, ['build', '--lib', '--target', triple])
-    const from = path.join(shimTarget(root), triple, 'debug', 'liblogic.a')
+    runCargo(root, ['build', '--lib', '--target', triple])
+    const from = path.join(targetDir(root), triple, 'debug', 'liblogic.a')
     const rel = IOS_LIBS[/** @type {'device' | 'simulator'} */ (dest)]
     mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
     copyFileSync(from, abs(root, rel))
@@ -176,6 +153,6 @@ function findNdk() {
 }
 
 export function wasmLibrary(root) {
-  runShim(root, ['build', '--lib', '--target', 'wasm32-unknown-unknown'])
-  return path.join(shimTarget(root), 'wasm32-unknown-unknown', 'debug', 'logic.wasm')
+  runCargo(root, ['build', '--lib', '--target', 'wasm32-unknown-unknown'])
+  return path.join(targetDir(root), 'wasm32-unknown-unknown', 'debug', 'logic.wasm')
 }

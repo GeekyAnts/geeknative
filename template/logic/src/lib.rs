@@ -75,3 +75,7 @@ pub fn require_name(name: &str) -> Result<String, LogicError> {
         Ok(format!("Hello, {name}"))
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+uniffi::setup_scaffolding!();
+mod glue;

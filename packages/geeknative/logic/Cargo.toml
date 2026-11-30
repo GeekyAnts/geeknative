@@ -3,14 +3,14 @@ members = [".", "bindgen"]
 resolver = "2"
 
 [package]
-name = "geeknative-logic"
-version = "0.1.0"
+name = "logic-bridge"
+version = "0.0.0"
 edition = "2021"
 publish = false
-description = "Scans a GeekNative logic crate and writes the UniFFI and wasm-bindgen shim."
+description = "Reads logic/src/lib.rs and writes the UniFFI and wasm-bindgen bridge."
 
 [[bin]]
-name = "geeknative-logic"
+name = "logic-bridge"
 path = "src/main.rs"
 
 [dependencies]

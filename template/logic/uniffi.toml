@@ -1,0 +1,10 @@
+[bindings.kotlin]
+package_name = "app.generated"
+cdylib_name = "logic"
+android = true
+
+[bindings.swift]
+cdylib_name = "logic"
+module_name = "Logic"
+ffi_module_name = "LogicFFI"
+ffi_module_filename = "LogicFFI"

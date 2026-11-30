@@ -1,21 +1,21 @@
 // @ts-check
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
-import { PLATFORMS, buildPlatform, hostLibrary, runCargo, runShim } from './build.js'
+import { PLATFORMS, buildPlatform, hostLibrary, runCargo } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
-import { assertSdkPin, prepareShim } from './sdk.js'
+import { prepareGlue } from './sdk.js'
 
 /**
  * Builds the shared crate and returns binding sources for gen to write or compare.
  * No-ops when the project has no logic/Cargo.toml.
  * Does not compile Android, iOS, or wasm artifacts unless that platform was named.
  * @param {string} root
- * @param {{ platforms?: string[], quiet?: boolean }} [options]
+ * @param {{ platforms?: string[], quiet?: boolean, check?: boolean }} [options]
  * @returns {{ sources: { path: string, content: string }[], binaries: string[], kept: string[] }}
  */
-export function orchestrate(root, { platforms = [], quiet = false } = {}) {
+export function orchestrate(root, { platforms = [], quiet = false, check = false } = {}) {
   for (const platform of platforms) {
     if (!PLATFORMS.includes(/** @type {'ios' | 'android' | 'web'} */ (platform))) {
       throw new CliError(`Unknown gen platform "${platform}". Use: ${PLATFORMS.join(', ')}.`)
@@ -25,12 +25,32 @@ export function orchestrate(root, { platforms = [], quiet = false } = {}) {
   if (!quiet) {
     log.step('logic', platforms.length ? `host bindings, then ${platforms.join(', ')}` : 'host bindings')
   }
-  assertSdkPin(root)
-  prepareShim(root)
-  runCargo(root, ['test'])
-  runShim(root, ['build', '--lib'])
+  const libFile = path.join(root, 'logic', 'src', 'lib.rs')
+  const glueFile = path.join(root, 'logic', 'src', 'glue.rs')
+  const configFile = path.join(root, 'logic', 'uniffi.toml')
+  const previous = check ? new Map([
+    [libFile, readFileSync(libFile)],
+    [glueFile, existsSync(glueFile) ? readFileSync(glueFile) : null],
+    [configFile, existsSync(configFile) ? readFileSync(configFile) : null],
+  ]) : null
+  prepareGlue(root)
+  const bridge = [
+    { path: 'logic/src/glue.rs', content: readFileSync(glueFile, 'utf8') },
+    { path: 'logic/uniffi.toml', content: readFileSync(configFile, 'utf8') },
+  ]
+  try {
+    runCargo(root, ['test'])
+    runCargo(root, ['build', '--lib'])
+  } finally {
+    if (previous) {
+      for (const [file, bytes] of previous) {
+        if (bytes) writeFileSync(file, bytes)
+        else rmSync(file, { force: true })
+      }
+    }
+  }
   /** @type {{ path: string, content: string }[]} */
-  const sources = mobileBindings(root, hostLibrary(root))
+  const sources = [...bridge, ...mobileBindings(root, hostLibrary(root))]
   /** @type {string[]} */
   const binaries = []
   for (const platform of platforms) {
