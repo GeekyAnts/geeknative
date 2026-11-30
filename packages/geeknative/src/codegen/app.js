@@ -45,9 +45,20 @@ export function validateApp(app) {
   return { name: app.name.trim(), id: app.id, version: app.version, build: app.build, defaultLocale, consistency }
 }
 
+/**
+ * Firestore collection for this app's install rows: `<app name>_data`.
+ * "Timer Beta" becomes `timer_beta_data`.
+ * @param {string} name
+ */
+export function installsCollection(name) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+  return `${slug}_data`
+}
+
 /** @param {AppIdentity} app @returns {Output[]} */
 export function appOutputs(app) {
   const source = 'contracts/app.json'
+  const installs = installsCollection(app.name)
   return [
     {
       path: OUT.iosIdentity,
@@ -68,6 +79,8 @@ nonisolated enum AppIdentity {
     static let id = ${swiftString(app.id)}
     static let version = ${swiftString(app.version)}
     static let build = ${app.build}
+    /// Firestore collection of FCM installs, the app name plus "_data".
+    static let installsCollection = ${swiftString(installs)}
 }
 `,
     },
@@ -90,6 +103,8 @@ object AppIdentity {
     const val ID = ${kotlinString(app.id)}
     const val VERSION = ${kotlinString(app.version)}
     const val BUILD = ${app.build}
+    /** Firestore collection of FCM installs, the app name plus "_data". */
+    const val INSTALLS_COLLECTION = ${kotlinString(installs)}
 }
 `,
     },
@@ -103,6 +118,7 @@ export const AppIdentity = {
   id: ${JSON.stringify(app.id)},
   version: ${JSON.stringify(app.version)},
   build: ${app.build},
+  installsCollection: ${JSON.stringify(installs)},
 } as const
 `,
     },

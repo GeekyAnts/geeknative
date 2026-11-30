@@ -7,4 +7,6 @@ object AppIdentity {
     const val ID = "com.example.geeknative"
     const val VERSION = "1.0.0"
     const val BUILD = 1
+    /** Firestore collection of FCM installs, the app name plus "_data". */
+    const val INSTALLS_COLLECTION = "geeknative_data"
 }

@@ -6,4 +6,6 @@ nonisolated enum AppIdentity {
     static let id = "com.example.geeknative"
     static let version = "1.0.0"
     static let build = 1
+    /// Firestore collection of FCM installs, the app name plus "_data".
+    static let installsCollection = "geeknative_data"
 }
