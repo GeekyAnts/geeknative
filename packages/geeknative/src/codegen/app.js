@@ -6,13 +6,91 @@ import { banner, kotlinString, OUT, swiftString } from './util.js'
 
 /**
  * @typedef {'strict' | 'adapted'} ConsistencyLevel
- * @typedef {{ name: string, id: string, version: string, build: number, defaultLocale: string, consistency: ConsistencyLevel }} AppIdentity
+ * @typedef {'default' | 'portrait' | 'landscape'} Orientation
+ * @typedef {'automatic' | 'light' | 'dark'} UserInterfaceStyle
+ * @typedef {'contain' | 'cover'} SplashResizeMode
+ * @typedef {'resize' | 'pan'} KeyboardMode
+ * @typedef {{ scheme?: string, host?: string, pathPrefix?: string, mimeType?: string }} IntentData
+ * @typedef {{ action: string, categories: string[], data: IntentData[], autoVerify: boolean }} IntentFilter
+ * @typedef {{
+ *   image: string,
+ *   imageSet: boolean,
+ *   ios: string,
+ *   iosSet: boolean,
+ *   android: string,
+ *   androidSet: boolean,
+ *   foreground: string,
+ *   foregroundSet: boolean,
+ *   background: string,
+ *   backgroundSet: boolean,
+ *   monochrome: string,
+ *   monochromeSet: boolean,
+ *   favicon: string | null,
+ * }} IconSources
+ * @typedef {{
+ *   name: string,
+ *   id: string,
+ *   version: string,
+ *   build: number,
+ *   defaultLocale: string,
+ *   consistency: ConsistencyLevel,
+ *   description: string | null,
+ *   schemes: string[],
+ *   orientation: Orientation,
+ *   userInterfaceStyle: UserInterfaceStyle,
+ *   splash: { image: string | null, resizeMode: SplashResizeMode },
+ *   icon: IconSources,
+ *   ios: {
+ *     bundleIdentifier: string,
+ *     buildNumber: number,
+ *     deploymentTarget: string,
+ *     infoPlist: Record<string, unknown>,
+ *     entitlements: Record<string, unknown>,
+ *     googleServicesFile: string | null,
+ *   },
+ *   android: {
+ *     package: string,
+ *     versionCode: number,
+ *     minSdkVersion: number,
+ *     targetSdkVersion: number,
+ *     permissions: string[],
+ *     blockedPermissions: string[],
+ *     allowBackup: boolean,
+ *     softwareKeyboardLayoutMode: KeyboardMode,
+ *     intentFilters: IntentFilter[],
+ *     googleServicesFile: string | null,
+ *   },
+ *   web: {
+ *     name: string,
+ *     lang: string,
+ *     shortName: string,
+ *     description: string | null,
+ *     display: 'standalone' | 'fullscreen' | 'minimal-ui' | 'browser' | null,
+ *     startUrl: string | null,
+ *     scope: string | null,
+ *     dir: 'auto' | 'ltr' | 'rtl' | null,
+ *     manifest: boolean,
+ *   },
+ * }} AppIdentity
  * @typedef {{ path: string, content: string | Buffer }} Output
  */
 
+const WHERE = 'contracts/app.json'
+const REVERSE_DNS = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/
+const LOCALE = /^[a-z]{2,3}(-[A-Za-z0-9]+)*$/
+const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/
+const ASSET_PNG = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*\.png$/
+const PLIST_KEY = /^[A-Za-z0-9_.-]+$/
+const WEB_PATH = /^\/[^\s]*$/
+
+const TOP_KEYS = new Set([
+  'name', 'id', 'version', 'build', 'defaultLocale', 'consistency', 'description', 'scheme',
+  'orientation', 'userInterfaceStyle', 'splash', 'icon', 'ios', 'android', 'web',
+])
+
 /** @param {string} root @returns {AppIdentity} */
 export function readApp(root) {
-  return validateApp(readJson(path.join(root, 'contracts', 'app.json'), 'contracts/app.json'))
+  return validateApp(readJson(path.join(root, 'contracts', 'app.json'), WHERE))
 }
 
 /**
@@ -21,28 +99,493 @@ export function readApp(root) {
  * @returns {AppIdentity}
  */
 export function validateApp(app) {
-  const where = 'contracts/app.json'
-  if (typeof app.name !== 'string' || !app.name.trim() || /[\n$]|\/\//.test(app.name)) {
-    throw new CliError(`${where} "name" must be a non-empty display name without "$", "//" or line breaks.`)
+  if (!app || typeof app !== 'object' || Array.isArray(app)) {
+    throw new CliError(`${WHERE} must be a JSON object.`)
   }
-  if (typeof app.id !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(app.id)) {
-    throw new CliError(`${where} "id" must be a reverse-DNS identifier like "com.acme.notes" (used as the iOS bundle ID and Android application ID).`)
-  }
+  unknownKeys(app, TOP_KEYS, WHERE)
+  const name = displayName(app.name, `${WHERE} "name"`)
+  const id = bundleId(app.id, `${WHERE} "id"`, 'the iOS bundle ID and Android application ID')
   if (typeof app.version !== 'string' || !/^\d+(\.\d+){0,2}$/.test(app.version)) {
-    throw new CliError(`${where} "version" must look like "1.0.0".`)
+    throw new CliError(`${WHERE} "version" must look like "1.0.0".`)
   }
-  if (!Number.isInteger(app.build) || app.build < 1) {
-    throw new CliError(`${where} "build" must be a whole number of 1 or more.`)
-  }
+  const build = wholeNumber(app.build, `${WHERE} "build"`, 1)
   const defaultLocale = app.defaultLocale ?? 'en'
-  if (typeof defaultLocale !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(defaultLocale)) {
-    throw new CliError(`${where} "defaultLocale" must be a language code like "en" or "pt-BR".`)
-  }
+  localeCode(defaultLocale, `${WHERE} "defaultLocale"`)
   const consistency = app.consistency ?? 'adapted'
   if (typeof consistency !== 'string' || !['strict', 'adapted'].includes(consistency)) {
-    throw new CliError(`${where} "consistency", when given, must be "strict" or "adapted".`)
+    throw new CliError(`${WHERE} "consistency", when given, must be "strict" or "adapted".`)
   }
-  return { name: app.name.trim(), id: app.id, version: app.version, build: app.build, defaultLocale, consistency }
+  const description = app.description === undefined ? null : prose(app.description, `${WHERE} "description"`)
+  const schemes = schemesOf(app.scheme, `${WHERE} "scheme"`)
+  const orientation = oneOf(app.orientation, ['default', 'portrait', 'landscape'], `${WHERE} "orientation"`, 'default')
+  const userInterfaceStyle = oneOf(
+    app.userInterfaceStyle,
+    ['automatic', 'light', 'dark'],
+    `${WHERE} "userInterfaceStyle"`,
+    'automatic',
+  )
+  const splash = splashOf(app.splash)
+  const icon = iconOf(app.icon)
+  const ios = iosOf(app.ios, { id, build })
+  const android = androidOf(app.android, { id, build })
+  const web = webOf(app.web, { name, description, defaultLocale })
+  return {
+    name,
+    id,
+    version: app.version,
+    build,
+    defaultLocale,
+    consistency,
+    description,
+    schemes,
+    orientation,
+    userInterfaceStyle,
+    splash,
+    icon,
+    ios,
+    android,
+    web,
+  }
+}
+
+/** @param {Record<string, unknown>} value @param {Set<string>} allowed @param {string} where */
+function unknownKeys(value, allowed, where) {
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) throw new CliError(`${where} has an unknown key "${key}".`)
+  }
+}
+
+/** @param {unknown} value @param {string} where @returns {Record<string, unknown>} */
+function plainObject(value, where) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CliError(`${where} must be an object.`)
+  return /** @type {Record<string, unknown>} */ (value)
+}
+
+/** @param {unknown} value @param {string} where */
+function displayName(value, where) {
+  if (typeof value !== 'string' || !value.trim() || /[\n$]|\/\//.test(value)) {
+    throw new CliError(`${where} must be a non-empty display name without "$", "//" or line breaks.`)
+  }
+  return value.trim()
+}
+
+/** @param {unknown} value @param {string} where */
+function prose(value, where) {
+  if (typeof value !== 'string' || !value.trim() || /[\n\r]/.test(value)) {
+    throw new CliError(`${where} must be a single line of text.`)
+  }
+  return value.trim()
+}
+
+/** @param {unknown} value @param {string} where @param {string} role */
+function bundleId(value, where, role) {
+  if (typeof value !== 'string' || !REVERSE_DNS.test(value)) {
+    throw new CliError(`${where} must be a reverse-DNS identifier like "com.acme.notes" (${role}).`)
+  }
+  return value
+}
+
+/** @param {unknown} value @param {string} where */
+function localeCode(value, where) {
+  if (typeof value !== 'string' || !LOCALE.test(value)) {
+    throw new CliError(`${where} must be a language code like "en" or "pt-BR".`)
+  }
+}
+
+/** @param {unknown} value @param {string} where @param {number} min */
+function wholeNumber(value, where, min) {
+  if (!Number.isInteger(value) || /** @type {number} */ (value) < min) {
+    throw new CliError(`${where} must be a whole number of ${min} or more.`)
+  }
+  return /** @type {number} */ (value)
+}
+
+/**
+ * @template {string} T
+ * @param {unknown} value
+ * @param {T[]} allowed
+ * @param {string} where
+ * @param {T | null} fallback
+ * @returns {T}
+ */
+function oneOf(value, allowed, where, fallback) {
+  if (value === undefined && fallback !== null) return fallback
+  if (typeof value !== 'string' || !allowed.includes(/** @type {T} */ (value))) {
+    throw new CliError(`${where} must be ${allowed.map((item) => `"${item}"`).join(' or ')}.`)
+  }
+  return /** @type {T} */ (value)
+}
+
+/** @param {unknown} value @param {string} where @returns {string[]} */
+function schemesOf(value, where) {
+  if (value === undefined) return []
+  const list = Array.isArray(value) ? value : [value]
+  if (!list.length) throw new CliError(`${where} must be a URL scheme like "myapp", or a list of them.`)
+  return list.map((item, index) => {
+    const at = Array.isArray(value) ? `${where}[${index}]` : where
+    if (typeof item !== 'string' || !SCHEME.test(item)) {
+      throw new CliError(`${at} must be a URL scheme like "myapp".`)
+    }
+    return item
+  })
+}
+
+/** @param {unknown} value @returns {{ image: string | null, resizeMode: SplashResizeMode }} */
+function splashOf(value) {
+  if (value === undefined) return { image: null, resizeMode: 'contain' }
+  const splash = plainObject(value, `${WHERE} "splash"`)
+  unknownKeys(splash, new Set(['image', 'resizeMode']), `${WHERE} "splash"`)
+  return {
+    image: splash.image === undefined ? null : assetPng(splash.image, `${WHERE} "splash"."image"`),
+    resizeMode: oneOf(splash.resizeMode, ['contain', 'cover'], `${WHERE} "splash"."resizeMode"`, 'contain'),
+  }
+}
+
+/** @param {unknown} value @returns {IconSources} */
+function iconOf(value) {
+  /** @type {IconSources} */
+  const icon = {
+    image: 'icon.png',
+    imageSet: false,
+    ios: 'icon.png',
+    iosSet: false,
+    android: 'icon.png',
+    androidSet: false,
+    foreground: 'android/foreground.png',
+    foregroundSet: false,
+    background: 'android/background.png',
+    backgroundSet: false,
+    monochrome: 'android/monochrome.png',
+    monochromeSet: false,
+    favicon: null,
+  }
+  if (value === undefined) return icon
+  const raw = plainObject(value, `${WHERE} "icon"`)
+  unknownKeys(raw, new Set(['image', 'ios', 'android', 'web']), `${WHERE} "icon"`)
+  if (raw.image !== undefined) {
+    icon.image = assetPng(raw.image, `${WHERE} "icon"."image"`)
+    icon.imageSet = true
+  }
+  if (raw.ios !== undefined) {
+    const ios = plainObject(raw.ios, `${WHERE} "icon"."ios"`)
+    unknownKeys(ios, new Set(['image']), `${WHERE} "icon"."ios"`)
+    if (ios.image !== undefined) {
+      icon.ios = assetPng(ios.image, `${WHERE} "icon"."ios"."image"`)
+      icon.iosSet = true
+    }
+  }
+  if (raw.android !== undefined) {
+    const android = plainObject(raw.android, `${WHERE} "icon"."android"`)
+    unknownKeys(
+      android,
+      new Set(['image', 'foregroundImage', 'backgroundImage', 'monochromeImage']),
+      `${WHERE} "icon"."android"`,
+    )
+    if (android.image !== undefined) {
+      icon.android = assetPng(android.image, `${WHERE} "icon"."android"."image"`)
+      icon.androidSet = true
+    }
+    const foreground = android.foregroundImage !== undefined
+    const background = android.backgroundImage !== undefined
+    if (foreground !== background) {
+      throw new CliError(`${WHERE} "icon"."android" needs both "foregroundImage" and "backgroundImage".`)
+    }
+    if (android.monochromeImage !== undefined && !foreground) {
+      throw new CliError(`${WHERE} "icon"."android"."monochromeImage" needs "foregroundImage" and "backgroundImage".`)
+    }
+    if (foreground) {
+      icon.foreground = assetPng(android.foregroundImage, `${WHERE} "icon"."android"."foregroundImage"`)
+      icon.foregroundSet = true
+      icon.background = assetPng(android.backgroundImage, `${WHERE} "icon"."android"."backgroundImage"`)
+      icon.backgroundSet = true
+    }
+    if (android.monochromeImage !== undefined) {
+      icon.monochrome = assetPng(android.monochromeImage, `${WHERE} "icon"."android"."monochromeImage"`)
+      icon.monochromeSet = true
+    }
+  }
+  if (raw.web !== undefined) {
+    const web = plainObject(raw.web, `${WHERE} "icon"."web"`)
+    unknownKeys(web, new Set(['favicon']), `${WHERE} "icon"."web"`)
+    if (web.favicon !== undefined) icon.favicon = assetPng(web.favicon, `${WHERE} "icon"."web"."favicon"`)
+  }
+  if (!icon.iosSet) icon.ios = icon.image
+  if (!icon.androidSet) icon.android = icon.image
+  return icon
+}
+
+/** @param {unknown} value @param {string} where */
+function assetPng(value, where) {
+  if (typeof value !== 'string' || value.startsWith('/') || value.split('/').includes('..') || !ASSET_PNG.test(value)) {
+    throw new CliError(`${where} must be a PNG path under assets/, like "icon.png" or "android/foreground.png".`)
+  }
+  return value
+}
+
+/** @param {unknown} value @param {string} where @param {string} filename */
+function projectFile(value, where, filename) {
+  if (typeof value !== 'string' || value.startsWith('/') || value.split(/[\\/]/).includes('..') || path.basename(value) !== filename) {
+    throw new CliError(`${where} must be a relative path to ${filename}.`)
+  }
+  return value
+}
+
+/**
+ * @param {unknown} value
+ * @param {{ id: string, build: number }} shared
+ */
+function iosOf(value, shared) {
+  const ios = {
+    bundleIdentifier: shared.id,
+    buildNumber: shared.build,
+    deploymentTarget: '17.0',
+    infoPlist: /** @type {Record<string, unknown>} */ ({}),
+    entitlements: /** @type {Record<string, unknown>} */ ({}),
+    googleServicesFile: /** @type {string | null} */ (null),
+  }
+  if (value === undefined) return ios
+  const raw = plainObject(value, `${WHERE} "ios"`)
+  unknownKeys(
+    raw,
+    new Set(['bundleIdentifier', 'buildNumber', 'deploymentTarget', 'infoPlist', 'entitlements', 'googleServicesFile']),
+    `${WHERE} "ios"`,
+  )
+  if (raw.bundleIdentifier !== undefined) {
+    ios.bundleIdentifier = bundleId(raw.bundleIdentifier, `${WHERE} "ios"."bundleIdentifier"`, 'the iOS bundle ID')
+  }
+  if (raw.buildNumber !== undefined) ios.buildNumber = wholeNumber(raw.buildNumber, `${WHERE} "ios"."buildNumber"`, 1)
+  if (raw.deploymentTarget !== undefined) {
+    if (typeof raw.deploymentTarget !== 'string' || !/^\d+\.\d+(\.\d+)?$/.test(raw.deploymentTarget)) {
+      throw new CliError(`${WHERE} "ios"."deploymentTarget" must look like "17.0".`)
+    }
+    ios.deploymentTarget = raw.deploymentTarget
+  }
+  if (raw.infoPlist !== undefined) ios.infoPlist = plistObject(raw.infoPlist, `${WHERE} "ios"."infoPlist"`)
+  if (raw.entitlements !== undefined) ios.entitlements = plistObject(raw.entitlements, `${WHERE} "ios"."entitlements"`)
+  if (raw.googleServicesFile !== undefined) {
+    ios.googleServicesFile = projectFile(raw.googleServicesFile, `${WHERE} "ios"."googleServicesFile"`, 'GoogleService-Info.plist')
+  }
+  return ios
+}
+
+/**
+ * @param {unknown} value
+ * @param {{ id: string, build: number }} shared
+ */
+function androidOf(value, shared) {
+  const android = {
+    package: shared.id,
+    versionCode: shared.build,
+    minSdkVersion: 24,
+    targetSdkVersion: 37,
+    permissions: /** @type {string[]} */ ([]),
+    blockedPermissions: /** @type {string[]} */ ([]),
+    allowBackup: true,
+    softwareKeyboardLayoutMode: /** @type {KeyboardMode} */ ('resize'),
+    intentFilters: /** @type {IntentFilter[]} */ ([]),
+    googleServicesFile: /** @type {string | null} */ (null),
+  }
+  if (value === undefined) return android
+  const raw = plainObject(value, `${WHERE} "android"`)
+  unknownKeys(
+    raw,
+    new Set([
+      'package', 'versionCode', 'minSdkVersion', 'targetSdkVersion', 'permissions', 'blockedPermissions',
+      'allowBackup', 'softwareKeyboardLayoutMode', 'intentFilters', 'googleServicesFile',
+    ]),
+    `${WHERE} "android"`,
+  )
+  if (raw.package !== undefined) android.package = bundleId(raw.package, `${WHERE} "android"."package"`, 'the Android application ID')
+  if (raw.versionCode !== undefined) android.versionCode = wholeNumber(raw.versionCode, `${WHERE} "android"."versionCode"`, 1)
+  if (raw.minSdkVersion !== undefined) android.minSdkVersion = wholeNumber(raw.minSdkVersion, `${WHERE} "android"."minSdkVersion"`, 24)
+  if (raw.targetSdkVersion !== undefined) {
+    android.targetSdkVersion = wholeNumber(raw.targetSdkVersion, `${WHERE} "android"."targetSdkVersion"`, 1)
+  }
+  if (android.targetSdkVersion < android.minSdkVersion) {
+    throw new CliError(`${WHERE} "android"."targetSdkVersion" must be ${android.minSdkVersion} or more.`)
+  }
+  if (raw.permissions !== undefined) android.permissions = permissionList(raw.permissions, `${WHERE} "android"."permissions"`)
+  if (raw.blockedPermissions !== undefined) {
+    android.blockedPermissions = permissionList(raw.blockedPermissions, `${WHERE} "android"."blockedPermissions"`)
+  }
+  const overlap = android.permissions.find((name) => android.blockedPermissions.includes(name))
+  if (overlap) throw new CliError(`${WHERE} "android" lists "${overlap}" in both "permissions" and "blockedPermissions".`)
+  if (raw.allowBackup !== undefined) {
+    if (typeof raw.allowBackup !== 'boolean') throw new CliError(`${WHERE} "android"."allowBackup" must be true or false.`)
+    android.allowBackup = raw.allowBackup
+  }
+  if (raw.softwareKeyboardLayoutMode !== undefined) {
+    android.softwareKeyboardLayoutMode = oneOf(
+      raw.softwareKeyboardLayoutMode,
+      ['resize', 'pan'],
+      `${WHERE} "android"."softwareKeyboardLayoutMode"`,
+      'resize',
+    )
+  }
+  if (raw.intentFilters !== undefined) android.intentFilters = intentFilters(raw.intentFilters)
+  if (raw.googleServicesFile !== undefined) {
+    android.googleServicesFile = projectFile(raw.googleServicesFile, `${WHERE} "android"."googleServicesFile"`, 'google-services.json')
+  }
+  return android
+}
+
+/** @param {unknown} value @param {string} where @returns {string[]} */
+function permissionList(value, where) {
+  if (!Array.isArray(value) || !value.length) throw new CliError(`${where} must be a list of Android permissions.`)
+  return value.map((item, index) => {
+    if (typeof item !== 'string' || !REVERSE_DNS.test(item)) {
+      throw new CliError(`${where}[${index}] must be an Android permission like "android.permission.CAMERA".`)
+    }
+    return item
+  })
+}
+
+/** @param {unknown} value @returns {IntentFilter[]} */
+function intentFilters(value) {
+  const where = `${WHERE} "android"."intentFilters"`
+  if (!Array.isArray(value) || !value.length) throw new CliError(`${where} must be a list of intent filters.`)
+  return value.map((item, index) => {
+    const at = `${where}[${index}]`
+    const filter = plainObject(item, at)
+    unknownKeys(filter, new Set(['action', 'data', 'category', 'autoVerify']), at)
+    if (typeof filter.action !== 'string' || !REVERSE_DNS.test(filter.action)) {
+      throw new CliError(`${at} "action" must be an Android action like "android.intent.action.VIEW".`)
+    }
+    /** @type {IntentData[]} */
+    const data = []
+    if (filter.data !== undefined) {
+      if (!Array.isArray(filter.data) || !filter.data.length) throw new CliError(`${at} "data" must be a list of data entries.`)
+      for (const [dataIndex, entry] of filter.data.entries()) {
+        data.push(intentData(entry, `${at} "data"[${dataIndex}]`))
+      }
+    }
+    /** @type {string[]} */
+    let categories = ['android.intent.category.DEFAULT']
+    if (filter.category !== undefined) {
+      if (!Array.isArray(filter.category) || !filter.category.length) throw new CliError(`${at} "category" must be a list of categories.`)
+      categories = filter.category.map((category, categoryIndex) => {
+        if (typeof category !== 'string' || !REVERSE_DNS.test(category)) {
+          throw new CliError(`${at} "category"[${categoryIndex}] must be an Android category.`)
+        }
+        return category
+      })
+    }
+    if (filter.autoVerify !== undefined && typeof filter.autoVerify !== 'boolean') {
+      throw new CliError(`${at} "autoVerify" must be true or false.`)
+    }
+    return { action: filter.action, categories, data, autoVerify: filter.autoVerify === true }
+  })
+}
+
+/** @param {unknown} value @param {string} where @returns {IntentData} */
+function intentData(value, where) {
+  const data = plainObject(value, where)
+  unknownKeys(data, new Set(['scheme', 'host', 'pathPrefix', 'mimeType']), where)
+  /** @type {IntentData} */
+  const entry = {}
+  if (data.scheme !== undefined) {
+    if (typeof data.scheme !== 'string' || !SCHEME.test(data.scheme)) throw new CliError(`${where} "scheme" must be a URL scheme.`)
+    entry.scheme = data.scheme
+  }
+  if (data.host !== undefined) {
+    if (typeof data.host !== 'string' || !/^[A-Za-z0-9.-]+$/.test(data.host)) {
+      throw new CliError(`${where} "host" must be a hostname.`)
+    }
+    entry.host = data.host
+  }
+  if (data.pathPrefix !== undefined) {
+    if (typeof data.pathPrefix !== 'string' || !data.pathPrefix.startsWith('/')) {
+      throw new CliError(`${where} "pathPrefix" must start with "/".`)
+    }
+    entry.pathPrefix = data.pathPrefix
+  }
+  if (data.mimeType !== undefined) {
+    if (typeof data.mimeType !== 'string' || !/^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+*-]+$/.test(data.mimeType)) {
+      throw new CliError(`${where} "mimeType" must look like "image/png".`)
+    }
+    entry.mimeType = data.mimeType
+  }
+  if (!entry.scheme && !entry.host && !entry.pathPrefix && !entry.mimeType) {
+    throw new CliError(`${where} needs a scheme, host, pathPrefix, or mimeType.`)
+  }
+  return entry
+}
+
+/**
+ * @param {unknown} value
+ * @param {{ name: string, description: string | null, defaultLocale: string }} shared
+ */
+function webOf(value, shared) {
+  const web = {
+    name: shared.name,
+    lang: shared.defaultLocale,
+    shortName: shared.name,
+    description: shared.description,
+    display: /** @type {AppIdentity['web']['display']} */ (null),
+    startUrl: /** @type {string | null} */ (null),
+    scope: /** @type {string | null} */ (null),
+    dir: /** @type {AppIdentity['web']['dir']} */ (null),
+    manifest: false,
+  }
+  if (value === undefined) return web
+  const raw = plainObject(value, `${WHERE} "web"`)
+  unknownKeys(
+    raw,
+    new Set(['name', 'lang', 'shortName', 'description', 'display', 'startUrl', 'scope', 'dir']),
+    `${WHERE} "web"`,
+  )
+  if (raw.name !== undefined) web.name = displayName(raw.name, `${WHERE} "web"."name"`)
+  if (raw.lang !== undefined) {
+    localeCode(raw.lang, `${WHERE} "web"."lang"`)
+    web.lang = /** @type {string} */ (raw.lang)
+  }
+  if (raw.shortName !== undefined) web.shortName = displayName(raw.shortName, `${WHERE} "web"."shortName"`)
+  else web.shortName = web.name
+  if (raw.description !== undefined) web.description = prose(raw.description, `${WHERE} "web"."description"`)
+  if (raw.display !== undefined) {
+    web.display = oneOf(raw.display, ['standalone', 'fullscreen', 'minimal-ui', 'browser'], `${WHERE} "web"."display"`, null)
+  }
+  if (raw.startUrl !== undefined) web.startUrl = webPath(raw.startUrl, `${WHERE} "web"."startUrl"`)
+  if (raw.scope !== undefined) web.scope = webPath(raw.scope, `${WHERE} "web"."scope"`)
+  if (raw.dir !== undefined) web.dir = oneOf(raw.dir, ['auto', 'ltr', 'rtl'], `${WHERE} "web"."dir"`, null)
+  web.manifest = ['shortName', 'description', 'display', 'startUrl', 'scope', 'dir'].some((key) => raw[key] !== undefined)
+  return web
+}
+
+/** @param {unknown} value @param {string} where */
+function webPath(value, where) {
+  if (typeof value !== 'string' || !WEB_PATH.test(value) || value.split('/').includes('..')) {
+    throw new CliError(`${where} must be a path starting with "/", like "/".`)
+  }
+  return value
+}
+
+/** @param {unknown} value @param {string} where @returns {Record<string, unknown>} */
+function plistObject(value, where) {
+  const object = plainObject(value, where)
+  for (const [key, item] of Object.entries(object)) {
+    if (!PLIST_KEY.test(key)) throw new CliError(`${where} key "${key}" must be letters, digits, ".", "_" or "-".`)
+    plistValue(item, `${where} "${key}"`)
+  }
+  return object
+}
+
+/** @param {unknown} value @param {string} where */
+function plistValue(value, where) {
+  if (typeof value === 'string' || typeof value === 'boolean') return
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new CliError(`${where} must be a finite number.`)
+    return
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => plistValue(item, `${where}[${index}]`))
+    return
+  }
+  if (value && typeof value === 'object') {
+    plistObject(value, where)
+    return
+  }
+  throw new CliError(`${where} must be a string, number, boolean, array, or object.`)
 }
 
 /** @param {AppIdentity} app @returns {Output[]} */
