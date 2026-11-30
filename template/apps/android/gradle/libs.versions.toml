@@ -12,6 +12,7 @@ coroutines = "1.11.0"
 junit = "4.13.2"
 robolectric = "4.17"
 desugarJdkLibs = "2.1.5"
+hotreload = "0.1.9"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -39,3 +40,4 @@ androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+hotreload = { id = "dev.thuat.hotreload", version.ref = "hotreload" }

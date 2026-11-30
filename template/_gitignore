@@ -17,6 +17,8 @@ apps/android/.kotlin/
 apps/android/build/
 apps/android/app/build/
 apps/android/local.properties
+apps/android/hotreload
+apps/android/.hotreload/
 apps/android/app/src/main/kotlin/app/generated/AppSecrets.kt
 apps/android/.idea/
 *.iml
