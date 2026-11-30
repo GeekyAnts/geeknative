@@ -8,6 +8,7 @@ node_modules/
 # iOS
 apps/ios/.build/
 apps/ios/App/Generated/AppSecrets.swift
+apps/ios/App/Generated/AppIcon.xcassets/AppIcon.appiconset/*.png
 xcuserdata/
 *.xcuserstate
 
@@ -18,12 +19,19 @@ apps/android/build/
 apps/android/app/build/
 apps/android/local.properties
 apps/android/app/src/main/kotlin/app/generated/AppSecrets.kt
+apps/android/app/src/main/ic_launcher-playstore.png
+apps/android/app/src/main/res/mipmap-*/ic_launcher.png
+apps/android/app/src/main/res/mipmap-*/ic_launcher_round.png
+apps/android/app/src/main/res/mipmap-*/ic_launcher_foreground.png
+apps/android/app/src/main/res/mipmap-*/ic_launcher_background.png
+apps/android/app/src/main/res/mipmap-*/ic_launcher_monochrome.png
 apps/android/.idea/
 *.iml
 .cxx/
 
 # Web
 apps/web/dist/
+apps/web/public/favicon.ico
 apps/web/.output/
 apps/web/.tanstack/
 apps/web/.nitro/
