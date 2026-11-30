@@ -3,8 +3,9 @@ import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
-import { PLATFORMS, buildPlatform, hostLibrary, runCargo } from './build.js'
-import { WEB_GLUE_DIR, hasLogic } from './layout.js'
+import { PLATFORMS, buildPlatform, hostLibrary, runCargo, runShim } from './build.js'
+import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
+import { assertSdkPin, prepareShim } from './sdk.js'
 
 /**
  * Builds the shared crate and returns binding sources for gen to write or compare.
@@ -24,17 +25,25 @@ export function orchestrate(root, { platforms = [], quiet = false } = {}) {
   if (!quiet) {
     log.step('logic', platforms.length ? `host bindings, then ${platforms.join(', ')}` : 'host bindings')
   }
+  assertSdkPin(root)
+  prepareShim(root)
   runCargo(root, ['test'])
-  runCargo(root, ['build', '--lib'])
+  runShim(root, ['build', '--lib'])
   /** @type {{ path: string, content: string }[]} */
   const sources = mobileBindings(root, hostLibrary(root))
   /** @type {string[]} */
   const binaries = []
   for (const platform of platforms) {
-    if (platform === 'web') sources.push(...webBindings(root))
-    else binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
+    if (platform === 'web') {
+      const web = webBindings(root)
+      sources.push(...web.sources)
+      binaries.push(...web.binaries)
+    } else binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
   }
-  const kept = platforms.includes('web') ? [] : existingWebGlue(root)
+  const kept = [
+    ...(platforms.includes('web') ? [] : existingWebGlue(root)),
+    ...existingNativeLibs(root),
+  ]
   return { sources, binaries, kept }
 }
 
@@ -43,13 +52,22 @@ export function orchestrate(root, { platforms = [], quiet = false } = {}) {
  * @param {string} root
  * @returns {string[]}
  */
+/** Libraries from an earlier platform gen. A later plain gen must not delete them. @param {string} root */
+function existingNativeLibs(root) {
+  const rels = [
+    ...Object.values(IOS_LIBS),
+    ...['arm64-v8a', 'armeabi-v7a', 'x86_64'].map((abi) => androidLib(abi)),
+  ]
+  return rels.filter((rel) => existsSync(path.join(root, rel)))
+}
+
 function existingWebGlue(root) {
   const dir = path.join(root, WEB_GLUE_DIR)
   if (!existsSync(dir)) return []
   /** @type {string[]} */
   const files = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isFile() && !entry.name.endsWith('.wasm')) files.push(`${WEB_GLUE_DIR}/${entry.name}`)
+    if (entry.isFile()) files.push(`${WEB_GLUE_DIR}/${entry.name}`)
   }
   return files
 }

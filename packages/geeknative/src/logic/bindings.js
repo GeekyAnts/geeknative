@@ -4,8 +4,9 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync
 import os from 'node:os'
 import path from 'node:path'
 import { CliError } from '../lib/log.js'
-import { cargoEnv, runCargo, wasmLibrary } from './build.js'
+import { cargoEnv, shimDir, wasmLibrary } from './build.js'
 import { GLUE, WEB_GLUE_DIR, abs, withBanner } from './layout.js'
+import { SDK_DIR, installedSdkVersion } from './sdk.js'
 
 /**
  * @typedef {{ path: string, content: string }} SourceOutput
@@ -58,15 +59,19 @@ export function webBindings(root) {
       throw new CliError(`logic: wasm-bindgen failed.\n${tail(result)}`)
     }
     const wasmOut = listFiles(dir).find((file) => file.endsWith('.wasm'))
+    /** @type {string[]} */
+    const binaries = []
     if (wasmOut) {
-      const dest = abs(root, `${WEB_GLUE_DIR}/${path.basename(wasmOut)}`)
+      const rel = `${WEB_GLUE_DIR}/${path.basename(wasmOut)}`
+      const dest = abs(root, rel)
       mkdirSync(path.dirname(dest), { recursive: true })
       copyFileSync(wasmOut, dest)
+      binaries.push(rel)
     }
-    return listFiles(dir)
+    return { sources: listFiles(dir)
       .filter((file) => file.endsWith('.js') || file.endsWith('.d.ts'))
       .sort()
-      .map((file) => source(`${WEB_GLUE_DIR}/${path.basename(file)}`, file))
+      .map((file) => source(`${WEB_GLUE_DIR}/${path.basename(file)}`, file)), binaries }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -79,10 +84,20 @@ export function webBindings(root) {
  * @param {string} outDir
  */
 function bindgen(root, library, language, outDir) {
-  runCargo(root, [
-    'run', '-p', 'logic-bindgen', '--quiet', '--',
+  const env = cargoEnv()
+  delete env.CARGO_TARGET_DIR
+  const built = spawnSync('cargo', ['build', '-p', 'logic-bindgen', '--quiet'], { cwd: SDK_DIR, env, encoding: 'utf8' })
+  if (built.status !== 0) throw new CliError(`logic: could not build uniffi-bindgen.\n${tail(built)}`)
+  const bin = path.join(SDK_DIR, 'target', 'debug', process.platform === 'win32' ? 'uniffi-bindgen.exe' : 'uniffi-bindgen')
+  const result = spawnSync(bin, [
     'generate', '--library', library, '--language', language, '--out-dir', outDir, '--no-format',
-  ])
+    '--config', path.join(shimDir(root), 'uniffi.toml'),
+  ], {
+    cwd: shimDir(root),
+    env,
+    encoding: 'utf8',
+  })
+  if (result.status !== 0) throw new CliError(`logic: uniffi-bindgen failed.\n${tail(result)}`)
 }
 
 /**
@@ -103,7 +118,11 @@ function wasmBindgenBin(root) {
 
 /** @param {string} rel @param {string} file @returns {SourceOutput} */
 function source(rel, file) {
-  return { path: rel.split(path.sep).join('/'), content: withBanner(readFileSync(file, 'utf8')) }
+  let text = readFileSync(file, 'utf8')
+  // The app target isolates every function to the main actor. UniFFI marks the
+  // lowering functions @Sendable, which Swift 6 rejects on a main-actor function.
+  if (rel.endsWith('.swift')) text = text.replaceAll('@Sendable ', '')
+  return { path: rel.split(path.sep).join('/'), content: withBanner(text, installedSdkVersion()) }
 }
 
 /** @param {string} dir @param {(name: string) => boolean} match */
