@@ -19,6 +19,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install CLI dependencies
+        working-directory: ${{ github.workspace }}
+        run: npm ci
       - name: Run the CLI test suite
         run: npm test
       - name: Run the publish and showcase script tests
@@ -32,6 +37,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install CLI dependencies
+        working-directory: ${{ github.workspace }}
+        run: npm ci
       - name: Create a project from the template and check it
         run: npm run smoke -- contracts web
 
@@ -46,6 +56,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install CLI dependencies
+        working-directory: ${{ github.workspace }}
+        run: npm ci
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Type-check, test and build
@@ -73,6 +88,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install CLI dependencies
+        working-directory: ${{ github.workspace }}
+        run: npm ci
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -105,6 +125,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install CLI dependencies
+        working-directory: ${{ github.workspace }}
+        run: npm ci
       - name: Show Xcode version
         run: xcodebuild -version
       - name: Build and run tests on a simulator
