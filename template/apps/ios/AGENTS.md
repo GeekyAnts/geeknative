@@ -8,7 +8,7 @@ Read the root AGENTS.md first. This file covers how the iOS app is built.
 - SwiftUI and Observation (`@Observable`), iOS 17 and later (Observation's minimum).
 - Swift 6 language mode. Code is main-actor isolated by default; mark background work `nonisolated` or `@concurrent` explicitly.
 - Swift Testing (`import Testing`) for tests.
-- No third-party dependencies unless the user asks for one.
+- `InjectionLite` is linked for Debug simulator hot reload (`make run-ios HOT=1`) and compiles out of Release builds. Add no other third-party dependencies unless the user asks for one.
 
 ## Layout
 
@@ -19,7 +19,7 @@ apps/ios/
   Config/               Build settings as .xcconfig files. Identity.xcconfig is generated.
   App/
     AppMain.swift       @main: creates AppContainer and shows RootView
-    Core/               AppContainer, RootView, Navigation/Route.swift, DesignSystem/
+    Core/               AppContainer, RootView, HotReload, Navigation/Route.swift, DesignSystem/
     Features/<Name>/    <Name>Screen.swift, <Name>ViewModel.swift, <Name>Repository.swift, models
     Generated/          From contracts/ by `make gen`. Never edit.
     Resources/          Assets.xcassets (app icon)
@@ -54,13 +54,14 @@ Follow Features/Settings as the reference implementation.
 - Never hardcode user-facing text, colors or spacing. Add them to contracts/ and run `make gen`.
 - Prefer native components and behavior: `NavigationStack`, `Form`, `List`, toolbar items, sheets and swipe actions. Icons and the typeface come from the contracts (`AppIcon`, `AppTypography`), not from SF Symbols or `.system` fonts, so they match the other platforms. DESIGN.md says what else must match.
 - Support Dynamic Type, dark mode and VoiceOver: icon-only buttons need an accessibility label from Strings.
-- Give each screen a `#Preview` that uses `AppContainer.preview()` or in-memory repositories.
+- Give each screen a `#Preview` that uses `AppContainer.preview()` or in-memory repositories, and include `@ObserveInjection private var injection` plus `.enableInjection()` at the end of `body` so `make run-ios HOT=1` refreshes it in place.
 - Name tests after acceptance criteria: `@Test("AC-notes-2: ...")`. A criterion marked (ui) needs a UI test in AppUITests/ that finds views by test ID and taps them; put its ID in the activity name: `XCTContext.runActivity(named: "AC-notes-2: ...")`. Mark UI test methods `@MainActor`. On iOS 26 and later, a `.confirmationDialog` shows as a popover anchored to its button, without a Cancel button, and its actions can match twice: tap `app.buttons["<id>"].firstMatch`, and dismiss it by tapping outside the popover (`app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()`).
 
 ## Commands
 
 - `make check-ios`: builds the app and runs the tests on a simulator. Full log: .geeknative/logs/ios.log.
 - `make run-ios`: builds, installs and launches the app on a simulator.
+- `make run-ios HOT=1`: launches with live SwiftUI hot reload and watches `apps/ios/App` until Ctrl-C. Edits inside view `body` methods reload in place; adding/removing stored properties, regenerating `contracts/` assets or changing `Info.plist`/project settings requires a full `make run-ios`.
 - `open apps/ios/App.xcodeproj` opens it in Xcode.
 
 ## Gotchas

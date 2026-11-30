@@ -15,6 +15,7 @@ geeknative <command>
   doctor [--fix]       Check Xcode, the Android SDK and Node; --fix installs what it can
   parity               Update spec/parity.md from feature specs and tests
   run <platform>       Build and launch: ios (simulator), android (emulator or device), web (dev server), all (web plus keys)
+                       (--hot enables live UI hot reload for ios or android)
   dev                  Same as run all: web stays up, and keys launch iOS and Android
   pin                  Pin the project to a fresh snapshot of the geeknative checkout it came from
   upgrade              Replace framework files from this CLI; merge ones you edited. Options: --dry-run --force --no-install
@@ -229,17 +230,21 @@ When a scripted migration regenerates contracts, `migrate` runs `gen` once at th
 
 ```sh
 npx geeknative run ios | android | web | all   # or: make run-ios, make run-android, make run-web, make run-all
-npx geeknative dev                            # same as run all
+npx geeknative run ios --hot                   # or: make run-ios HOT=1
+npx geeknative run android --hot               # or: make run-android HOT=1
+npx geeknative dev                             # same as run all
 ```
 
 | Platform | What happens |
 |---|---|
-| `ios` | Boots the chosen simulator if needed, opens Simulator, builds, installs and launches the app by its bundle ID. |
-| `android` | Uses a connected device or running emulator. If there's none, it starts the first emulator from `emulator -list-avds` and waits for it to boot. Then `./gradlew :app:installDebug` and launches `app.MainActivity`. |
+| `ios` | Boots the chosen simulator if needed, opens Simulator, builds, installs and launches the app by its bundle ID. With `--hot`, builds into `.build/DerivedDataHot` with interposable symbols, launches with `InjectionLite` watching `apps/ios/App`, and streams reload logs until Ctrl-C. |
+| `android` | Uses a connected device or running emulator. If there's none, it starts the first emulator from `emulator -list-avds` and waits for it to boot. Then `./gradlew :app:installDebug` and launches `app.MainActivity`. With `--hot`, enables `dev.thuat.hotreload` for that session, attaches the JVMTI agent (API 26 or later, 4 KB and 16 KB page-size images), and watches `apps/android/app/src/main` until Ctrl-C. |
 | `web` | Starts the TanStack Start dev server at `http://localhost:3000`, with the values in `.env` available to server code. |
 | `all` | Starts that same web server and stays open. Keys launch the other apps. `dev` is the same command. |
 
 `run` runs `gen` first, so a launch never uses stale generated code or an old `.env`. It takes `GEEKNATIVE_ENV` the same way `check` does.
+
+`--hot` runs one native platform at a time (`ios` or `android`). The web dev server already hot-reloads on its own, and `run all` stays a full-rebuild launcher. On iOS, edits inside SwiftUI `body` methods marked with `@ObserveInjection` and `.enableInjection()` reload in place without restarting the app; stored-property layout changes, `contracts/` asset regeneration, and `Info.plist` or build-setting changes need a full `run ios`. On Android, composable body edits reload in place and keep `remember` state when structure stays the same; manifest, Gradle, or generated resource changes need a full `run android`.
 
 `run all` needs a terminal. Piped input fails with a message, because the keys cannot be read. Web output is prefixed with `web`. iOS and Android builds log to `.geeknative/logs/` and run one at a time. Pressing a key while a build is already going prints "already building".
 
@@ -273,7 +278,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make parity` | `geeknative parity` |
 | `make lint` | `geeknative lint` |
 | `make lint-ios`, `lint-android`, `lint-web` | `geeknative lint <platform>` |
-| `make run-ios`, `run-android`, `run-web` | `geeknative run <platform>` |
+| `make run-ios`, `run-android`, `run-web` | `geeknative run <platform>` (`HOT=1` on `run-ios` or `run-android` adds `--hot`) |
 | `make run-all` | `geeknative run all` (same as `geeknative dev`) |
 
 Add `ENV=<name>` to a `check` or `run` target to set `GEEKNATIVE_ENV` for it, for example `make check-ios ENV=staging`.

@@ -65,6 +65,7 @@ Follow features/settings as the reference implementation.
 
 - `make check-android`: builds the app and runs the unit tests. Full log: .geeknative/logs/android.log.
 - `make run-android`: installs and launches the app on a running emulator or connected device.
+- `make run-android HOT=1`: launches with live Compose hot reload and watches `apps/android/app/src/main` until Ctrl-C (requires Android 8.0 / API 26 or newer). Composable body edits reload in place; `contracts/` resource changes, manifest edits or Gradle dependency changes require a full `make run-android`.
 - Open apps/android in Android Studio to use previews and the layout inspector.
 <!-- geeknative:end -->
 
