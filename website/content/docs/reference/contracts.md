@@ -70,7 +70,7 @@ description: The format of every file in contracts/, its validation rules, and t
 | `icon.android.monochromeImage` | `android/monochrome.png` | Adaptive monochrome. Needs both layers |
 | `icon.web.favicon` | drawn from `icon.image` | Favicon source |
 
-A path the contract names must exist. If `icon` is omitted and `assets/icon.png` is missing, the current launcher icon is left in place.
+A path other than the default files must exist. A missing `icon.png`, or a missing default Android layer, leaves the current launcher icon in place.
 
 Platform objects override the shared fields. Each key is optional.
 

@@ -50,6 +50,9 @@ test('app identity reaches every platform', () => {
   const dir = tempProject()
   editJson(path.join(dir, 'contracts', 'app.json'), (app) => {
     Object.assign(app, { name: 'Acme Notes', id: 'com.acme.notes', version: '2.1.0', build: 7 })
+    if (app.ios) Object.assign(app.ios, { bundleIdentifier: app.id, buildNumber: app.build })
+    if (app.android) Object.assign(app.android, { package: app.id, versionCode: app.build })
+    if (app.web) app.web.name = app.name
   })
   const outputs = generate(dir)
 

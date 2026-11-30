@@ -303,7 +303,14 @@ export function launcherOutputs(root, icon = DEFAULT_ICON) {
   const load = (/** @type {string} */ relative, /** @type {boolean} */ explicit) => {
     const file = path.join(root, 'assets', relative)
     if (!existsSync(file)) {
-      if (explicit) throw new CliError(`assets/${relative} is missing.`)
+      // Listing the historical default in app.json does not change the old rule:
+      // a missing icon.png leaves the current launcher icon in place.
+      const standard =
+        relative === 'icon.png' ||
+        relative === 'android/foreground.png' ||
+        relative === 'android/background.png' ||
+        relative === 'android/monochrome.png'
+      if (explicit && !standard) throw new CliError(`assets/${relative} is missing.`)
       return null
     }
     return readFileSync(file)
@@ -323,9 +330,6 @@ export function launcherOutputs(root, icon = DEFAULT_ICON) {
   }
   if (!ios || !android) {
     if (foreground) throw new CliError(`assets/${path.dirname(icon.foreground)}/ needs assets/${icon.image}.`)
-    if (icon.imageSet || icon.iosSet || icon.androidSet || icon.favicon) {
-      throw new CliError(`assets/${shared ? icon.android : icon.image} is missing.`)
-    }
     const warning = `assets/${icon.image} is missing, so the current app icon was left in place.`
     return { warnings: hasAssets ? [warning] : [], outputs: [] }
   }
