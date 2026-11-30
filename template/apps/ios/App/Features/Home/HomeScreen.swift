@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct HomeScreen: View {
+    @ObserveInjection private var injection
+
     var body: some View {
         ScrollView {
             AppCard {
@@ -25,6 +27,7 @@ struct HomeScreen: View {
                 .accessibilityIdentifier("home.openSettings")
             }
         }
+        .enableInjection()
     }
 }
 
