@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notifications</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 48rem; line-height: 1.4; }
+    form, table { width: 100%; }
+    input, select, button { font: inherit; padding: 0.4rem 0.6rem; }
+    label { display: block; margin-top: 0.8rem; }
+    table { border-collapse: collapse; margin-top: 1.5rem; }
+    th, td { text-align: left; border-bottom: 1px solid #ccc; padding: 0.4rem; vertical-align: top; }
+    code { word-break: break-all; }
+    #status { margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Notifications</h1>
+  <p>Devices appear here after an install allows notifications. Connect Firebase first if this list cannot load.</p>
+  <form id="send">
+    <label>Title <input name="title" required /></label>
+    <label>Body <input name="body" required /></label>
+    <label>Platform
+      <select name="platform">
+        <option value="">Everyone enabled</option>
+        <option value="android">Android</option>
+        <option value="ios">iOS</option>
+        <option value="web">Web</option>
+      </select>
+    </label>
+    <label>One token <input name="token" placeholder="Leave empty to use the platform above" /></label>
+    <button type="submit">Send</button>
+  </form>
+  <p id="status"></p>
+  <table>
+    <thead><tr><th>Platform</th><th>Enabled</th><th>Updated</th><th>Token</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <script>
+    const status = document.querySelector('#status')
+    const rows = document.querySelector('#rows')
+    async function load() {
+      const response = await fetch('/api/installs')
+      const body = await response.json()
+      if (!response.ok) {
+        status.textContent = body.error
+        return
+      }
+      rows.replaceChildren(...body.map((install) => {
+        const row = document.createElement('tr')
+        row.innerHTML = `<td>${install.platform}</td><td>${install.enabled ? 'yes' : 'no'}</td><td>${install.updatedAt ?? ''}</td><td><code></code></td>`
+        row.querySelector('code').textContent = install.token
+        return row
+      }))
+      if (body.length === 0) status.textContent = 'No installs yet.'
+    }
+    document.querySelector('#send').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const data = Object.fromEntries(new FormData(event.target))
+      const response = await fetch('/api/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
+      const body = await response.json()
+      status.textContent = response.ok ? `Sent ${body.sent} of ${body.matched}.` : body.error
+      await load()
+    })
+    load()
+  </script>
+</body>
+</html>
