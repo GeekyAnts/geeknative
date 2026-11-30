@@ -1,6 +1,10 @@
 // @ts-check
 import { spawn } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { gunzipSync } from 'node:zlib'
 import { readApp } from '../codegen/app.js'
 import { readConfig } from '../codegen/config.js'
 import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
@@ -10,26 +14,66 @@ import { createProgress, GRADLE_PHASES, XCODE_PHASES } from '../lib/progress.js'
 import { adb, emulator, findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
 import { gen } from './gen.js'
 
+const ANDROID_AGENT_ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../assets/android-hotreload-agent')
+
 /**
  * Builds and launches one app: on a simulator, an emulator or device, or the web dev server.
  * @param {string} root
  * @param {string} platform
+ * @param {{ hot?: boolean }} [options]
  */
-export async function run(root, platform) {
+export async function run(root, platform, { hot = false } = {}) {
+  if (hot) {
+    if (platform === 'web') {
+      throw new CliError('The web dev server already hot-reloads; run `geeknative run web`.')
+    }
+    if (platform === 'all') {
+      throw new CliError('`--hot` runs one native platform at a time: `geeknative run ios --hot` or `geeknative run android --hot`.')
+    }
+  }
   if (platform === 'all') {
     // Loaded lazily so this module and the session do not import each other at startup.
     const { dev } = await import('./dev.js')
     return dev(root)
   }
-  if (!['web', 'ios', 'android'].includes(platform)) throw new CliError('Usage: geeknative run <ios|android|web|all>')
+  if (!['web', 'ios', 'android'].includes(platform)) {
+    throw new CliError('Usage: geeknative run <ios|android|web|all> [--hot]')
+  }
+  if (hot) {
+    if (platform === 'ios') assertIosHotReloadSetup(root)
+    if (platform === 'android') assertAndroidHotReloadSetup(root)
+  }
   // Regenerate first, so a launch never uses stale code or an old .env (AppSecrets).
   gen(root, { quiet: true })
   // GEEKNATIVE_ENV picks the environment from contracts/config.json; unset means development.
   const environment = requestedEnvironment(readConfig(root).environments)
   if (environment) log.step('config', `running the ${environment} environment`)
   if (platform === 'web') return runWeb(root, environment)
-  if (platform === 'ios') return runIos(root, environment)
-  return runAndroid(root, environment)
+  if (platform === 'ios') return runIos(root, environment, { hot })
+  return runAndroid(root, environment, { hot })
+}
+
+/** @param {string} root */
+export function assertIosHotReloadSetup(root) {
+  const hotSwift = path.join(root, 'apps', 'ios', 'App', 'Core', 'HotReload.swift')
+  const pbxproj = path.join(root, 'apps', 'ios', 'App.xcodeproj', 'project.pbxproj')
+  const hasPackage = existsSync(pbxproj) && readFileSync(pbxproj, 'utf8').includes('InjectionLite')
+  if (!existsSync(hotSwift) || !hasPackage) {
+    throw new CliError(
+      'This iOS app is not wired for `--hot` yet (missing `apps/ios/App/Core/HotReload.swift` or the `InjectionLite` package in `App.xcodeproj`). Compare against a fresh `geeknative create` template.',
+    )
+  }
+}
+
+/** @param {string} root */
+export function assertAndroidHotReloadSetup(root) {
+  const gradleFile = path.join(root, 'apps', 'android', 'build.gradle.kts')
+  const hasPlugin = existsSync(gradleFile) && readFileSync(gradleFile, 'utf8').includes('dev.thuat.hotreload')
+  if (!hasPlugin) {
+    throw new CliError(
+      'This Android app is not wired for `--hot` yet (missing `dev.thuat.hotreload` in `apps/android/build.gradle.kts`). Compare against a fresh `geeknative create` template.',
+    )
+  }
 }
 
 /** @param {string} root @param {string} [environment] */
@@ -41,12 +85,18 @@ async function runWeb(root, environment) {
   })
 }
 
-/** @param {string} root @param {string} [environment] */
-export async function runIos(root, environment) {
+/**
+ * @param {string} root
+ * @param {string} [environment]
+ * @param {{ hot?: boolean }} [options]
+ */
+export async function runIos(root, environment, { hot = false } = {}) {
   const simulator = pickSimulator()
   if (!simulator) throw new CliError('No iPhone simulator found. Run `make doctor`.')
   const { id } = readApp(root)
-  const logFile = path.join(root, '.geeknative', 'logs', 'ios-run.log')
+  const iosDir = realpathSync(path.join(root, 'apps', 'ios'))
+  const derivedDataRel = hot ? '.build/DerivedDataHot' : '.build/DerivedData'
+  const logFile = path.join(root, '.geeknative', 'logs', hot ? 'ios-hot.log' : 'ios-run.log')
 
   if (simulator.state !== 'Booted') {
     log.step('ios', `booting ${simulator.name}…`)
@@ -54,29 +104,99 @@ export async function runIos(root, environment) {
   }
   await captureAsync('open', ['-a', 'Simulator'])
 
-  log.step('ios', 'building…')
+  log.step('ios', hot ? 'building for hot reload…' : 'building…')
   const progress = createProgress({ phases: XCODE_PHASES })
-  const build = await runLogged(
-    'xcodebuild',
-    ['build', '-project', 'App.xcodeproj', '-scheme', 'App', '-destination', `id=${simulator.udid}`, '-derivedDataPath', '.build/DerivedData', ...(environment ? [`APP_ENVIRONMENT=${environment}`] : [])],
-    { cwd: path.join(root, 'apps', 'ios'), logFile, onLine: progress.onLine },
-  )
+  const buildArgs = [
+    'build',
+    '-project',
+    'App.xcodeproj',
+    '-scheme',
+    'App',
+    '-destination',
+    `id=${simulator.udid}`,
+    '-derivedDataPath',
+    derivedDataRel,
+    ...(hot
+      ? [
+          'OTHER_LDFLAGS=$(inherited) -ObjC -Xlinker -interposable',
+          'EMIT_FRONTEND_COMMAND_LINES=YES',
+          'COMPILATION_CACHE_ENABLE_CACHING=NO',
+        ]
+      : []),
+    ...(environment ? [`APP_ENVIRONMENT=${environment}`] : []),
+  ]
+  const build = await runLogged('xcodebuild', buildArgs, { cwd: iosDir, logFile, onLine: progress.onLine })
   progress.stop()
   if (build.code !== 0) throw new CliError(`Build failed. Run \`make check-ios\` for details (log: ${path.relative(root, logFile)}).`)
 
-  const app = path.join(root, 'apps', 'ios', '.build', 'DerivedData', 'Build', 'Products', 'Debug-iphonesimulator', 'App.app')
-  if ((await captureAsync('xcrun', ['simctl', 'install', simulator.udid, app])) === null) throw new CliError('Could not install the app on the simulator.')
-  if ((await captureAsync('xcrun', ['simctl', 'launch', simulator.udid, id])) === null) throw new CliError(`Could not launch ${id}.`)
-  log.ok('ios', `running on ${simulator.name} (${simulator.runtime})`)
+  const app = path.join(iosDir, derivedDataRel, 'Build', 'Products', 'Debug-iphonesimulator', 'App.app')
+  if ((await captureAsync('xcrun', ['simctl', 'install', simulator.udid, app])) === null) {
+    throw new CliError('Could not install the app on the simulator.')
+  }
+
+  if (!hot) {
+    if ((await captureAsync('xcrun', ['simctl', 'launch', simulator.udid, id])) === null) {
+      throw new CliError(`Could not launch ${id}.`)
+    }
+    log.ok('ios', `running on ${simulator.name} (${simulator.runtime})`)
+    return
+  }
+
+  const buildLog = latestXcactivityLog(path.join(iosDir, derivedDataRel, 'Logs', 'Build'))
+  const simTmpDir = path.join(os.homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', simulator.udid, 'data', 'tmp')
+  const simHotLog = path.join(simTmpDir, 'geeknative-hot.log')
+  mkdirSync(simTmpDir, { recursive: true })
+  rmSync(simHotLog, { force: true })
+
+  const launched = await captureAsyncWithEnv(
+    'xcrun',
+    [
+      'simctl',
+      'launch',
+      '--terminate-running-process',
+      '--stdout=/tmp/geeknative-hot.log',
+      '--stderr=/tmp/geeknative-hot.log',
+      simulator.udid,
+      id,
+      ...(buildLog ? ['-HotReloadingBuildLogsDir', buildLog] : []),
+    ],
+    {
+      cwd: iosDir,
+      env: {
+        SIMCTL_CHILD_GEEKNATIVE_HOT_RELOAD: '1',
+        SIMCTL_CHILD_INJECTION_DIRECTORIES: iosDir,
+      },
+    },
+  )
+  if (launched === null) throw new CliError(`Could not launch ${id}.`)
+
+  // InjectionLite uses its first FSEvent batch after launch to initialize `eventsStart` and scan
+  // the build log; touching a marker inside the watched tree primes it before the user's first save.
+  await sleep(500)
+  writeFileSync(path.join(iosDir, derivedDataRel, '.hotreload-prime'), `${Date.now()}\n`)
+
+  log.ok('ios', `hot reload active on ${simulator.name} (${simulator.runtime}); edit SwiftUI views in apps/ios/App, Ctrl-C to stop`)
+  await tailIosHotLog(simHotLog)
 }
 
-/** @param {string} root @param {string} [environment] */
-export async function runAndroid(root, environment) {
+/**
+ * @param {string} root
+ * @param {string} [environment]
+ * @param {{ hot?: boolean }} [options]
+ */
+export async function runAndroid(root, environment, { hot = false } = {}) {
   const sdk = findAndroidSdk(root)
   if (!sdk) throw new CliError('Android SDK not found. Run `make doctor`.')
   writeLocalProperties(root, sdk)
   const { id } = readApp(root)
   const adbPath = adb(sdk)
+  const androidDir = path.join(root, 'apps', 'android')
+  const markerFile = path.join(androidDir, '.hotreload', 'enabled')
+
+  if (!hot) {
+    // Ensure a leftover marker from a killed `--hot` session never leaks into a normal build.
+    rmSync(markerFile, { force: true })
+  }
 
   if (!connectedDevice(adbPath)) {
     const avds = (capture(emulator(sdk), ['-list-avds']) ?? '').split('\n').filter(Boolean)
@@ -90,29 +210,224 @@ export async function runAndroid(root, environment) {
     await captureAsync(adbPath, ['wait-for-device'], { timeout: 180_000 })
     for (let i = 0; i < 90; i++) {
       if ((await captureAsync(adbPath, ['shell', 'getprop', 'sys.boot_completed'])) === '1') break
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+      await sleep(2000)
     }
   }
 
-  log.step('android', 'building and installing…')
-  const logFile = path.join(root, '.geeknative', 'logs', 'android-run.log')
-  const progress = createProgress({ phases: GRADLE_PHASES })
-  const install = await runLogged('./gradlew', [':app:installDebug', '--console=plain', ...(environment ? [`-PappEnvironment=${environment}`] : [])], {
-    cwd: path.join(root, 'apps', 'android'),
-    logFile,
-    onLine: progress.onLine,
-  })
-  progress.stop()
-  if (install.code !== 0) throw new CliError(`Install failed. Run \`make check-android\` for details (log: ${path.relative(root, logFile)}).`)
-  // -W waits until the app has drawn its first frame, so "running" means it's on screen.
-  const launch = await captureAsync(adbPath, ['shell', 'am', 'start', '-W', '-n', `${id}/app.MainActivity`], { timeout: 120_000 })
-  if (launch === null || /Error|Status: (?!ok)/.test(launch)) throw new CliError(`Could not launch ${id}.${launch ? `\n${launch}` : ''}`)
-  const shown = launch.match(/TotalTime: (\d+)/)?.[1]
-  log.ok('android', `running ${id}${shown ? ` (on screen after ${(Number(shown) / 1000).toFixed(1)}s)` : ''}`)
+  if (!hot) {
+    log.step('android', 'building and installing…')
+    const logFile = path.join(root, '.geeknative', 'logs', 'android-run.log')
+    const progress = createProgress({ phases: GRADLE_PHASES })
+    const install = await runLogged('./gradlew', [':app:installDebug', '--console=plain', ...(environment ? [`-PappEnvironment=${environment}`] : [])], {
+      cwd: androidDir,
+      logFile,
+      onLine: progress.onLine,
+    })
+    progress.stop()
+    if (install.code !== 0) throw new CliError(`Install failed. Run \`make check-android\` for details (log: ${path.relative(root, logFile)}).`)
+    // -W waits until the app has drawn its first frame, so "running" means it's on screen.
+    const launch = await captureAsync(adbPath, ['shell', 'am', 'start', '-W', '-n', `${id}/app.MainActivity`], { timeout: 120_000 })
+    if (launch === null || /Error|Status: (?!ok)/.test(launch)) throw new CliError(`Could not launch ${id}.${launch ? `\n${launch}` : ''}`)
+    const shown = launch.match(/TotalTime: (\d+)/)?.[1]
+    log.ok('android', `running ${id}${shown ? ` (on screen after ${(Number(shown) / 1000).toFixed(1)}s)` : ''}`)
+    return
+  }
+
+  const serial = firstConnectedSerial(adbPath)
+  if (!serial) throw new CliError('No connected Android device or emulator found.')
+  const sdkInt = Number(await captureAsync(adbPath, ['-s', serial, 'shell', 'getprop', 'ro.build.version.sdk']))
+  if (Number.isFinite(sdkInt) && sdkInt > 0 && sdkInt < 26) {
+    throw new CliError(`Android hot reload requires API 26 (Android 8.0) or newer; ${serial} is on API ${sdkInt}.`)
+  }
+
+  const agentDir = materializeAndroidAgent(path.join(androidDir, '.hotreload', 'agent'))
+  const javaHome = findHotReloadJavaHome()
+  mkdirSync(path.dirname(markerFile), { recursive: true })
+  writeFileSync(markerFile, '1\n')
+
+  try {
+    log.step('android', 'building and installing for hot reload…')
+    const logFile = path.join(root, '.geeknative', 'logs', 'android-hot.log')
+    const progress = createProgress({ phases: GRADLE_PHASES })
+    const install = await runLogged(
+      './gradlew',
+      ['-PhotReload=true', 'hotReloadInstallCli', ':app:installDebug', '--console=plain', ...(environment ? [`-PappEnvironment=${environment}`] : [])],
+      {
+        cwd: androidDir,
+        logFile,
+        env: { ANDROID_HOME: sdk, ...(javaHome ? { JAVA_HOME: javaHome } : {}) },
+        onLine: progress.onLine,
+      },
+    )
+    progress.stop()
+    if (install.code !== 0) throw new CliError(`Install failed. Run \`make check-android\` for details (log: ${path.relative(root, logFile)}).`)
+
+    const launch = await captureAsync(adbPath, ['-s', serial, 'shell', 'am', 'start', '-W', '-n', `${id}/app.MainActivity`], { timeout: 120_000 })
+    if (launch === null || /Error|Status: (?!ok)/.test(launch)) throw new CliError(`Could not launch ${id}.${launch ? `\n${launch}` : ''}`)
+
+    log.ok('android', `starting Compose hot reload for ${id} on ${serial}; edit Kotlin files in apps/android/app/src/main, Ctrl-C to stop`)
+    const hotArgs = [
+      'run',
+      '--package',
+      id,
+      '--serial',
+      serial,
+      '--adb',
+      adbPath,
+      '--agent-so-dir',
+      agentDir,
+      ...(javaHome ? ['--java-home', javaHome] : []),
+    ]
+    const code = await runInherit('./hotreload', hotArgs, {
+      cwd: androidDir,
+      env: {
+        ANDROID_HOME: sdk,
+        ...(javaHome ? { JAVA_HOME: javaHome, PATH: `${path.join(javaHome, 'bin')}${path.delimiter}${process.env.PATH ?? ''}` } : {}),
+      },
+    })
+    // Ctrl-C exits with 130 (SIGINT) or 143 (SIGTERM), which is a normal session stop.
+    if (code !== 0 && code !== 130 && code !== 143) process.exitCode = code
+  } finally {
+    rmSync(markerFile, { force: true })
+  }
 }
 
 /** @param {string} adbPath */
 function connectedDevice(adbPath) {
+  return firstConnectedSerial(adbPath) !== null
+}
+
+/** @param {string} adbPath */
+function firstConnectedSerial(adbPath) {
   const out = capture(adbPath, ['devices']) ?? ''
-  return out.split('\n').slice(1).some((line) => /\tdevice$/.test(line))
+  for (const line of out.split('\n').slice(1)) {
+    const match = line.match(/^(\S+)\tdevice$/)
+    if (match) return match[1]
+  }
+  return null
+}
+
+/**
+ * Unpacks the bundled 16KB-page-size-aligned `libhotreload_agent.so` binaries so both 4KB and
+ * Android 15+ 16KB (`ps16k`) emulators/devices can attach the JVMTI agent without NDK installed.
+ * @param {string} destDir
+ */
+export function materializeAndroidAgent(destDir) {
+  for (const abi of ['arm64-v8a', 'x86_64']) {
+    const gzFile = path.join(ANDROID_AGENT_ASSETS, `${abi}.so.gz`)
+    const outFile = path.join(destDir, abi, 'libhotreload_agent.so')
+    if (existsSync(outFile)) continue
+    mkdirSync(path.dirname(outFile), { recursive: true })
+    writeFileSync(outFile, gunzipSync(readFileSync(gzFile)))
+    chmodSync(outFile, 0o755)
+  }
+  return destDir
+}
+
+/**
+ * `dev.thuat.hotreload`'s CLI requires JDK 17..26. If the active `JAVA_HOME` / `java` is missing
+ * or outside that range, fall back to macOS `java_home` or Gradle's downloaded toolchains.
+ * @returns {string | null}
+ */
+function findHotReloadJavaHome() {
+  if (process.env.JAVA_HOME && isSupportedHotReloadJdk(process.env.JAVA_HOME)) {
+    return process.env.JAVA_HOME
+  }
+  const macJdk = capture('/usr/libexec/java_home', ['-v', '21']) ?? capture('/usr/libexec/java_home', ['-v', '17+'])
+  if (macJdk && isSupportedHotReloadJdk(macJdk)) return macJdk
+
+  const gradleJdks = path.join(os.homedir(), '.gradle', 'jdks')
+  if (existsSync(gradleJdks)) {
+    for (const entry of readdirSync(gradleJdks)) {
+      const base = path.join(gradleJdks, entry)
+      for (const candidate of [base, path.join(base, 'Contents', 'Home')]) {
+        if (isSupportedHotReloadJdk(candidate)) return candidate
+      }
+    }
+  }
+  return null
+}
+
+/** @param {string} javaHome */
+function isSupportedHotReloadJdk(javaHome) {
+  const javaBin = path.join(javaHome, 'bin', 'java')
+  if (!existsSync(javaBin)) return false
+  const probe = spawnSyncVersion(javaBin)
+  const major = Number(probe?.match(/version "(\d+)/)?.[1])
+  return Number.isFinite(major) && major >= 17 && major <= 26
+}
+
+/** @param {string} javaBin */
+function spawnSyncVersion(javaBin) {
+  const out = capture('sh', ['-c', `"$1" -version 2>&1`, '--', javaBin])
+  return out
+}
+
+/** @param {string} logsDir */
+function latestXcactivityLog(logsDir) {
+  if (!existsSync(logsDir)) return null
+  const logs = readdirSync(logsDir)
+    .filter((name) => name.endsWith('.xcactivitylog'))
+    .map((name) => {
+      const full = path.join(logsDir, name)
+      return { full, mtimeMs: statSync(full).mtimeMs }
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)
+  return logs[0]?.full ?? null
+}
+
+/**
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {{ cwd?: string, env?: Record<string, string> }} options
+ * @returns {Promise<string | null>}
+ */
+function captureAsyncWithEnv(cmd, args, { cwd, env }) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, {
+      cwd,
+      env: { ...process.env, ...env },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    let stdout = ''
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk.toString()
+    })
+    child.on('error', () => resolve(null))
+    child.on('close', (code) => resolve(code === 0 ? stdout.trim() : null))
+  })
+}
+
+/** @param {string} file */
+function tailIosHotLog(file) {
+  return new Promise((resolve) => {
+    let offset = 0
+    let remainder = ''
+    const poll = setInterval(() => {
+      if (!existsSync(file)) return
+      const buf = readFileSync(file)
+      if (buf.length < offset) offset = 0
+      if (buf.length === offset) return
+      const chunk = buf.subarray(offset).toString('utf8')
+      offset = buf.length
+      const parts = (remainder + chunk).split('\n')
+      remainder = parts.pop() ?? ''
+      for (const line of parts) {
+        if (line.includes('🔥')) log.detail(line.trim())
+      }
+    }, 250)
+    const stop = () => {
+      clearInterval(poll)
+      process.off('SIGINT', stop)
+      process.off('SIGTERM', stop)
+      resolve(undefined)
+    }
+    process.on('SIGINT', stop)
+    process.on('SIGTERM', stop)
+  })
+}
+
+/** @param {number} ms */
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }

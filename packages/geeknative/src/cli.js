@@ -27,6 +27,7 @@ Usage: geeknative <command>
   parity               Update spec/parity.md from feature specs and tests
   lint [platforms]     Find hardcoded text, unknown test IDs, centered titles and stale specs (or one app's code)
   run <platform>       Build and launch: ios (simulator), android (emulator or device), web (dev server), all (web plus keys)
+                       (--hot enables live UI hot reload for ios or android)
   dev                  Same as run all: web stays up, and keys launch iOS and Android
   pin                  Pin the project to a fresh snapshot of the geeknative checkout it came from
   upgrade              Replace framework files from this CLI; merge ones you edited. Options: --dry-run --force --no-install
@@ -49,6 +50,7 @@ export async function main(argv) {
       fix: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       force: { type: 'boolean' },
+      hot: { type: 'boolean' },
       status: { type: 'boolean' },
       complete: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
@@ -108,9 +110,9 @@ export async function main(argv) {
         complete: values.complete,
       }))
     case 'dev':
-      return run(findProjectRoot(), 'all')
+      return run(findProjectRoot(), 'all', { hot: values.hot })
     case 'run':
-      return run(findProjectRoot(), rest[0])
+      return run(findProjectRoot(), rest[0], { hot: values.hot })
     default:
       throw new CliError(`Unknown command "${command}".\n\n${HELP}`)
   }

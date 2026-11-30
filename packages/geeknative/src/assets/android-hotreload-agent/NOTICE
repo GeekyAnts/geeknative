@@ -1,0 +1,21 @@
+Android Hot Reload JVMTI Agent (16KB page-size aligned)
+=======================================================
+
+Source: https://github.com/nthuat/android-hot-reload
+Tag:    v0.1.9 (commit b9ba97440be139e4843e0a4c8e01ca641b7f3b95)
+License: Apache License 2.0
+
+Why bundled:
+`dev.thuat.hotreload` 0.1.9 ships prebuilt `libhotreload_agent.so` ELF binaries
+with 4KB PT_LOAD segment alignment, which fail `dlopen` on Android 15+ 16KB
+page-size (`ps16k`) emulators and devices. These binaries are compiled from the
+unmodified upstream `agent/` C++ sources with `-Wl,-z,max-page-size=16384` so
+they load on both 4KB and 16KB Android devices.
+
+Reproducing from upstream `agent/`:
+  $NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/<target>26-clang++ \
+    -shared -fPIC -std=c++17 -O2 -ffunction-sections -fdata-sections \
+    -fvisibility=hidden -Wl,--gc-sections -Wl,--exclude-libs,ALL \
+    -Wl,-z,max-page-size=16384 -static-libstdc++ \
+    -Iinclude src/*.cpp -llog -ldl -o libhotreload_agent.so
+  $NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip --strip-unneeded libhotreload_agent.so

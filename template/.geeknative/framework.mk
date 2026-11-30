@@ -57,11 +57,11 @@ lint-android: ## Lint the Android app's code only (make check-android runs it to
 lint-web: ## Lint the web app's code only (make check-web runs it too)
 	@$(GEEKNATIVE) lint web
 
-run-ios: ## Build and launch the iOS app in a simulator
-	@$(ENV_PREFIX)$(GEEKNATIVE) run ios
+run-ios: ## Build and launch the iOS app in a simulator (HOT=1 for live UI hot reload)
+	@$(ENV_PREFIX)$(GEEKNATIVE) run ios $(if $(HOT),--hot)
 
-run-android: ## Build and launch the Android app on an emulator or device
-	@$(ENV_PREFIX)$(GEEKNATIVE) run android
+run-android: ## Build and launch the Android app on an emulator or device (HOT=1 for live UI hot reload)
+	@$(ENV_PREFIX)$(GEEKNATIVE) run android $(if $(HOT),--hot)
 
 run-web: ## Start the web dev server
 	@$(ENV_PREFIX)$(GEEKNATIVE) run web
