@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "bindgen"]
+resolver = "2"
+
 [package]
 name = "logic"
 version = "0.1.0"
