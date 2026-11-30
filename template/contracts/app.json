@@ -4,5 +4,36 @@
   "version": "1.0.0",
   "build": 1,
   "defaultLocale": "en",
-  "consistency": "adapted"
+  "consistency": "adapted",
+  "orientation": "default",
+  "userInterfaceStyle": "automatic",
+  "icon": {
+    "image": "icon.png",
+    "ios": {
+      "image": "icon.png"
+    },
+    "android": {
+      "image": "icon.png"
+    },
+    "web": {
+      "favicon": "icon.png"
+    }
+  },
+  "ios": {
+    "bundleIdentifier": "com.example.geeknative",
+    "buildNumber": 1,
+    "deploymentTarget": "17.0"
+  },
+  "android": {
+    "package": "com.example.geeknative",
+    "versionCode": 1,
+    "minSdkVersion": 24,
+    "targetSdkVersion": 37,
+    "allowBackup": true,
+    "softwareKeyboardLayoutMode": "resize"
+  },
+  "web": {
+    "name": "GeekNative",
+    "lang": "en"
+  }
 }
