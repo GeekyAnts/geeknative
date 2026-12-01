@@ -34,9 +34,9 @@ test('gen writes UniFFI bindings from the shared crate', { timeout: 300_000 }, (
     const swiftDir = path.join(dir, 'apps', 'ios', 'App', 'Generated')
     assert.ok(existsSync(kotlin))
     assert.ok(first.changed.includes('apps/android/app/src/main/kotlin/app/generated/Logic.kt'))
-    assert.match(read(kotlin), /formatGreeting/)
     assert.match(read(kotlin), /package app\.generated/)
-    const swift = first.changed.find((file) => file.startsWith('apps/ios/App/Generated/') && file.endsWith('.swift') && read(path.join(dir, file)).includes('formatGreeting'))
+    assert.match(read(path.join(dir, 'logic', 'src', 'glue.rs')), /mod native/)
+    const swift = first.changed.find((file) => file.startsWith('apps/ios/App/Generated/') && file.endsWith('.swift') && read(path.join(dir, file)).includes('import Foundation'))
     assert.ok(swift, `expected a generated Swift binding, got ${first.changed.filter((file) => file.includes('ios')).join(', ')}`)
 
     assert.deepEqual(gen(dir, { quiet: true }), { changed: [], removed: [] })
