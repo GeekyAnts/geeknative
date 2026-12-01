@@ -24,6 +24,25 @@ struct SettingsScreen: View {
                 .listRowBackground(AppColors.surface)
             }
 
+            Section(Strings.settingsNotificationsTitle) {
+                Toggle(Strings.settingsNotificationsBody, isOn: Binding(
+                    get: { viewModel.notificationsEnabled },
+                    set: { enabled in
+                        guard enabled else {
+                            viewModel.setNotificationsEnabled(false)
+                            InstallRegistry.sync(enabled: false)
+                            return
+                        }
+                        SystemNotificationScheduler.shared.requestPermission { granted in
+                            viewModel.setNotificationsEnabled(granted)
+                            InstallRegistry.sync(enabled: granted)
+                        }
+                    }
+                ))
+                .accessibilityIdentifier("settings.notifications")
+                .listRowBackground(AppColors.surface)
+            }
+
             Section(Strings.settingsAboutTitle) {
                 Text(viewModel.versionText)
                     .foregroundStyle(AppColors.onSurfaceVariant)
@@ -40,6 +59,9 @@ struct SettingsScreen: View {
 
 #Preview {
     NavigationStack {
-        SettingsScreen(viewModel: SettingsViewModel(repository: InMemorySettingsRepository()))
+        SettingsScreen(viewModel: SettingsViewModel(
+            repository: InMemorySettingsRepository(),
+            notificationsRepository: InMemoryNotificationsRepository()
+        ))
     }
 }

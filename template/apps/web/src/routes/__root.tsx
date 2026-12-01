@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
-import { HeadContent, Outlet, ScriptOnce, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
+import { HeadContent, Outlet, ScriptOnce, Scripts, createRootRouteWithContext, useRouteContext } from '@tanstack/react-router'
 import type { AppContainer } from '#/core/AppContainer'
 import { AppearanceEffect, appearanceScript } from '#/core/AppearanceEffect'
 import { SiteHeader } from '#/core/navigation/SiteHeader'
+import { registerWebPush } from '#/features/notifications/registerWebPush'
 import { AppIdentity } from '#/generated/app'
 import { defaultLocale } from '#/generated/strings'
 import appCss from '../styles.css?url'
@@ -46,6 +47,11 @@ function RootDocument({ children }: { children: ReactNode }) {
 }
 
 function AppShell() {
+  const { container } = useRouteContext({ from: '__root__' })
+  useEffect(() => {
+    void registerWebPush(container.notificationsRepository).catch((error: unknown) => console.error('FCM', error))
+  }, [container])
+
   return (
     <>
       <AppearanceEffect />

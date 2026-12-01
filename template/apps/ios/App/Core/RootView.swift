@@ -12,12 +12,19 @@ struct RootView: View {
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .settings:
-                        SettingsScreen(viewModel: SettingsViewModel(repository: container.settingsRepository))
+                        SettingsScreen(viewModel: SettingsViewModel(
+                            repository: container.settingsRepository,
+                            notificationsRepository: container.notificationsRepository
+                        ))
                     }
                 }
         }
         .onChange(of: container.settingsRepository.appearance, initial: true) { _, appearance in
             apply(appearance)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .notificationOpened)) { note in
+            // A tap already opened this app. Show the screen the row points at.
+            path = (note.object as? String) == "settings" ? [.settings] : []
         }
     }
 

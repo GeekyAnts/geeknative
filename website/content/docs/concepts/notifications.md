@@ -1,0 +1,133 @@
+---
+title: Notifications
+description: One inbox for every geeknative app, plus Firebase push delivery and a local admin console.
+---
+
+Every generated app ships two pieces for notifications:
+
+1. **The in-app inbox** (`NotificationsRepository`), stored on the device or behind a remote gateway.
+2. **Push delivery** through Firebase Cloud Messaging and Firestore, driven by `npm run admin` or `npm run notify`.
+
+Features write inbox rows through `NotificationsRepository`. They never talk to the OS notification center or a push provider directly. Both pieces work out of the box without Firebase: until a project is connected, the install registry skips registration and the local inbox continues to work.
+
+## One record
+
+iOS, Android and web store the same JSON array under `notifications.inbox`:
+
+| Field | Meaning |
+|---|---|
+| `id` | Stable id. Saving the same id again replaces the row. |
+| `kind` | Which feature produced it, such as `reservation.reminder`. |
+| `title`, `body` | Copy already filled in from `contracts/strings`. |
+| `createdAt` | When it was created, ISO-8601 UTC. |
+| `readAt` | When it was read, or null. |
+| `route`, `routeParams` | The screen a tap opens, and string parameters for that screen. |
+| `deliverAt` | When the OS may show it. Null keeps it in the inbox only. |
+| `deliveredAt` | Set after the app has asked the OS to show it, so it is not shown again. |
+
+`list` returns unread rows first, then the newest `createdAt`.
+
+The device preference is separate: `notifications.enabled` is `on` or `off`, and it defaults to `off`. Settings shows it as a switch titled `settings.notifications.title`. Turning it off leaves the rows in place and stops OS delivery.
+
+## Local inbox
+
+The live implementation writes that JSON on the device:
+
+| Platform | Store |
+|---|---|
+| iOS | `UserDefaultsNotificationsRepository` |
+| Android | `DataStoreNotificationsRepository` |
+| Web | `LocalNotificationsRepository` (localStorage) |
+
+`deliverDue(now)` finds rows whose `deliverAt` is due, sets `deliveredAt`, and hands each one to a presenter you supply. That presenter is where the app talks to the system notification center. Features do not.
+
+## Remote inbox
+
+`RemoteNotificationsRepository` takes a `NotificationGateway` (`list`, `save`, `remove`) and a local repository for the on/off preference. Permission stays on the device. The inbox moves to whatever the gateway calls, and the swap happens in `AppContainer` only.
+
+When the server is described in `contracts/api/notifications.json` and `apiBaseUrl` is set, the gateway is a thin wrapper around the generated client.
+
+## Connecting Firebase
+
+Each generated project includes `scripts/connect-firebase.mjs` and a local admin server (`admin/server.mjs`) that automate Firebase setup for all three platforms.
+
+1. Sign in to Google once on your machine:
+
+```sh
+npx firebase-tools login
+```
+
+2. Start the admin console and click **Connect Firebase**:
+
+```sh
+npm run admin
+```
+
+`connect-firebase.mjs` creates a Firebase project (saved in `.firebase/project.json`), enables Cloud Messaging and Firestore, registers the Android, iOS and web apps using `id` and `name` from `contracts/app.json`, writes their config files, provisions the default Firestore database, publishes `firestore.rules`, and generates `.firebase/service-account.json`.
+
+| Platform | Config file written |
+|---|---|
+| Android | `apps/android/app/google-services.json` |
+| iOS | `apps/ios/App/GoogleService-Info.plist` |
+| Web | `apps/web/.env.local` (includes `VITE_FIREBASE_VAPID_KEY`, falling back to Firebase's default web push key) |
+| Server / CLI | `.firebase/service-account.json` (override with `GOOGLE_APPLICATION_CREDENTIALS`) |
+
+ All four credential files are git-ignored. `make doctor` checks whether Firebase is connected and warns (without failing the build) when those files are missing.
+
+:::note
+iOS push delivery also requires an APNs authentication key (`.p8`) from your Apple Developer account uploaded to Firebase Cloud Messaging settings, and running on a physical iPhone with Push Notifications enabled. Android and web push work immediately after connecting.
+:::
+
+## Device registration
+
+`make gen` derives a Firestore collection name from `name` in `contracts/app.json` (`<slug>_data`, so `"Bottle"` becomes `"bottle_data"`) and emits it on every platform:
+
+- **iOS:** `AppIdentity.installsCollection` (`InstallRegistry.swift`)
+- **Android:** `AppIdentity.INSTALLS_COLLECTION` (`InstallRegistry.kt`)
+- **Web:** `AppIdentity.installsCollection` (`installs.ts` and `registerWebPush.ts`, backed by `public/firebase-messaging-sw.js`)
+
+When a platform's Firebase config file is present, the first launch asks for notification permission, turns `notifications.enabled` on when granted, requests an FCM registration token, and writes one document keyed by `token` into `<slug>_data`:
+
+| Field | Value |
+|---|---|
+| `token` | The FCM registration token (also the Firestore document ID) |
+| `platform` | `"ios"`, `"android"` or `"web"` |
+| `deviceLabel` | Device name or model on mobile; browser and OS (such as `Chrome on macOS`) on web |
+| `enabled` | `true` or `false`, synced whenever the Settings switch changes |
+| `userId` | Optional user identifier (`""` until your app associates one) |
+| `registeredAt` | ISO-8601 UTC timestamp of the first registration on that install |
+| `updatedAt` | Firestore server timestamp, refreshed on launch and toggle changes |
+
+Toggling notifications off in Settings keeps the document and sets `enabled` to `false`. When FCM rotates a token on Android or web, the new document is written and the old token document is deleted. `firestore.rules` lets clients create, update and delete token documents in `*_data` collections while blocking client `get` and `list` reads.
+
+## Admin console and CLI sending
+
+### Admin console
+
+Run `npm run admin` to open the local dashboard at `http://localhost:4010` (set `ADMIN_PORT` to use another port). From there you can:
+
+- Check Firebase connection status and connect or reconnect the project.
+- View registered devices, filter by search query, platform, permission state or user, and select specific rows.
+- Compose a notification with a live preview and send it to every enabled device, one platform (`android`, `ios`, `web`), or the selected devices.
+- Inspect delivery history stored in `<slug>_data_messages`, including targeted, sent, failed and removed counts plus per-device delivery results.
+
+### Command line
+
+`scripts/notify.mjs` sends notifications or cleans up stale installs from the terminal or CI:
+
+```sh
+# Broadcast to every enabled device active in the last 30 days
+npm run notify -- "Order ready" "Your coffee is waiting at the counter."
+
+# Target one platform, token or userId
+npm run notify -- "Build ready" "Try the new Android beta." --platform android
+npm run notify -- "Hello" "Direct test" --token "<fcm-token>"
+npm run notify -- "Reminder" "Your table is ready." --user "user_123"
+
+# Delete install rows not updated in the last 30 days
+npm run notify -- --prune
+```
+
+`sendNotification` batches multicast sends in groups of 500, skips rows with `enabled !== true` or `updatedAt` older than 30 days, deletes tokens that FCM reports as unregistered or invalid, and records each run in `<slug>_data_messages`.
+
+Agents follow `.geeknative/playbooks/notifications.md`.

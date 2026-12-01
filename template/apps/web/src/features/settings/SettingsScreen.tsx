@@ -1,5 +1,6 @@
 import { AppCard } from '#/core/designsystem/AppCard'
 import { Page } from '#/core/designsystem/Page'
+import { syncInstall } from '#/features/notifications/installs'
 import { strings } from '#/generated/strings'
 import { useSettingsViewModel } from './useSettingsViewModel'
 
@@ -32,6 +33,34 @@ export function SettingsScreen() {
             ))}
           </div>
         </fieldset>
+      </AppCard>
+
+      <AppCard>
+        <div className="flex min-h-touch-target items-center justify-between gap-md">
+          <div>
+            <h2 className="text-label text-on-surface-variant">{strings.settingsNotificationsTitle}</h2>
+            <p className="mt-xs text-body">{strings.settingsNotificationsBody}</p>
+          </div>
+          <input
+            type="checkbox"
+            role="switch"
+            data-testid="settings.notifications"
+            aria-label={strings.settingsNotificationsTitle}
+            checked={viewModel.notificationsEnabled}
+            onChange={(event) => {
+              const enabled = event.target.checked
+              if (!enabled || typeof Notification === 'undefined') {
+                void viewModel.selectNotifications(enabled).then(() => syncInstall(enabled))
+                return
+              }
+              void Notification.requestPermission().then((permission) => {
+                const allowed = permission === 'granted'
+                void viewModel.selectNotifications(allowed).then(() => syncInstall(allowed))
+              })
+            }}
+            className="size-4 accent-primary"
+          />
+        </div>
       </AppCard>
 
       <AppCard>
