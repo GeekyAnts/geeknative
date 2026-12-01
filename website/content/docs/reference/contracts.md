@@ -103,7 +103,7 @@ Platform objects override the shared fields. Each key is optional.
 
 `web.shortName`, `web.description`, `web.display`, `web.startUrl`, `web.scope`, or `web.dir` writes `apps/web/public/manifest.webmanifest`. The page links it only then.
 
-In code: `AppIdentity.name` and `AppIdentity.version` (iOS), `AppIdentity.NAME` and `AppIdentity.VERSION` (Android), `AppIdentity.name` and `AppIdentity.version` (web). On each platform, `id` and `build` are that platform's resolved values. Web also has `lang`.
+In code: `AppIdentity.name` and `AppIdentity.version` (iOS), `AppIdentity.NAME` and `AppIdentity.VERSION` (Android), `AppIdentity.name` and `AppIdentity.version` (web). On each platform, `id` and `build` are that platform's resolved values. Web also has `lang`. Each platform also has `installsCollection` (`INSTALLS_COLLECTION` on Android): `<slug>_data` derived from `name` (for example `"Bottle"` becomes `"bottle_data"`), used for [Firebase push installs](/docs/concepts/notifications/#device-registration).
 
 ## tokens.json
 
