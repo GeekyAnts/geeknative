@@ -96,8 +96,10 @@ test('ios hot reload rebuilds for catalogs and new files, and ignores test sourc
   assert.equal(iosHotReloadNeedsRebuild('Features/Home/HomeScreen.swift'), false)
 })
 
-test('framework.mk forwards HOT=1 to run-ios and run-android', () => {
+test('framework.mk forwards HOT=1 or the hot goal to run-ios and run-android', () => {
   const makefile = readFileSync(path.join(TEMPLATE, '.geeknative', 'framework.mk'), 'utf8')
-  assert.match(makefile, /^run-ios:.*\n\t@\$\(ENV_PREFIX\)\$\(GEEKNATIVE\) run ios \$\(if \$\(HOT\),--hot\)$/m)
-  assert.match(makefile, /^run-android:.*\n\t@\$\(ENV_PREFIX\)\$\(GEEKNATIVE\) run android \$\(if \$\(HOT\),--hot\)$/m)
+  assert.match(makefile, /^run-ios:.*\n\t@\$\(ENV_PREFIX\)\$\(GEEKNATIVE\) run ios \$\(HOT_FLAG\)$/m)
+  assert.match(makefile, /^run-android:.*\n\t@\$\(ENV_PREFIX\)\$\(GEEKNATIVE\) run android \$\(HOT_FLAG\)$/m)
+  assert.match(makefile, /^HOT_FLAG = \$\(if \$\(or \$\(HOT\),\$\(filter hot,\$\(MAKECMDGOALS\)\)\),--hot\)$/m)
+  assert.match(makefile, /^hot: ## Add to run-ios, run-android, or run-all for live UI hot reload \(Make rejects --hot\)\n\t@:$/m)
 })

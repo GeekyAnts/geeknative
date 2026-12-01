@@ -230,9 +230,9 @@ When a scripted migration regenerates contracts, `migrate` runs `gen` once at th
 
 ```sh
 npx geeknative run ios | android | web | all   # or: make run-ios, make run-android, make run-web, make run-all
-npx geeknative run ios --hot                   # or: make run-ios HOT=1
-npx geeknative run android --hot               # or: make run-android HOT=1
-npx geeknative run all --hot                   # or: make run-all HOT=1
+npx geeknative run ios --hot                   # or: make run-ios HOT=1, or make run-ios hot
+npx geeknative run android --hot               # or: make run-android HOT=1, or make run-android hot
+npx geeknative run all --hot                   # or: make run-all HOT=1, or make run-all hot
 npx geeknative dev --hot                       # same as run all --hot
 ```
 
@@ -279,8 +279,10 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make parity` | `geeknative parity` |
 | `make lint` | `geeknative lint` |
 | `make lint-ios`, `lint-android`, `lint-web` | `geeknative lint <platform>` |
-| `make run-ios`, `run-android`, `run-web` | `geeknative run <platform>` (`HOT=1` on `run-ios` or `run-android` adds `--hot`) |
-| `make run-all` | `geeknative run all` (`HOT=1` adds `--hot`; same as `geeknative dev`) |
+| `make run-ios`, `run-android`, `run-web` | `geeknative run <platform>` (`HOT=1`, or the `hot` goal, on `run-ios` or `run-android` adds `--hot`) |
+| `make run-all` | `geeknative run all` (`HOT=1` or the `hot` goal adds `--hot`; same as `geeknative dev`) |
+
+Make treats `--hot` as its own option and exits before it reads the Makefile. Use `make run-android HOT=1` or `make run-android hot`. The same forms work for `run-ios` and `run-all`.
 
 Add `ENV=<name>` to a `check` or `run` target to set `GEEKNATIVE_ENV` for it, for example `make check-ios ENV=staging`.
 
