@@ -21,7 +21,7 @@ final class SystemNotificationScheduler: NSObject, NotificationScheduler, UNUser
         UNUserNotificationCenter.current().delegate = self
     }
 
-    func requestPermission(_ done: @escaping (Bool) -> Void) {
+    func requestPermission(_ done: @escaping @Sendable (Bool) -> Void) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
             DispatchQueue.main.async { done(granted) }
         }
