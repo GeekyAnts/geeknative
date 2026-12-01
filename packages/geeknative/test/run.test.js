@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import path from 'node:path'
 import { test } from 'node:test'
 import { main } from '../src/cli.js'
-import { assertAndroidHotReloadSetup, assertIosHotReloadSetup, materializeAndroidAgent, run } from '../src/commands/run.js'
+import { assertAndroidHotReloadSetup, assertIosHotReloadSetup, classifyAndroidHotReloadLine, iosHotReloadNeedsRebuild, materializeAndroidAgent, run } from '../src/commands/run.js'
 import { CliError } from '../src/lib/log.js'
 import { TEMPLATE, tempDir, tempProject } from './helpers.js'
 
@@ -65,6 +65,30 @@ test('materializeAndroidAgent unpacks 16KB-aligned ELF binaries for arm64-v8a an
     const header = readFileSync(so).subarray(0, 4)
     assert.deepEqual([...header], [0x7f, 0x45, 0x4c, 0x46], `${abi} starts with ELF magic`)
   }
+})
+
+test('classifyAndroidHotReloadLine keeps body edits in process and flags structural failures', () => {
+  assert.equal(classifyAndroidHotReloadLine('✓ reloaded 2 class(es) in 6041ms [tier1: remember state preserved]'), false)
+  assert.equal(
+    classifyAndroidHotReloadLine('✗ incompatible change: RedefineClasses failed: JVMTI_ERROR_UNSUPPORTED_REDEFINITION_METHOD_ADDED'),
+    true,
+  )
+  assert.equal(
+    classifyAndroidHotReloadLine("nothing applied, 1 changed class(es) not currently loaded (still running the installed APK's version until the next full rebuild)"),
+    true,
+  )
+  assert.equal(classifyAndroidHotReloadLine('agent socket timed out after 15s, device/app may be unresponsive'), true)
+  assert.equal(classifyAndroidHotReloadLine('✗ device error: adb lost the app process'), true)
+})
+
+test('ios hot reload rebuilds for catalogs and new files, and ignores test sources', () => {
+  assert.equal(iosHotReloadNeedsRebuild('Generated/Localizable.xcstrings'), true)
+  assert.equal(iosHotReloadNeedsRebuild('Generated/Colors.xcassets/primary.colorset/Contents.json'), true)
+  assert.equal(iosHotReloadNeedsRebuild('Info.plist'), true)
+  assert.equal(iosHotReloadNeedsRebuild('🔥 ⚠️ Valid object path not found. Modify a file and build.'), true)
+  assert.equal(iosHotReloadNeedsRebuild('AppTests/HomeTests.swift'), false)
+  assert.equal(iosHotReloadNeedsRebuild('apps/ios/AppUITests/HomeUITests.swift'), false)
+  assert.equal(iosHotReloadNeedsRebuild('Features/Home/HomeScreen.swift'), false)
 })
 
 test('framework.mk forwards HOT=1 to run-ios and run-android', () => {

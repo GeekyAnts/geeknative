@@ -1,6 +1,6 @@
 // @ts-check
 import { spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -164,20 +164,23 @@ export async function runIos(root, environment, { hot = false } = {}) {
       cwd: iosDir,
       env: {
         SIMCTL_CHILD_GEEKNATIVE_HOT_RELOAD: '1',
-        SIMCTL_CHILD_INJECTION_DIRECTORIES: iosDir,
+        SIMCTL_CHILD_INJECTION_DIRECTORIES: path.join(iosDir, 'App'),
       },
     },
   )
   if (launched === null) throw new CliError(`Could not launch ${id}.`)
 
-  // Wait for InjectionLite's FSEventStream to attach, then write a marker inside the watched tree
-  // so its initial `eventsStart` backfill (`Setting derivedLog:`) completes before the user's first save.
-  await waitForLogPattern(simHotLog, /Watching for source changes/, 10_000)
-  writeFileSync(path.join(iosDir, derivedDataRel, '.hotreload-prime'), `${Date.now()}\n`)
-  await waitForLogPattern(simHotLog, /Setting derivedLog:|Received objectsBase:/, 5_000)
-
-  log.ok('ios', `hot reload active on ${simulator.name} (${simulator.runtime}); edit SwiftUI views in apps/ios/App, Ctrl-C to stop`)
-  await tailIosHotLog(simHotLog, existsSync(simHotLog) ? readFileSync(simHotLog).length : 0)
+  await runIosHotSession({
+    iosDir,
+    appDir: path.join(iosDir, 'App'),
+    derivedDataRel,
+    logFile,
+    buildArgs,
+    app,
+    simulator,
+    id,
+    simHotLog,
+  })
 }
 
 /**
@@ -286,30 +289,19 @@ export async function runAndroid(root, environment, { hot = false } = {}) {
     if (launch === null || /Error|Status: (?!ok)/.test(launch)) throw new CliError(`Could not launch ${id}.${launch ? `\n${launch}` : ''}`)
 
     log.ok('android', `starting Compose hot reload for ${id} on ${serial}; edit Kotlin files in apps/android/app/src/main, Ctrl-C to stop`)
-    const hotArgs = [
-      'run',
-      '--package',
+    const code = await runAndroidHotSession({
+      root,
       id,
-      '--serial',
       serial,
-      '--adb',
       adbPath,
-      '--agent-so-dir',
+      androidDir,
       agentDir,
-      ...(javaHome ? ['--java-home', javaHome] : []),
-    ]
-    const code = await new Promise((resolve) => {
-      hotChild = spawn('./hotreload', hotArgs, {
-        cwd: androidDir,
-        stdio: 'inherit',
-        env: {
-          ...process.env,
-          ANDROID_HOME: sdk,
-          ...(javaHome ? { JAVA_HOME: javaHome, PATH: `${path.join(javaHome, 'bin')}${path.delimiter}${process.env.PATH ?? ''}` } : {}),
-        },
-      })
-      hotChild.on('error', () => resolve(127))
-      hotChild.on('close', (exitCode) => resolve(exitCode ?? 0))
+      javaHome,
+      sdk,
+      environment,
+      setChild: (child) => {
+        hotChild = child
+      },
     })
     // Ctrl-C exits with 130 (SIGINT) or 143 (SIGTERM), which is a normal session stop.
     if (code !== 0 && code !== 130 && code !== 143) process.exitCode = code
@@ -318,6 +310,359 @@ export async function runAndroid(root, environment, { hot = false } = {}) {
     process.off('SIGTERM', onSignal)
     process.off('exit', cleanupMarker)
     cleanupMarker()
+  }
+}
+
+/**
+ * True when a `./hotreload` line means the edit cannot be applied in the running process.
+ * Body-only reloads ("reloaded N class") stay in process.
+ * @param {string} line
+ */
+export function classifyAndroidHotReloadLine(line) {
+  return /incompatible change:|until the next full rebuild|agent socket timed out|device error:/i.test(line)
+}
+
+/**
+ * True when an iOS path or InjectionLite log line needs an incremental rebuild and relaunch.
+ * Edits under AppTests and AppUITests stay out of the hot session.
+ * @param {string} hint a relative path or a log line
+ */
+export function iosHotReloadNeedsRebuild(hint) {
+  const text = hint.replaceAll('\\', '/')
+  if (/(^|\/)AppTests(\/|$)|(^|\/)AppUITests(\/|$)/.test(text)) return false
+  if (text.includes('Valid object path not found')) return true
+  return text.endsWith('.xcstrings') || text.includes('.xcassets') || text.endsWith('Info.plist')
+}
+
+/**
+ * @param {{
+ *   iosDir: string,
+ *   appDir: string,
+ *   derivedDataRel: string,
+ *   logFile: string,
+ *   buildArgs: string[],
+ *   app: string,
+ *   simulator: { udid: string, name: string, runtime: string },
+ *   id: string,
+ *   simHotLog: string,
+ * }} session
+ */
+async function runIosHotSession(session) {
+  const { appDir, simulator, simHotLog } = session
+  await primeIosHotReload(appDir, simHotLog)
+  log.ok('ios', `hot reload active on ${simulator.name} (${simulator.runtime}); edit SwiftUI views in apps/ios/App, Ctrl-C to stop`)
+
+  let stopped = false
+  let rebuilding = false
+  let queued = false
+  /** @type {import('node:fs').FSWatcher | null} */
+  let watcher = null
+  const stop = () => {
+    stopped = true
+  }
+  process.on('SIGINT', stop)
+  process.on('SIGTERM', stop)
+
+  const requestRebuild = () => {
+    if (stopped) return
+    if (rebuilding) {
+      queued = true
+      return
+    }
+    rebuilding = true
+    void (async () => {
+      try {
+        do {
+          queued = false
+          await rebuildIosHotApp(session)
+        } while (queued && !stopped)
+      } finally {
+        rebuilding = false
+      }
+    })()
+  }
+  const schedule = debounce(() => requestRebuild(), 600)
+
+  if (existsSync(appDir)) {
+    try {
+      watcher = watch(appDir, { recursive: true }, (_event, filename) => {
+        if (iosHotReloadNeedsRebuild(String(filename ?? ''))) schedule()
+      })
+    } catch {
+      watcher = null
+    }
+  }
+
+  let offset = existsSync(simHotLog) ? readFileSync(simHotLog).length : 0
+  let remainder = ''
+  while (!stopped) {
+    if (existsSync(simHotLog)) {
+      const buf = readFileSync(simHotLog)
+      if (buf.length < offset) offset = 0
+      if (buf.length > offset) {
+        const chunk = buf.subarray(offset).toString('utf8')
+        offset = buf.length
+        const parts = (remainder + chunk).split('\n')
+        remainder = parts.pop() ?? ''
+        for (const line of parts) {
+          if (line.includes('🔥')) log.detail(line.trim())
+          if (iosHotReloadNeedsRebuild(line)) schedule()
+        }
+      }
+    }
+    await sleep(250)
+  }
+  watcher?.close()
+  process.off('SIGINT', stop)
+  process.off('SIGTERM', stop)
+}
+
+/**
+ * @param {{ appDir: string, simHotLog: string }} session
+ */
+async function primeIosHotReload(appDir, simHotLog) {
+  // The marker lives inside the watched App directory so InjectionLite's first FSEvent
+  // batch initializes eventsStart before the user's first save.
+  await waitForLogPattern(simHotLog, /Watching for source changes/, 10_000)
+  const prime = path.join(appDir, '.hotreload-prime')
+  writeFileSync(prime, `${Date.now()}\n`)
+  await waitForLogPattern(simHotLog, /Setting derivedLog:|Received objectsBase:/, 5_000)
+  rmSync(prime, { force: true })
+}
+
+/**
+ * @param {{
+ *   iosDir: string,
+ *   appDir: string,
+ *   derivedDataRel: string,
+ *   logFile: string,
+ *   buildArgs: string[],
+ *   app: string,
+ *   simulator: { udid: string },
+ *   id: string,
+ *   simHotLog: string,
+ * }} session
+ */
+async function rebuildIosHotApp(session) {
+  const { iosDir, appDir, derivedDataRel, logFile, buildArgs, app, simulator, id, simHotLog } = session
+  log.step('ios', 'resource or new file change; rebuilding and relaunching…')
+  const progress = createProgress({ phases: XCODE_PHASES })
+  const build = await runLogged('xcodebuild', buildArgs, { cwd: iosDir, logFile, onLine: progress.onLine })
+  progress.stop()
+  if (build.code !== 0) {
+    log.step('ios', 'rebuild failed; hot reload keeps the previous app')
+    return
+  }
+  if ((await captureAsync('xcrun', ['simctl', 'install', simulator.udid, app])) === null) {
+    log.step('ios', 'could not reinstall the app; hot reload keeps the previous build')
+    return
+  }
+  const buildLog = latestXcactivityLog(path.join(iosDir, derivedDataRel, 'Logs', 'Build'))
+  rmSync(simHotLog, { force: true })
+  const launched = await captureAsyncWithEnv(
+    'xcrun',
+    [
+      'simctl',
+      'launch',
+      '--terminate-running-process',
+      '--stdout=/tmp/geeknative-hot.log',
+      '--stderr=/tmp/geeknative-hot.log',
+      simulator.udid,
+      id,
+      ...(buildLog ? ['-HotReloadingBuildLogsDir', buildLog] : []),
+    ],
+    {
+      cwd: iosDir,
+      env: {
+        SIMCTL_CHILD_GEEKNATIVE_HOT_RELOAD: '1',
+        SIMCTL_CHILD_INJECTION_DIRECTORIES: appDir,
+      },
+    },
+  )
+  if (launched === null) {
+    log.step('ios', `could not relaunch ${id}; hot reload keeps watching`)
+    return
+  }
+  await primeIosHotReload(appDir, simHotLog)
+  log.ok('ios', 'hot reload reattached')
+}
+
+/**
+ * @param {{
+ *   root: string,
+ *   id: string,
+ *   serial: string,
+ *   adbPath: string,
+ *   androidDir: string,
+ *   agentDir: string,
+ *   javaHome: string | null,
+ *   sdk: string,
+ *   environment: string | undefined,
+ *   setChild: (child: import('node:child_process').ChildProcess | null) => void,
+ * }} session
+ * @returns {Promise<number>}
+ */
+function runAndroidHotSession(session) {
+  const { root, id, serial, adbPath, androidDir, agentDir, javaHome, sdk, environment, setChild } = session
+  const hotArgs = [
+    'run',
+    '--progress',
+    '--package',
+    id,
+    '--serial',
+    serial,
+    '--adb',
+    adbPath,
+    '--agent-so-dir',
+    agentDir,
+    ...(javaHome ? ['--java-home', javaHome] : []),
+  ]
+  const env = {
+    ...process.env,
+    ANDROID_HOME: sdk,
+    ...(javaHome ? { JAVA_HOME: javaHome, PATH: `${path.join(javaHome, 'bin')}${path.delimiter}${process.env.PATH ?? ''}` } : {}),
+  }
+
+  return new Promise((resolve) => {
+    let stopped = false
+    let reinstalling = false
+    let queued = false
+    /** @type {import('node:child_process').ChildProcess | null} */
+    let child = null
+    /** @type {import('node:fs').FSWatcher[]} */
+    const watchers = []
+
+    /** @type {() => void} */
+    let onStop = () => {}
+    const finish = (code) => {
+      if (stopped) return
+      stopped = true
+      process.off('SIGINT', onStop)
+      process.off('SIGTERM', onStop)
+      for (const watcher of watchers) watcher.close()
+      resolve(code)
+    }
+
+    const killChild = () => {
+      if (child && child.exitCode === null && !child.killed) {
+        try {
+          child.kill('SIGTERM')
+        } catch {
+          // already exited
+        }
+      }
+    }
+
+    /** @param {import('node:child_process').ChildProcess} next */
+    const waitForClose = (next) =>
+      new Promise((done) => {
+        if (next.exitCode !== null || next.signalCode) done(undefined)
+        else next.once('close', () => done(undefined))
+      })
+
+    const attachChild = () => {
+      let pending = ''
+      child = spawn('./hotreload', hotArgs, { cwd: androidDir, env, stdio: ['inherit', 'pipe', 'pipe'] })
+      setChild(child)
+      /** @param {Buffer} chunk */
+      const onChunk = (chunk) => {
+        const text = chunk.toString()
+        process.stdout.write(text)
+        pending += text
+        const parts = pending.split(/\r?\n/)
+        pending = parts.pop() ?? ''
+        for (const line of parts) {
+          if (classifyAndroidHotReloadLine(line)) requestReinstall()
+        }
+      }
+      child.stdout?.on('data', onChunk)
+      child.stderr?.on('data', onChunk)
+      child.on('error', () => {
+        if (!stopped && !reinstalling) finish(127)
+      })
+      child.on('close', (code) => {
+        if (reinstalling || stopped) return
+        finish(code ?? 0)
+      })
+    }
+
+    const reinstall = async () => {
+      log.step('android', 'structural or resource change; reinstalling app and reattaching hot reload…')
+      const previous = child
+      killChild()
+      if (previous) await waitForClose(previous)
+      const logFile = path.join(root, '.geeknative', 'logs', 'android-hot.log')
+      const progress = createProgress({ phases: GRADLE_PHASES })
+      const install = await runLogged(
+        './gradlew',
+        ['-PhotReload=true', ':app:installDebug', '--console=plain', ...(environment ? [`-PappEnvironment=${environment}`] : [])],
+        {
+          cwd: androidDir,
+          logFile,
+          env: { ANDROID_HOME: sdk, ...(javaHome ? { JAVA_HOME: javaHome } : {}) },
+          onLine: progress.onLine,
+        },
+      )
+      progress.stop()
+      if (install.code !== 0) {
+        log.step('android', `reinstall failed; hot reload keeps watching the previous build (log: ${path.relative(root, logFile)})`)
+      } else {
+        const launch = await captureAsync(adbPath, ['-s', serial, 'shell', 'am', 'start', '-W', '-n', `${id}/app.MainActivity`], { timeout: 120_000 })
+        if (launch === null || /Error|Status: (?!ok)/.test(launch)) {
+          log.step('android', `could not relaunch ${id}; hot reload keeps watching`)
+        } else {
+          log.ok('android', 'hot reload reattached')
+        }
+      }
+      if (!stopped) attachChild()
+    }
+
+    const requestReinstall = () => {
+      if (stopped) return
+      if (reinstalling) {
+        queued = true
+        return
+      }
+      reinstalling = true
+      void (async () => {
+        try {
+          do {
+            queued = false
+            await reinstall()
+          } while (queued && !stopped)
+        } finally {
+          reinstalling = false
+        }
+      })()
+    }
+    const schedule = debounce(() => requestReinstall(), 600)
+
+    for (const target of [path.join(androidDir, 'app', 'src', 'main', 'res'), path.join(androidDir, 'app', 'src', 'main', 'AndroidManifest.xml')]) {
+      if (!existsSync(target)) continue
+      try {
+        watchers.push(watch(target, { recursive: statSync(target).isDirectory() }, () => schedule()))
+      } catch {
+        // Watching is best-effort; the JVMTI outcome path still reinstalls structural edits.
+      }
+    }
+
+    onStop = () => {
+      killChild()
+      finish(130)
+    }
+    process.on('SIGINT', onStop)
+    process.on('SIGTERM', onStop)
+    attachChild()
+  })
+}
+
+/** @param {() => void} fn @param {number} ms */
+function debounce(fn, ms) {
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer
+  return () => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(fn, ms)
   }
 }
 
@@ -439,38 +784,6 @@ async function waitForLogPattern(file, pattern, timeoutMs) {
     await sleep(100)
   }
   return false
-}
-
-/**
- * @param {string} file
- * @param {number} [initialOffset]
- */
-function tailIosHotLog(file, initialOffset = 0) {
-  return new Promise((resolve) => {
-    let offset = initialOffset
-    let remainder = ''
-    const poll = setInterval(() => {
-      if (!existsSync(file)) return
-      const buf = readFileSync(file)
-      if (buf.length < offset) offset = 0
-      if (buf.length === offset) return
-      const chunk = buf.subarray(offset).toString('utf8')
-      offset = buf.length
-      const parts = (remainder + chunk).split('\n')
-      remainder = parts.pop() ?? ''
-      for (const line of parts) {
-        if (line.includes('🔥')) log.detail(line.trim())
-      }
-    }, 250)
-    const stop = () => {
-      clearInterval(poll)
-      process.off('SIGINT', stop)
-      process.off('SIGTERM', stop)
-      resolve(undefined)
-    }
-    process.on('SIGINT', stop)
-    process.on('SIGTERM', stop)
-  })
 }
 
 /** @param {number} ms */
