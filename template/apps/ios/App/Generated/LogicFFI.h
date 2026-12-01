@@ -244,41 +244,6 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_DETAIL_TEXT
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_DETAIL_TEXT
-RustBuffer uniffi_logic_fn_func_detail_text(RustBuffer detail, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_FORMAT_GREETING
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_FORMAT_GREETING
-RustBuffer uniffi_logic_fn_func_format_greeting(RustBuffer name, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_GREET
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_GREET
-RustBuffer uniffi_logic_fn_func_greet(RustBuffer greeting, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_LABELS
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_LABELS
-RustBuffer uniffi_logic_fn_func_labels(RustBuffer names, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_OPTIONAL_NAME
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_OPTIONAL_NAME
-RustBuffer uniffi_logic_fn_func_optional_name(RustBuffer name, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_REQUIRE_NAME
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_REQUIRE_NAME
-RustBuffer uniffi_logic_fn_func_require_name(RustBuffer name, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_TONE_LABEL
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_TONE_LABEL
-RustBuffer uniffi_logic_fn_func_tone_label(RustBuffer tone, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_FFI_LOGIC_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_LOGIC_RUSTBUFFER_ALLOC
 RustBuffer ffi_logic_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -537,48 +502,6 @@ void ffi_logic_rust_future_free_void(uint64_t handle
 #ifndef UNIFFI_FFIDEF_FFI_LOGIC_RUST_FUTURE_COMPLETE_VOID
 #define UNIFFI_FFIDEF_FFI_LOGIC_RUST_FUTURE_COMPLETE_VOID
 void ffi_logic_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_DETAIL_TEXT
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_DETAIL_TEXT
-uint16_t uniffi_logic_checksum_func_detail_text(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_FORMAT_GREETING
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_FORMAT_GREETING
-uint16_t uniffi_logic_checksum_func_format_greeting(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_GREET
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_GREET
-uint16_t uniffi_logic_checksum_func_greet(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_LABELS
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_LABELS
-uint16_t uniffi_logic_checksum_func_labels(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_OPTIONAL_NAME
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_OPTIONAL_NAME
-uint16_t uniffi_logic_checksum_func_optional_name(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_REQUIRE_NAME
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_REQUIRE_NAME
-uint16_t uniffi_logic_checksum_func_require_name(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_TONE_LABEL
-#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_TONE_LABEL
-uint16_t uniffi_logic_checksum_func_tone_label(void
-    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_LOGIC_UNIFFI_CONTRACT_VERSION
