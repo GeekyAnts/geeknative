@@ -67,5 +67,7 @@ test('menu with hot says i and a hot-reload the native apps', () => {
 test('framework.mk exposes run-all', () => {
   const makefile = readFileSync(path.join(TEMPLATE, '.geeknative', 'framework.mk'), 'utf8')
   assert.match(makefile, /^\.PHONY:.*\brun-all\b/m)
-  assert.match(makefile, /^run-all: ## Start web and drive iOS\/Android from one terminal \(HOT=1 enables native hot reload\)\n\t@\$\(ENV_PREFIX\)\$\(GEEKNATIVE\) run all \$\(if \$\(HOT\),--hot\)$/m)
+  assert.match(makefile, /^run-all: ## Start web and drive iOS\/Android from one terminal \(native hot reload: HOT=1, or add the hot goal; Make rejects --hot\)\n\t@\$\(ENV_PREFIX\)\$\(GEEKNATIVE\) run all \$\(HOT_FLAG\)$/m)
+  assert.match(makefile, /^HOT_FLAG = \$\(if \$\(or \$\(HOT\),\$\(filter hot,\$\(MAKECMDGOALS\)\)\),--hot\)$/m)
+  assert.match(makefile, /^\.PHONY:.*\bhot\b/m)
 })
