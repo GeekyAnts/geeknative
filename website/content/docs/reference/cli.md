@@ -15,7 +15,7 @@ geeknative <command>
   doctor [--fix]       Check Xcode, the Android SDK and Node; --fix installs what it can
   parity               Update spec/parity.md from feature specs and tests
   run <platform>       Build and launch: ios (simulator), android (emulator or device), web (dev server), all (web plus keys)
-                       (--hot enables live UI hot reload for ios or android)
+                       (--hot enables live UI hot reload for ios, android, or all)
   dev                  Same as run all: web stays up, and keys launch iOS and Android
   pin                  Pin the project to a fresh snapshot of the geeknative checkout it came from
   upgrade              Replace framework files from this CLI; merge ones you edited. Options: --dry-run --force --no-install
@@ -232,7 +232,8 @@ When a scripted migration regenerates contracts, `migrate` runs `gen` once at th
 npx geeknative run ios | android | web | all   # or: make run-ios, make run-android, make run-web, make run-all
 npx geeknative run ios --hot                   # or: make run-ios HOT=1
 npx geeknative run android --hot               # or: make run-android HOT=1
-npx geeknative dev                             # same as run all
+npx geeknative run all --hot                   # or: make run-all HOT=1
+npx geeknative dev --hot                       # same as run all --hot
 ```
 
 | Platform | What happens |
@@ -240,11 +241,11 @@ npx geeknative dev                             # same as run all
 | `ios` | Boots the chosen simulator if needed, opens Simulator, builds, installs and launches the app by its bundle ID. With `--hot`, builds into `.build/DerivedDataHot` with interposable symbols, launches with `InjectionLite` watching `apps/ios/App`, and streams reload logs until Ctrl-C. |
 | `android` | Uses a connected device or running emulator. If there's none, it starts the first emulator from `emulator -list-avds` and waits for it to boot. Then `./gradlew :app:installDebug` and launches `app.MainActivity`. With `--hot`, enables `dev.thuat.hotreload` for that session, attaches the JVMTI agent (API 26 or later, 4 KB and 16 KB page-size images), and watches `apps/android/app/src/main` until Ctrl-C. |
 | `web` | Starts the TanStack Start dev server at `http://localhost:3000`, with the values in `.env` available to server code. |
-| `all` | Starts that same web server and stays open. Keys launch the other apps. `dev` is the same command. |
+| `all` | Starts that same web server and stays open. Keys launch the other apps. `dev` is the same command. With `--hot`, `i` and `a` start the native hot-reload sessions in the background, and `q` stops them with the web server. |
 
 `run` runs `gen` first, so a launch never uses stale generated code or an old `.env`. It takes `GEEKNATIVE_ENV` the same way `check` does.
 
-`--hot` runs one native platform at a time (`ios` or `android`). The web dev server already hot-reloads on its own, and `run all` stays a full-rebuild launcher. On iOS, edits inside SwiftUI `body` methods marked with `@ObserveInjection` and `.enableInjection()` reload in place. `InjectionLite` watches `apps/ios/App` only, so test sources stay out of the session. New Swift files, `.xcstrings`, `.xcassets`, and `Info.plist` trigger an incremental rebuild, reinstall, and relaunch. On Android, composable body edits reload in place and keep `remember` state. When an edit adds methods or classes (`JVMTI` cannot redefine those), or when `res/` or `AndroidManifest.xml` changes, the session installs the debug app again and reattaches the agent. Gradle dependency changes still need a full `run android`.
+`--hot` works for `ios`, `android`, and `all`. `run web --hot` is an error because the web dev server already hot-reloads. On iOS, edits inside SwiftUI `body` methods marked with `@ObserveInjection` and `.enableInjection()` reload in place. `InjectionLite` watches `apps/ios/App` only, so test sources stay out of the session. New Swift files, `.xcstrings`, `.xcassets`, and `Info.plist` trigger an incremental rebuild, reinstall, and relaunch. On Android, composable body edits reload in place and keep `remember` state. When an edit adds methods or classes (`JVMTI` cannot redefine those), or when `res/` or `AndroidManifest.xml` changes, the session installs the debug app again and reattaches the agent. Gradle dependency changes still need a full `run android`. `run all --hot` keeps the web server in the foreground. `i` and `a` start those same native sessions in the background, and `r` restarts a session that is already running. `q` stops the web server and the native watchers.
 
 `run all` needs a terminal. Piped input fails with a message, because the keys cannot be read. Web output is prefixed with `web`. iOS and Android builds log to `.geeknative/logs/` and run one at a time. Pressing a key while a build is already going prints "already building".
 
@@ -254,11 +255,11 @@ Boot, install and launch wait in the background, so quit and web output keep wor
 |---|---|
 | `a` | Build, install and launch Android. |
 | `i` | Build, install and launch iOS. |
-| `r` | Web hot-reloads on its own, so this restarts web only if it has exited. iOS and Android that you already launched in this session are rebuilt, reinstalled and relaunched. That is a full build, not live reload. |
+| `r` | Web hot-reloads on its own, so this restarts web only if it has exited. iOS and Android that you already launched in this session are rebuilt, reinstalled and relaunched. With `--hot`, that restarts their hot-reload sessions. |
 | `w` | Restart the web dev server. Also offered if web exits on its own. |
 | `c` | Clear the screen and print the menu again. |
 | `?` | Print the menu. |
-| `q` or Ctrl-C | Stop the web server and exit. The Android emulator keeps running, as it does after `run android`. |
+| `q` or Ctrl-C | Stop the web server and exit. With `--hot`, this also stops the native watchers. The Android emulator keeps running, as it does after `run android`. |
 
 ## make targets
 
@@ -279,7 +280,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make lint` | `geeknative lint` |
 | `make lint-ios`, `lint-android`, `lint-web` | `geeknative lint <platform>` |
 | `make run-ios`, `run-android`, `run-web` | `geeknative run <platform>` (`HOT=1` on `run-ios` or `run-android` adds `--hot`) |
-| `make run-all` | `geeknative run all` (same as `geeknative dev`) |
+| `make run-all` | `geeknative run all` (`HOT=1` adds `--hot`; same as `geeknative dev`) |
 
 Add `ENV=<name>` to a `check` or `run` target to set `GEEKNATIVE_ENV` for it, for example `make check-ios ENV=staging`.
 
