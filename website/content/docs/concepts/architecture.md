@@ -52,7 +52,7 @@ On the web, TanStack Start's server functions and API routes are only for web-on
 
 ## Notifications
 
-The starter includes `NotificationsRepository` on all three platforms. The local implementation is the inbox (UserDefaults, DataStore, localStorage) and the device preference `notifications.enabled`. `RemoteNotificationsRepository` keeps that preference locally and stores the same rows through a gateway, which is where a generated API client goes once `contracts/api/notifications.json` and `apiBaseUrl` exist. See [Notifications](/docs/concepts/notifications/).
+The starter includes `NotificationsRepository` on all three platforms alongside Firebase Cloud Messaging install registration (`InstallRegistry` on iOS and Android, `registerWebPush` / `syncInstall` on web). The local repository stores the inbox (UserDefaults, DataStore, localStorage) and the device preference `notifications.enabled`. `RemoteNotificationsRepository` keeps that preference locally and stores the same rows through a gateway once `contracts/api/notifications.json` and `apiBaseUrl` exist. When Firebase is connected through `npm run admin`, devices register tokens into Firestore (`AppIdentity.installsCollection` / `INSTALLS_COLLECTION`) so `npm run admin` and `npm run notify` can send push notifications across iOS, Android and web. See [Notifications](/docs/concepts/notifications/).
 
 ## Native, not identical
 

@@ -27,7 +27,7 @@ description: The format of every file in contracts/, its validation rules, and t
 | `defaultLocale` | A language code like `en` or `pt-BR`; defaults to `en` | The source locale for strings |
 | `consistency` | `"strict"` or `"adapted"`; defaults to `"adapted"` | How closely the three apps must match. `strict`: same features, screens and behavior, no `n/a`, native controls. `adapted`: same flows, data, copy and brand; `n/a` is allowed. See AGENTS.md, Consistency. |
 
-In code: `AppIdentity.name` and `AppIdentity.version` (iOS), `AppIdentity.NAME` and `AppIdentity.VERSION` (Android), `AppIdentity.name` and `AppIdentity.version` (web).
+In code: `AppIdentity.name`, `AppIdentity.id`, `AppIdentity.version`, `AppIdentity.build` and `AppIdentity.installsCollection` (iOS and web); `AppIdentity.NAME`, `AppIdentity.ID`, `AppIdentity.VERSION`, `AppIdentity.BUILD` and `AppIdentity.INSTALLS_COLLECTION` (Android). `installsCollection` is `<slug>_data` derived from `name` (for example `"Bottle"` becomes `"bottle_data"`), used for [Firebase push installs](/docs/concepts/notifications/#device-registration).
 
 ## tokens.json
 

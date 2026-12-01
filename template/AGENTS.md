@@ -52,7 +52,7 @@ Before changing anything, decide what kind of request it is. State it as the fir
 | Backend URLs, feature flags and other per-environment settings | contracts/config.json |
 | Secret keys (names only; values live in .env and are never committed) | contracts/config.json `secrets` |
 | Domain models and the HTTP API a backend would expose (OpenAPI 3.1 subset) | `contracts/api/<task>.json`, one file per task, plus `contracts/api/common.json` for shared schemas (optional until a hosted backend is planned), then `make gen` |
-| Notifications (inbox, device preference, local or remote) | `NotificationsRepository` in each app. See .geeknative/playbooks/notifications.md |
+| Notifications (inbox, device preference, Firebase push installs) | `NotificationsRepository` and `InstallRegistry` / `installs.ts` in each app, plus `admin/` and `scripts/notify.mjs`. See .geeknative/playbooks/notifications.md |
 | Colors, spacing, radii, icon sizes and type | contracts/tokens.json |
 | The typeface, one for all three apps | contracts/tokens.json `font`, with the files in contracts/fonts (`make font FAMILY=...`) |
 | All user-facing text | `contracts/strings/<locale>.json` |
@@ -112,6 +112,8 @@ Ask only when a wrong guess is expensive to undo: the data model, the navigation
 | `make upgrade` | Replaces framework files from the installed geeknative, merging ones you edited (`npx geeknative@latest upgrade` the first time) |
 | `make migrate` | Applies/prepares pending project-owned migrations (`DRY_RUN=1` to preview). Agent-assisted work lands in `.geeknative/migrations/pending/MIGRATION.md`; mark done with `geeknative migrate --complete <id>`. Opt-in; restore the previous commit if you prefer the old project |
 | `make lint` | Finds hardcoded text, test IDs no spec lists, centered titles, stale statuses and a stale parity.md (`make check` runs it too) |
+| `npm run admin` | Starts the local notifications admin console (`http://localhost:4010`) to connect Firebase, view devices and send pushes |
+| `npm run notify -- "Title" "Body"` | Sends a push notification to registered devices (`--platform`, `--token`, `--user`, or `--prune`) |
 
 **Working from outside this folder.** Claude Code loads this project's hooks and platform agents (.claude/) only when the session starts in this folder. If yours started elsewhere (a parent folder, another repo), they aren't active: run `make gen` yourself after every contract edit, brief general-purpose agents with the platform's AGENTS.md, and rely on `make check`, which enforces the same rules as the hooks. Better: start the session in this folder.
 
