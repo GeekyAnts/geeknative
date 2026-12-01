@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { listInstalls, sendNotification } from '../scripts/notify.mjs'
+import { connectionStatus, listInstalls, listMessages, sendNotification } from '../scripts/notify.mjs'
 
 const dir = path.dirname(fileURLToPath(import.meta.url))
 const page = readFileSync(path.join(dir, 'index.html'))
@@ -11,25 +11,44 @@ const port = Number(process.env.ADMIN_PORT || 4010)
 
 const server = createServer(async (request, response) => {
   try {
-    if (request.method === 'GET' && request.url === '/') {
+    const url = new URL(request.url, 'http://localhost')
+    if (request.method === 'GET' && url.pathname === '/') {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
       response.end(page)
       return
     }
-    if (request.method === 'GET' && request.url === '/api/installs') {
-      const installs = await listInstalls()
-      sendJson(response, 200, installs.map(publicInstall))
+    if (request.method === 'GET' && url.pathname === '/api/status') {
+      sendJson(response, 200, connectionStatus())
       return
     }
-    if (request.method === 'POST' && request.url === '/api/connect') {
+    if (request.method === 'GET' && url.pathname === '/api/messages') {
+      try {
+        sendJson(response, 200, await listMessages())
+      } catch (error) {
+        if (String(error.message).includes('service-account.json')) sendJson(response, 200, [])
+        else throw error
+      }
+      return
+    }
+    if (request.method === 'GET' && url.pathname === '/api/installs') {
+      try {
+        const installs = await listInstalls()
+        sendJson(response, 200, installs.map(publicInstall))
+      } catch (error) {
+        if (String(error.message).includes('service-account.json')) sendJson(response, 200, [])
+        else throw error
+      }
+      return
+    }
+    if (request.method === 'POST' && url.pathname === '/api/connect') {
       const output = await runConnect()
-      sendJson(response, output.code === 0 ? 200 : 500, { output })
+      sendJson(response, output.code === 0 ? 200 : 500, { output: output.output || 'Connect finished with no output.', status: connectionStatus() })
       return
     }
-    if (request.method === 'POST' && request.url === '/api/send') {
+    if (request.method === 'POST' && url.pathname === '/api/send') {
       const body = JSON.parse(await readBody(request))
       if (!body.title || !body.body) {
-        sendJson(response, 400, { error: 'Title and body are required.' })
+        sendJson(response, 400, { error: 'Title and message are required.' })
         return
       }
       const result = await sendNotification({
@@ -38,6 +57,7 @@ const server = createServer(async (request, response) => {
         platform: body.platform || undefined,
         token: body.token || undefined,
         user: body.user || undefined,
+        tokens: Array.isArray(body.tokens) && body.tokens.length ? body.tokens : undefined,
       })
       sendJson(response, 200, result)
       return
@@ -54,14 +74,21 @@ server.listen(port, () => {
 })
 
 function publicInstall(install) {
-  const updatedAt = install.updatedAt?.toDate?.()?.toISOString?.() ?? null
   return {
-    platform: install.platform,
-    enabled: install.enabled === true,
-    userId: install.userId || '',
-    updatedAt,
     token: install.token,
+    platform: install.platform || '',
+    deviceLabel: install.deviceLabel || '',
+    userId: install.userId || '',
+    enabled: install.enabled === true,
+    registeredAt: stamp(install.registeredAt),
+    updatedAt: stamp(install.updatedAt),
   }
+}
+
+function stamp(value) {
+  if (!value) return null
+  if (typeof value.toDate === 'function') return value.toDate().toISOString()
+  return String(value)
 }
 
 function sendJson(response, status, body) {
