@@ -3,7 +3,7 @@ title: How it works
 description: The three layers that keep three codebases consistent, the loop every change follows, and what "done" means.
 ---
 
-Screens, navigation, and storage stay in each app. Shared business rules and models live in `logic/src/lib.rs`, and `make gen` compiles that public API into Swift, Kotlin, and WebAssembly. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
+Screens, navigation, and storage stay in each app. Shared business rules and models live in `logic/src/lib.rs`. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into Swift, Kotlin, and WebAssembly. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
 
 {{architecture}}
 
@@ -34,7 +34,7 @@ These are written for agents and people alike. When an implementation reveals so
 | Icons (Lucide names, or your own SVGs) | `contracts/icons.json` and `contracts/icons/` |
 | Shared business rules and models | `logic/src/lib.rs` |
 
-`make gen` compiles them into Swift, Kotlin, Android resources, TypeScript and a Tailwind theme. Generated files are committed and never edited by hand, and `make check` fails if they're out of date. See the [contracts reference](/docs/reference/contracts/).
+`make gen` compiles them into Swift, Kotlin, Android resources, TypeScript and a Tailwind theme. Generated files are committed and never edited by hand, and `make check` fails if they're out of date or were produced by a different logic SDK than this CLI. See the [contracts reference](/docs/reference/contracts/).
 
 ### 3. The same architecture, with the same names
 

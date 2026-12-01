@@ -4,15 +4,15 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync
 import os from 'node:os'
 import path from 'node:path'
 import { CliError } from '../lib/log.js'
-import { cargoEnv, wasmLibrary } from './build.js'
+import { cargoEnv, targetDir, wasmLibrary } from './build.js'
 import { GLUE, LOGIC_DIR, WEB_GLUE_DIR, abs, withBanner } from './layout.js'
-import { BRIDGE_DIR } from './sdk.js'
+import { BRIDGE_DIR, sdkManifest } from './sdk.js'
 
 /**
  * @typedef {{ path: string, content: string }} SourceOutput
  */
 
-const WASM_BINDGEN_VERSION = '0.2.130'
+const WASM_BINDGEN_VERSION = sdkManifest().wasmBindgen.replace(/^=/, '')
 
 /**
  * UniFFI Kotlin and Swift sources from the host cdylib.
@@ -104,7 +104,7 @@ function bindgen(root, library, language, outDir) {
  * @param {string} root
  */
 function wasmBindgenBin(root) {
-  const tools = path.join(root, 'logic', 'target', 'tools')
+  const tools = path.join(targetDir(root), 'tools')
   const bin = path.join(tools, 'bin', process.platform === 'win32' ? 'wasm-bindgen.exe' : 'wasm-bindgen')
   const result = spawnSync(
     'cargo',

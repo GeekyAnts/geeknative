@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -22,6 +23,9 @@ test('create copies the template and applies the app identity everywhere', async
   const snapshot = pkg.devDependencies.geeknative.match(/^file:(\.geeknative\/geeknative-[\d.]+-[0-9a-f]+(-dirty)?\.tgz)$/)
   assert.ok(snapshot, `expected a snapshot dependency, got ${pkg.devDependencies.geeknative}`)
   assert.ok(existsSync(path.join(dir, snapshot[1])), 'the snapshot tarball is in the project')
+  const packed = execFileSync('tar', ['-tzf', path.join(dir, snapshot[1])], { encoding: 'utf8' })
+  assert.match(packed, /package\/logic\/Cargo.toml/)
+  assert.doesNotMatch(packed, /logic\/target\//)
 
   assert.ok(existsSync(path.join(dir, '.gitignore')), '_gitignore becomes .gitignore')
   assert.ok(!existsSync(path.join(dir, '_gitignore')))

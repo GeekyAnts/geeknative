@@ -21,8 +21,8 @@ Usage: geeknative <command>
   create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --consistency <strict|adapted> --no-install --no-git
                        (from a geeknative checkout, --link follows the checkout instead of pinning a snapshot)
   gen [ios|android|web ...] [--check]
-                       Regenerate contracts. When logic/ exists, also build the shared Rust crate.
-                       Named platforms compile that target (Android .so, iOS .a, web .wasm).
+                       Regenerate contracts. When logic/ exists, also write the Android, iOS, and web bindings.
+                       Naming ios or android also compiles that library (.a, .so). Web's .wasm is part of a plain gen.
                        --check writes no generated source and fails if it is out of date.
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
   check [targets]      Verify contracts, then build and test. Targets: all (default), contracts, ios, android, web

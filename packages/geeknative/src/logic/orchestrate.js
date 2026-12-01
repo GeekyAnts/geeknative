@@ -3,14 +3,14 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'no
 import path from 'node:path'
 import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
-import { PLATFORMS, buildPlatform, hostLibrary, runCargo } from './build.js'
+import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
-import { prepareGlue } from './sdk.js'
+import { prepareGlue, readLogicSdk, sdkManifest } from './sdk.js'
 
 /**
  * Builds the shared crate and returns binding sources for gen to write or compare.
  * No-ops when the project has no logic/Cargo.toml.
- * Does not compile Android, iOS, or wasm artifacts unless that platform was named.
+ * A plain gen writes Android, iOS, and web bindings. Android and iOS native libraries are compiled only when that platform is named.
  * @param {string} root
  * @param {{ platforms?: string[], quiet?: boolean, check?: boolean }} [options]
  * @returns {{ sources: { path: string, content: string }[], binaries: string[], kept: string[] }}
@@ -22,53 +22,70 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     }
   }
   if (!hasLogic(root)) return { sources: [], binaries: [], kept: [] }
+  const includeWeb = platforms.length === 0 || platforms.includes('web')
   if (!quiet) {
-    log.step('logic', platforms.length ? `host bindings, then ${platforms.join(', ')}` : 'host bindings')
+    const named = [...platforms.filter((platform) => platform !== 'web'), ...(includeWeb ? ['web'] : [])]
+    log.step('logic', named.length ? `host bindings, then ${named.join(', ')}` : 'host bindings')
   }
   const libFile = path.join(root, 'logic', 'src', 'lib.rs')
   const glueFile = path.join(root, 'logic', 'src', 'glue.rs')
   const configFile = path.join(root, 'logic', 'uniffi.toml')
+  const cargoFile = path.join(root, 'logic', 'Cargo.toml')
+  const sdk = sdkManifest()
+  const projectSdk = readLogicSdk(existsSync(cargoFile) ? readFileSync(cargoFile, 'utf8') : '')
+  if (check && projectSdk !== sdk.version) {
+    throw new CliError(
+      `logic SDK mismatch: project is ${projectSdk ?? 'unset'}, this CLI is ${sdk.version}. Run \`make gen\`.`,
+    )
+  }
   const previous = check ? new Map([
     [libFile, readFileSync(libFile)],
     [glueFile, existsSync(glueFile) ? readFileSync(glueFile) : null],
     [configFile, existsSync(configFile) ? readFileSync(configFile) : null],
+    [cargoFile, existsSync(cargoFile) ? readFileSync(cargoFile) : null],
   ]) : null
-  prepareGlue(root)
-  const bridge = [
-    { path: 'logic/src/glue.rs', content: readFileSync(glueFile, 'utf8') },
-    { path: 'logic/uniffi.toml', content: readFileSync(configFile, 'utf8') },
-  ]
   try {
-    runCargo(root, ['test'])
-    runCargo(root, ['build', '--lib'])
-  } finally {
-    if (previous) {
-      for (const [file, bytes] of previous) {
-        if (bytes) writeFileSync(file, bytes)
-        else rmSync(file, { force: true })
+    prepareGlue(root)
+    const bridge = [
+      { path: 'logic/src/glue.rs', content: readFileSync(glueFile, 'utf8') },
+      { path: 'logic/uniffi.toml', content: readFileSync(configFile, 'utf8') },
+      { path: 'logic/Cargo.toml', content: readFileSync(cargoFile, 'utf8') },
+    ]
+    try {
+      runCargo(root, ['test'])
+      runCargo(root, ['build', '--lib'])
+    } finally {
+      if (previous) {
+        for (const [file, bytes] of previous) {
+          if (bytes) writeFileSync(file, bytes)
+          else rmSync(file, { force: true })
+        }
       }
     }
-  }
-  /** @type {{ path: string, content: string }[]} */
-  const sources = [...bridge, ...mobileBindings(root, hostLibrary(root))]
-  /** @type {string[]} */
-  const binaries = []
-  for (const platform of platforms) {
-    if (platform === 'web') {
+    /** @type {{ path: string, content: string }[]} */
+    const sources = [...bridge, ...mobileBindings(root, hostLibrary(root))]
+    /** @type {string[]} */
+    const binaries = []
+    if (includeWeb) {
       const web = webBindings(root)
       sources.push(...web.sources)
       binaries.push(...web.binaries)
-    } else binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
+    }
+    for (const platform of platforms) {
+      if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
+    }
+    const kept = [
+      ...(includeWeb ? [] : existingWebGlue(root)),
+      ...existingNativeLibs(root),
+    ]
+    return { sources, binaries, kept }
+  } finally {
+    removeProjectTarget(root)
   }
-  const kept = [
-    ...(platforms.includes('web') ? [] : existingWebGlue(root)),
-    ...existingNativeLibs(root),
-  ]
-  return { sources, binaries, kept }
 }
 
 /**
- * wasm glue from an earlier `gen web`. Other gen runs must not delete it.
+ * wasm glue kept when this gen did not rebuild web. A later plain gen replaces it.
  * @param {string} root
  * @returns {string[]}
  */
