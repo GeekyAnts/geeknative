@@ -66,5 +66,5 @@ run-android: ## Build and launch the Android app on an emulator or device (HOT=1
 run-web: ## Start the web dev server
 	@$(ENV_PREFIX)$(GEEKNATIVE) run web
 
-run-all: ## Start web and drive iOS/Android from one terminal
-	@$(ENV_PREFIX)$(GEEKNATIVE) run all
+run-all: ## Start web and drive iOS/Android from one terminal (HOT=1 enables native hot reload)
+	@$(ENV_PREFIX)$(GEEKNATIVE) run all $(if $(HOT),--hot)

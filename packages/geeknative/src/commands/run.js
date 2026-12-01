@@ -23,18 +23,17 @@ const ANDROID_AGENT_ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta
  * @param {{ hot?: boolean }} [options]
  */
 export async function run(root, platform, { hot = false } = {}) {
-  if (hot) {
-    if (platform === 'web') {
-      throw new CliError('The web dev server already hot-reloads; run `geeknative run web`.')
-    }
-    if (platform === 'all') {
-      throw new CliError('`--hot` runs one native platform at a time: `geeknative run ios --hot` or `geeknative run android --hot`.')
-    }
+  if (hot && platform === 'web') {
+    throw new CliError('The web dev server already hot-reloads; run `geeknative run web`.')
   }
   if (platform === 'all') {
+    if (hot) {
+      assertIosHotReloadSetup(root)
+      assertAndroidHotReloadSetup(root)
+    }
     // Loaded lazily so this module and the session do not import each other at startup.
     const { dev } = await import('./dev.js')
-    return dev(root)
+    return dev(root, { hot })
   }
   if (!['web', 'ios', 'android'].includes(platform)) {
     throw new CliError('Usage: geeknative run <ios|android|web|all> [--hot]')
@@ -88,9 +87,12 @@ async function runWeb(root, environment) {
 /**
  * @param {string} root
  * @param {string} [environment]
- * @param {{ hot?: boolean }} [options]
+ * @param {{ hot?: boolean, background?: boolean }} [options]
+ *   `background` starts the watcher and returns `{ stop }` instead of waiting for Ctrl-C.
+ *   `run all --hot` uses it so the key loop stays available.
+ * @returns {Promise<{ stop: () => void } | void>}
  */
-export async function runIos(root, environment, { hot = false } = {}) {
+export async function runIos(root, environment, { hot = false, background = false } = {}) {
   const simulator = pickSimulator()
   if (!simulator) throw new CliError('No iPhone simulator found. Run `make doctor`.')
   const { id } = readApp(root)
@@ -170,7 +172,7 @@ export async function runIos(root, environment, { hot = false } = {}) {
   )
   if (launched === null) throw new CliError(`Could not launch ${id}.`)
 
-  await runIosHotSession({
+  const hotSession = {
     iosDir,
     appDir: path.join(iosDir, 'App'),
     derivedDataRel,
@@ -180,15 +182,25 @@ export async function runIos(root, environment, { hot = false } = {}) {
     simulator,
     id,
     simHotLog,
+    signals: !background,
+  }
+  if (!background) {
+    await runIosHotSession(hotSession)
+    return
+  }
+  return new Promise((resolve, reject) => {
+    runIosHotSession({ ...hotSession, onReady: (stop) => resolve({ stop }) }).catch(reject)
   })
 }
 
 /**
  * @param {string} root
  * @param {string} [environment]
- * @param {{ hot?: boolean }} [options]
+ * @param {{ hot?: boolean, background?: boolean }} [options]
+ *   `background` starts the watcher and returns `{ stop }` instead of waiting for Ctrl-C.
+ * @returns {Promise<{ stop: () => void } | void>}
  */
-export async function runAndroid(root, environment, { hot = false } = {}) {
+export async function runAndroid(root, environment, { hot = false, background = false } = {}) {
   const sdk = findAndroidSdk(root)
   if (!sdk) throw new CliError('Android SDK not found. Run `make doctor`.')
   writeLocalProperties(root, sdk)
@@ -262,10 +274,13 @@ export async function runAndroid(root, environment, { hot = false } = {}) {
       }
     }
   }
-  process.on('SIGINT', onSignal)
-  process.on('SIGTERM', onSignal)
+  if (!background) {
+    process.on('SIGINT', onSignal)
+    process.on('SIGTERM', onSignal)
+  }
   process.once('exit', cleanupMarker)
 
+  let ready = false
   try {
     log.step('android', 'building and installing for hot reload…')
     const logFile = path.join(root, '.geeknative', 'logs', 'android-hot.log')
@@ -288,8 +303,8 @@ export async function runAndroid(root, environment, { hot = false } = {}) {
     const launch = await captureAsync(adbPath, ['-s', serial, 'shell', 'am', 'start', '-W', '-n', `${id}/app.MainActivity`], { timeout: 120_000 })
     if (launch === null || /Error|Status: (?!ok)/.test(launch)) throw new CliError(`Could not launch ${id}.${launch ? `\n${launch}` : ''}`)
 
-    log.ok('android', `starting Compose hot reload for ${id} on ${serial}; edit Kotlin files in apps/android/app/src/main, Ctrl-C to stop`)
-    const code = await runAndroidHotSession({
+    log.ok('android', `starting Compose hot reload for ${id} on ${serial}; edit Kotlin files in apps/android/app/src/main, ${background ? 'q quits the session' : 'Ctrl-C to stop'}`)
+    const hotSession = {
       root,
       id,
       serial,
@@ -299,17 +314,48 @@ export async function runAndroid(root, environment, { hot = false } = {}) {
       javaHome,
       sdk,
       environment,
+      signals: !background,
       setChild: (child) => {
         hotChild = child
       },
+    }
+    if (!background) {
+      const code = await runAndroidHotSession(hotSession)
+      // Ctrl-C exits with 130 (SIGINT) or 143 (SIGTERM), which is a normal session stop.
+      if (code !== 0 && code !== 130 && code !== 143) process.exitCode = code
+      return
+    }
+    return await new Promise((resolve, reject) => {
+      runAndroidHotSession({
+        ...hotSession,
+        onReady: (stop) => {
+          ready = true
+          resolve({
+            stop: () => {
+              stop()
+              cleanupMarker()
+            },
+          })
+        },
+      }).then(
+        (code) => {
+          if (!ready) reject(new CliError(`Android hot reload exited (${code}) before it was ready.`))
+        },
+        (error) => {
+          if (!ready) reject(error)
+        },
+      )
     })
-    // Ctrl-C exits with 130 (SIGINT) or 143 (SIGTERM), which is a normal session stop.
-    if (code !== 0 && code !== 130 && code !== 143) process.exitCode = code
+  } catch (error) {
+    if (background && !ready) cleanupMarker()
+    throw error
   } finally {
-    process.off('SIGINT', onSignal)
-    process.off('SIGTERM', onSignal)
-    process.off('exit', cleanupMarker)
-    cleanupMarker()
+    if (!background) {
+      process.off('SIGINT', onSignal)
+      process.off('SIGTERM', onSignal)
+      process.off('exit', cleanupMarker)
+      cleanupMarker()
+    }
   }
 }
 
@@ -345,12 +391,14 @@ export function iosHotReloadNeedsRebuild(hint) {
  *   simulator: { udid: string, name: string, runtime: string },
  *   id: string,
  *   simHotLog: string,
+ *   signals?: boolean,
+ *   onReady?: (stop: () => void) => void,
  * }} session
  */
 async function runIosHotSession(session) {
-  const { appDir, simulator, simHotLog } = session
+  const { appDir, simulator, simHotLog, signals = true, onReady } = session
   await primeIosHotReload(appDir, simHotLog)
-  log.ok('ios', `hot reload active on ${simulator.name} (${simulator.runtime}); edit SwiftUI views in apps/ios/App, Ctrl-C to stop`)
+  log.ok('ios', `hot reload active on ${simulator.name} (${simulator.runtime}); edit SwiftUI views in apps/ios/App, ${signals ? 'Ctrl-C to stop' : 'q quits the session'}`)
 
   let stopped = false
   let rebuilding = false
@@ -360,8 +408,11 @@ async function runIosHotSession(session) {
   const stop = () => {
     stopped = true
   }
-  process.on('SIGINT', stop)
-  process.on('SIGTERM', stop)
+  if (signals) {
+    process.on('SIGINT', stop)
+    process.on('SIGTERM', stop)
+  }
+  onReady?.(stop)
 
   const requestRebuild = () => {
     if (stopped) return
@@ -413,8 +464,10 @@ async function runIosHotSession(session) {
     await sleep(250)
   }
   watcher?.close()
-  process.off('SIGINT', stop)
-  process.off('SIGTERM', stop)
+  if (signals) {
+    process.off('SIGINT', stop)
+    process.off('SIGTERM', stop)
+  }
 }
 
 /**
@@ -498,12 +551,14 @@ async function rebuildIosHotApp(session) {
  *   javaHome: string | null,
  *   sdk: string,
  *   environment: string | undefined,
+ *   signals?: boolean,
+ *   onReady?: (stop: () => void) => void,
  *   setChild: (child: import('node:child_process').ChildProcess | null) => void,
  * }} session
  * @returns {Promise<number>}
  */
 function runAndroidHotSession(session) {
-  const { root, id, serial, adbPath, androidDir, agentDir, javaHome, sdk, environment, setChild } = session
+  const { root, id, serial, adbPath, androidDir, agentDir, javaHome, sdk, environment, signals = true, onReady, setChild } = session
   const hotArgs = [
     'run',
     '--progress',
@@ -650,8 +705,11 @@ function runAndroidHotSession(session) {
       killChild()
       finish(130)
     }
-    process.on('SIGINT', onStop)
-    process.on('SIGTERM', onStop)
+    if (signals) {
+      process.on('SIGINT', onStop)
+      process.on('SIGTERM', onStop)
+    }
+    onReady?.(onStop)
     attachChild()
   })
 }

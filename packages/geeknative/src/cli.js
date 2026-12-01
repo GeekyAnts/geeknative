@@ -27,7 +27,7 @@ Usage: geeknative <command>
   parity               Update spec/parity.md from feature specs and tests
   lint [platforms]     Find hardcoded text, unknown test IDs, centered titles and stale specs (or one app's code)
   run <platform>       Build and launch: ios (simulator), android (emulator or device), web (dev server), all (web plus keys)
-                       (--hot enables live UI hot reload for ios or android)
+                       (--hot enables live UI hot reload for ios, android, or all)
   dev                  Same as run all: web stays up, and keys launch iOS and Android
   pin                  Pin the project to a fresh snapshot of the geeknative checkout it came from
   upgrade              Replace framework files from this CLI; merge ones you edited. Options: --dry-run --force --no-install

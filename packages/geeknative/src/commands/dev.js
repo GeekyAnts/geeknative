@@ -48,12 +48,16 @@ const WORDMARK = [
   '/___/                                         ',
 ].join('\n')
 
-/** Key list for the session. Native reload is a full rebuild, not live reload. */
-export function menu() {
+/**
+ * Key list for the session.
+ * Without `hot`, native reload is a full rebuild. With `hot`, `i` and `a` keep a live session.
+ * @param {{ hot?: boolean }} [options]
+ */
+export function menu({ hot = false } = {}) {
   const rows = [
-    ['a', 'Android', 'build, install and launch'],
-    ['i', 'iOS', 'build, install and launch'],
-    ['r', 'reload', 'rebuild and relaunch iOS and Android already launched'],
+    ['a', 'Android', hot ? 'build, install, and hot reload' : 'build, install and launch'],
+    ['i', 'iOS', hot ? 'build, install, and hot reload' : 'build, install and launch'],
+    ['r', 'reload', hot ? 'restart native hot reload already launched' : 'rebuild and relaunch iOS and Android already launched'],
     ['w', 'web', 'restart the dev server'],
     ['c', 'clear', 'clear the screen'],
     ['?', 'help', 'show this menu'],
@@ -61,13 +65,13 @@ export function menu() {
   ]
   const width = Math.max(...rows.map((row) => row[1].length))
   const lines = rows.map(([key, label, detail]) => `${color.bold(key)}  ${label.padEnd(width)}  ${color.dim(detail)}`)
-  lines.push('', color.dim('web hot-reloads on its own. r does not live-reload iOS or Android.'))
+  lines.push('', color.dim(hot ? 'web hot-reloads on its own. i and a hot-reload the native apps.' : 'web hot-reloads on its own. r does not live-reload iOS or Android.'))
   return lines.join('\n')
 }
 
 /**
  * Wordmark, app name, what is running, and the key menu.
- * @param {{ name: string, url: string, environment?: string, webUp: boolean, ios: boolean, android: boolean }} state
+ * @param {{ name: string, url: string, environment?: string, webUp: boolean, ios: boolean, android: boolean, hot?: boolean }} state
  */
 export function sessionBanner(state) {
   const title = [color.bold(state.name), state.environment ? color.dim(state.environment) : ''].filter(Boolean).join('  ')
@@ -79,15 +83,16 @@ export function sessionBanner(state) {
     row('ios', state.ios ? 'launched' : color.dim('not launched')),
     row('android', state.android ? 'launched' : color.dim('not launched')),
   ].join('\n')
-  return `${color.cyan(color.bold(WORDMARK))}\n\n${title}\n\n${status}\n\n${menu()}`
+  return `${color.cyan(color.bold(WORDMARK))}\n\n${title}\n\n${status}\n\n${menu({ hot: state.hot })}`
 }
 
 /**
  * Starts the web dev server and reads single keys for iOS, Android and reload.
  * Requires a TTY. Native builds run one at a time and log to .geeknative/logs/.
  * @param {string} root
+ * @param {{ hot?: boolean }} [options]
  */
-export async function dev(root) {
+export async function dev(root, { hot = false } = {}) {
   if (!process.stdin.isTTY || !process.stdin.setRawMode) {
     throw new CliError('geeknative run all needs a terminal. Keys do not work when input is piped.')
   }
@@ -98,6 +103,8 @@ export async function dev(root) {
 
   /** @type {Set<'ios' | 'android'>} */
   const launched = new Set()
+  /** @type {Map<'ios' | 'android', () => void>} */
+  const stops = new Map()
   let busy = false
   let stopping = false
   let restarting = false
@@ -116,6 +123,7 @@ export async function dev(root) {
         webUp: webAlive,
         ios: launched.has('ios'),
         android: launched.has('android'),
+        hot,
       }),
     )
   }
@@ -185,6 +193,8 @@ export async function dev(root) {
   const shutdown = () => {
     if (stopping) return
     stopping = true
+    for (const stop of stops.values()) stop()
+    stops.clear()
     stopWeb()
     process.stdin.removeAllListeners('data')
     try {
@@ -204,8 +214,12 @@ export async function dev(root) {
     }
     busy = true
     try {
-      if (platform === 'ios') await runIos(root, environment)
-      else await runAndroid(root, environment)
+      stops.get(platform)?.()
+      stops.delete(platform)
+      const session = platform === 'ios'
+        ? await runIos(root, environment, { hot, background: hot })
+        : await runAndroid(root, environment, { hot, background: hot })
+      if (session?.stop) stops.set(platform, session.stop)
       launched.add(platform)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

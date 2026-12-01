@@ -7,7 +7,7 @@ import { assertAndroidHotReloadSetup, assertIosHotReloadSetup, classifyAndroidHo
 import { CliError } from '../src/lib/log.js'
 import { TEMPLATE, tempDir, tempProject } from './helpers.js'
 
-test('run --hot rejects web and all with actionable messages', async () => {
+test('run --hot rejects web and accepts all once the project is wired', async () => {
   const dir = tempProject()
   await assert.rejects(() => run(dir, 'web', { hot: true }), (err) => {
     assert.ok(err instanceof CliError)
@@ -16,18 +16,23 @@ test('run --hot rejects web and all with actionable messages', async () => {
   })
   await assert.rejects(() => run(dir, 'all', { hot: true }), (err) => {
     assert.ok(err instanceof CliError)
-    assert.match(err.message, /one native platform at a time/)
+    assert.match(err.message, /not wired for `--hot` yet/)
+    return true
+  })
+  await assert.rejects(() => run(TEMPLATE, 'all', { hot: true }), (err) => {
+    assert.ok(err instanceof CliError)
+    assert.match(err.message, /needs a terminal/)
     return true
   })
 })
 
-test('cli forwards --hot to run and rejects dev --hot', async () => {
+test('cli forwards --hot to run and dev --hot reaches the session', async () => {
   const prevCwd = process.cwd()
   process.chdir(TEMPLATE)
   try {
     await assert.rejects(() => main(['dev', '--hot']), (err) => {
       assert.ok(err instanceof CliError)
-      assert.match(err.message, /one native platform at a time/)
+      assert.match(err.message, /needs a terminal/)
       return true
     })
     await assert.rejects(() => main(['run', 'web', '--hot']), (err) => {
