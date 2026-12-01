@@ -1,5 +1,9 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app'
 
+/** Firebase's own web push key, used when a project-specific one was not issued. */
+export const FIREBASE_VAPID_KEY =
+  'BDOU99-h67HcA6JeFXHbSNMu7e2yNNu3RzoMj8TM4W88jITfq7ZmPvIM1Iv-4_l2LxQcYwhqby2xGpWwzjfAnG4'
+
 export interface FirebaseWebConfig {
   apiKey: string
   authDomain: string
@@ -19,13 +23,17 @@ export function firebaseWebConfig(): FirebaseWebConfig | null {
     storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
     messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
     appId: env.VITE_FIREBASE_APP_ID,
-    vapidKey: env.VITE_FIREBASE_VAPID_KEY,
+    vapidKey: env.VITE_FIREBASE_VAPID_KEY || FIREBASE_VAPID_KEY,
   }
   for (const key of Object.keys(config) as Array<keyof typeof config>) {
     const value = config[key]
     if (value) config[key] = value.replace(/^"|"$/g, '')
   }
-  if (Object.values(config).some((value) => !value)) return null
+  const missingConfig = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'].some(
+    (key) => !config[key as keyof typeof config],
+  )
+  if (missingConfig) return null
+  if (!config.vapidKey) config.vapidKey = FIREBASE_VAPID_KEY
   return config as FirebaseWebConfig
 }
 

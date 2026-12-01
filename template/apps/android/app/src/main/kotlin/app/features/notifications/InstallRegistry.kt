@@ -1,6 +1,7 @@
 package app.features.notifications
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import app.generated.AppIdentity
 import com.google.firebase.FirebaseApp
@@ -11,6 +12,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 
 private const val PREFS = "installs"
 private const val TOKEN_KEY = "token"
+private const val REGISTERED_AT = "registeredAt"
 
 /**
  * Writes this install when Firebase has issued a token.
@@ -31,14 +33,19 @@ object InstallRegistry {
     private fun save(context: Context, token: String, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = prefs.getString(TOKEN_KEY, null)
+        val registeredAt = prefs.getString(REGISTERED_AT, null) ?: java.time.Instant.now().toString().also {
+            prefs.edit().putString(REGISTERED_AT, it).apply()
+        }
         val firestore = FirebaseFirestore.getInstance()
         firestore.collection(AppIdentity.INSTALLS_COLLECTION).document(token)
             .set(
                 mapOf(
                     "token" to token,
                     "platform" to "android",
+                    "deviceLabel" to deviceLabel(),
                     "enabled" to enabled,
                     "userId" to "",
+                    "registeredAt" to registeredAt,
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ),
                 SetOptions.merge(),
@@ -50,5 +57,15 @@ object InstallRegistry {
                 }
             }
             .addOnFailureListener { error -> Log.e("FCM", "install save failed", error) }
+    }
+
+    private fun deviceLabel(): String {
+        val manufacturer = Build.MANUFACTURER.trim()
+        val model = Build.MODEL.trim()
+        val label = listOf(manufacturer, model)
+            .filter { it.isNotEmpty() && !it.equals("unknown", ignoreCase = true) }
+            .distinct()
+            .joinToString(" ")
+        return label.ifEmpty { "Unknown device" }
     }
 }

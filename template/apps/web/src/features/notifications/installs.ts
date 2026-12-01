@@ -20,13 +20,23 @@ export async function syncInstall(enabled: boolean): Promise<void> {
   })
   const firestore = getFirestore(app)
   const previous = localStorage.getItem(TOKEN_KEY)
+  const registeredAt = localStorage.getItem('installs.registeredAt') ?? new Date().toISOString()
+  localStorage.setItem('installs.registeredAt', registeredAt)
   await setDoc(
     doc(firestore, AppIdentity.installsCollection, token),
-    { token, platform: 'web', enabled, userId: '', updatedAt: serverTimestamp() },
+    { token, platform: 'web', deviceLabel: browserLabel(), enabled, userId: '', registeredAt, updatedAt: serverTimestamp() },
     { merge: true },
   )
   localStorage.setItem(TOKEN_KEY, token)
   if (previous && previous !== token) await deleteDoc(doc(firestore, AppIdentity.installsCollection, previous))
+}
+
+function browserLabel(): string {
+  const ua = navigator.userAgent
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : ''
+  const os = /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : ''
+  if (browser && os) return `${browser} on ${os}`
+  return browser || os || 'Unknown device'
 }
 
 function serviceWorkerQuery(config: NonNullable<ReturnType<typeof firebaseWebConfig>>): string {

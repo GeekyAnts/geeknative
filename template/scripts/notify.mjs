@@ -48,17 +48,33 @@ export async function pruneInstalls() {
   return stale.length
 }
 
-export async function sendNotification({ title, body, platform, token, user }) {
+export function connectionStatus() {
+  const credentials = serviceAccountPath()
+  if (!existsSync(credentials)) return { connected: false, projectId: null }
+  const projectId = JSON.parse(readFileSync(credentials, 'utf8')).project_id ?? null
+  return { connected: true, projectId }
+}
+
+export async function listMessages() {
+  const firestore = openFirestore()
+  const snapshot = await firestore.collection(messageCollection()).orderBy('createdAt', 'desc').limit(500).get()
+  return snapshot.docs.map((doc) => ({ id: doc.id, ...publicMessage(doc.data()) }))
+}
+
+export async function sendNotification({ title, body, platform, token, user, tokens }) {
   const cutoff = Timestamp.fromDate(new Date(Date.now() - ACTIVE_DAYS * 24 * 60 * 60 * 1000))
+  const chosen = Array.isArray(tokens) ? new Set(tokens) : null
   const targets = (await listInstalls()).filter((install) => {
     if (install.enabled !== true) return false
     if (install.updatedAt && install.updatedAt.toMillis() < cutoff.toMillis()) return false
+    if (chosen) return chosen.has(install.token)
     if (platform && install.platform !== platform) return false
     if (token && install.token !== token) return false
     if (user && install.userId !== user) return false
     return typeof install.token === 'string' && install.token.length > 0
   })
   const dead = []
+  const results = []
   let sent = 0
   for (let start = 0; start < targets.length; start += BATCH) {
     const batch = targets.slice(start, start + BATCH)
@@ -68,14 +84,47 @@ export async function sendNotification({ title, body, platform, token, user }) {
     })
     sent += result.successCount
     result.responses.forEach((response, index) => {
+      const install = batch[index]
       const code = response.error?.code ?? ''
-      if (code.endsWith('registration-token-not-registered') || code.endsWith('invalid-registration-token')) {
-        dead.push(batch[index].token)
+      if (!response.success && (code.endsWith('registration-token-not-registered') || code.endsWith('invalid-registration-token'))) {
+        dead.push(install.token)
       }
+      results.push({
+        token: install.token,
+        platform: install.platform || '',
+        deviceLabel: install.deviceLabel || '',
+        ok: response.success,
+        error: response.success ? '' : (response.error?.message || 'Delivery was not accepted'),
+      })
     })
   }
   await deleteTokens(dead)
-  return { matched: targets.length, sent, removed: dead.length }
+  const failed = targets.length - sent
+  const record = {
+    title,
+    body,
+    audience: chosen ? 'selected' : (token ? 'device' : (platform || 'everyone')),
+    targeted: targets.length,
+    sent,
+    failed,
+    removed: dead.length,
+    status: targets.length === 0 || sent === 0 ? 'failed' : (failed === 0 ? 'delivered' : 'partial'),
+    createdAt: Timestamp.now(),
+    results,
+  }
+  const saved = await openFirestore().collection(messageCollection()).add(record)
+  return { id: saved.id, matched: targets.length, sent, failed, removed: dead.length, status: record.status, results }
+}
+
+function messageCollection() {
+  return `${installsCollection(appName())}_messages`
+}
+
+function publicMessage(data) {
+  return {
+    ...data,
+    createdAt: data.createdAt?.toDate?.()?.toISOString?.() ?? null,
+  }
 }
 
 async function deleteTokens(tokens) {
