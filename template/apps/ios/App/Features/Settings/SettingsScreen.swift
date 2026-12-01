@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsScreen: View {
+    @ObserveInjection private var injection
     @State private var viewModel: SettingsViewModel
 
     init(viewModel: SettingsViewModel) {
@@ -35,6 +36,7 @@ struct SettingsScreen: View {
         .scrollContentBackground(.hidden)
         .background(AppColors.background)
         .navigationTitle(Strings.settingsTitle)
+        .enableInjection()
     }
 }
 
