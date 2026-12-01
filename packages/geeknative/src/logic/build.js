@@ -1,6 +1,7 @@
 // @ts-check
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { CliError } from '../lib/log.js'
@@ -39,7 +40,7 @@ export function cargoEnv(base = process.env) {
 export function runCargo(root, args, extraEnv = {}) {
   const result = spawnSync('cargo', args, {
     cwd: path.join(root, LOGIC_DIR),
-    env: { ...cargoEnv(), ...extraEnv },
+    env: { ...cargoEnv(), CARGO_TARGET_DIR: targetDir(root), ...extraEnv },
     encoding: 'utf8',
   })
   if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === 'ENOENT') {
@@ -51,9 +52,34 @@ export function runCargo(root, args, extraEnv = {}) {
   }
 }
 
-/** Cargo output for the logic crate, honoring CARGO_TARGET_DIR. @param {string} root */
+/**
+ * Cargo output for the logic crate. An explicit CARGO_TARGET_DIR wins. Otherwise the
+ * cache lives outside the project, so `make gen` does not leave `logic/target` behind.
+ * @param {string} root
+ */
 export function targetDir(root) {
-  return process.env.CARGO_TARGET_DIR || path.join(root, LOGIC_DIR, 'target')
+  return process.env.CARGO_TARGET_DIR || cacheTargetDir(root)
+}
+
+/** @param {string} root */
+export function cacheTargetDir(root) {
+  const id = createHash('sha256').update(path.resolve(root)).digest('hex').slice(0, 16)
+  return path.join(cargoCacheRoot(), id)
+}
+
+/** Removes a Cargo target left in the project by an earlier gen. The live cache is kept. @param {string} root */
+export function removeProjectTarget(root) {
+  const dir = path.join(root, LOGIC_DIR, 'target')
+  if (path.resolve(dir) === path.resolve(targetDir(root))) return
+  rmSync(dir, { recursive: true, force: true })
+}
+
+function cargoCacheRoot() {
+  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Caches', 'geeknative', 'logic')
+  if (process.platform === 'win32') {
+    return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'geeknative', 'logic')
+  }
+  return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'geeknative', 'logic')
 }
 
 /** Host cdylib that UniFFI reads metadata from. @param {string} root */

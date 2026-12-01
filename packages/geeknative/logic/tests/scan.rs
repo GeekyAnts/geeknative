@@ -1,4 +1,4 @@
-use logic_bridge::scan_file;
+use geeknative_logic::scan_file;
 
 const SAMPLE: &str = r#"
 pub struct Greeting { pub name: String, pub enthusiastic: bool }

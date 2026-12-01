@@ -63,6 +63,8 @@ Validates every contract and `assets/`, writes the generated files that changed,
 
 A missing `icon.png` does not fail the build. If `assets/` exists without it, `make gen` warns and leaves the current app icon in place. Adaptive layers without the master icon fail. A file that is not a square PNG of the required size fails.
 
+When the project has `logic/src/lib.rs`, `make gen` also publishes that public API to Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). `make gen ios` or `make gen android` also compiles that platform's native library. A gen that names only iOS or Android leaves the previous web glue in place.
+
 Files built from `.env` (`AppSecrets.swift` and `AppSecrets.kt`) are always written, even by `check`, and are never compared, because they are not committed. If `.env` lacks a declared key, `gen` prints a warning.
 
 ## font

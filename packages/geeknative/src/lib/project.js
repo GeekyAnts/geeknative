@@ -56,8 +56,14 @@ export function packCheckout(destDir) {
   const repo = path.dirname(REPO_TEMPLATE_DIR)
   const stage = mkdtempSync(path.join(os.tmpdir(), 'geeknative-pack-'))
   try {
-    for (const part of ['bin', 'src', 'package.json', 'LICENSE']) {
-      if (existsSync(path.join(PACKAGE_DIR, part))) cpSync(path.join(PACKAGE_DIR, part), path.join(stage, part), { recursive: true })
+    for (const part of ['bin', 'src', 'logic', 'package.json', 'LICENSE']) {
+      if (existsSync(path.join(PACKAGE_DIR, part))) {
+        cpSync(path.join(PACKAGE_DIR, part), path.join(stage, part), {
+          recursive: true,
+          // Cargo's build cache. The SDK source ships; the compiled artifacts do not.
+          filter: (src) => !src.split(path.sep).includes('target'),
+        })
+      }
     }
     copyTemplate(REPO_TEMPLATE_DIR, path.join(stage, 'template'), { keepGitignoreNames: true })
 
