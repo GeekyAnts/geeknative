@@ -807,6 +807,10 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_logic_checksum_func_configure_logic_sdk(
     ): Int
+    external fun uniffi_logic_checksum_func_realtime_handle(
+    ): Int
+    external fun uniffi_logic_checksum_func_realtime_take_events(
+    ): Int
     external fun uniffi_logic_checksum_func_set_logic_auth_token(
     ): Int
     external fun uniffi_logic_checksum_method_platformhttp_send(
@@ -866,6 +870,10 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_logic_fn_func_configure_logic_sdk(`config`: RustBuffer.ByValue,`http`: RustBuffer.ByValue,`storage`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_logic_fn_func_realtime_handle(`eventJson`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_realtime_take_events(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_logic_fn_func_set_logic_auth_token(`token`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun ffi_logic_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
@@ -988,6 +996,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_logic_checksum_func_configure_logic_sdk() and 0xFFFF) != 55884) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_realtime_handle() and 0xFFFF) != 56873) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_realtime_take_events() and 0xFFFF) != 24304) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_logic_checksum_func_set_logic_auth_token() and 0xFFFF) != 13084) {
@@ -1349,6 +1363,29 @@ public object FfiConverterInt: FfiConverter<Int, Int> {
 
     override fun write(value: Int, buf: ByteBuffer) {
         buf.putInt(value)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterLong: FfiConverter<Long, Long> {
+    override fun lift(value: Long): Long {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Long {
+        return buf.getLong()
+    }
+
+    override fun lower(value: Long): Long {
+        return value
+    }
+
+    override fun allocationSize(value: Long) = 8UL
+
+    override fun write(value: Long, buf: ByteBuffer) {
+        buf.putLong(value)
     }
 }
 
@@ -2852,6 +2889,28 @@ public object FfiConverterSequenceTypeLogicHttpHeader: FfiConverterRustBuffer<Li
         FfiConverterOptionalTypePlatformStorage.lower(`storage`),_status)
 }
     
+    
+ fun `realtimeHandle`(`eventJson`: kotlin.String, `nowMs`: kotlin.Long): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_realtime_handle(
+    
+        
+        FfiConverterString.lower(`eventJson`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    )
+    }
+    
+ fun `realtimeTakeEvents`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_realtime_take_events(
+    
+        _status)
+}
+    )
+    }
     
  fun `setLogicAuthToken`(`token`: kotlin.String?)
         = 

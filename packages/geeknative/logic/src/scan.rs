@@ -163,6 +163,8 @@ const RESERVED_BRIDGE_NAMES: &[&str] = &[
     "SdkError",
     "configure_logic_sdk",
     "set_logic_auth_token",
+    "realtime_handle",
+    "realtime_take_events",
 ];
 
 fn assert_not_reserved(name: &str) -> anyhow::Result<()> {

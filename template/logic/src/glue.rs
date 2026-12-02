@@ -203,6 +203,16 @@ pub fn set_logic_auth_token(token: Option<String>) {
     crate::sdk::config::set_auth_token(token);
 }
 
+#[uniffi::export]
+pub fn realtime_handle(event_json: String, now_ms: i64) -> String {
+    crate::sdk::ws::handle_json(&event_json, now_ms.max(0) as u64)
+}
+
+#[uniffi::export]
+pub fn realtime_take_events() -> String {
+    crate::sdk::ws::take_events_json()
+}
+
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -353,6 +363,16 @@ pub fn configure_logic_sdk(config: LogicSdkConfig) {
 #[wasm_bindgen(js_name = setLogicAuthToken)]
 pub fn set_logic_auth_token(token: Option<String>) {
     crate::sdk::config::set_auth_token(token);
+}
+
+#[wasm_bindgen(js_name = realtimeHandle)]
+pub fn realtime_handle(event_json: String, now_ms: f64) -> String {
+    crate::sdk::ws::handle_json(&event_json, now_ms.max(0.0) as u64)
+}
+
+#[wasm_bindgen(js_name = realtimeTakeEvents)]
+pub fn realtime_take_events() -> String {
+    crate::sdk::ws::take_events_json()
 }
 
 #[derive(Clone, Debug)]

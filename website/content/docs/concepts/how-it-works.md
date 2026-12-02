@@ -3,7 +3,7 @@ title: How it works
 description: The three layers that keep three codebases consistent, the loop every change follows, and what "done" means.
 ---
 
-Screens, navigation, and storage stay in each app. Shared business rules and models live in `logic/src/lib.rs`. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into Swift, Kotlin, and WebAssembly. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
+Screens and navigation stay in each app. Shared business rules and models live in `logic/src/lib.rs`. That crate also owns HTTP (`sdk::http`), key-value storage (`sdk::storage`), and the realtime socket protocol (`sdk::ws`: auth, resume, heartbeat, and reconnect). Each app only supplies the pipe: `URLSession` and `UserDefaults` on iOS, `HttpURLConnection`, OkHttp, and DataStore on Android, `fetch`, `localStorage`, and `WebSocket` on the web. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into Swift, Kotlin, and WebAssembly. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
 
 {{architecture}}
 

@@ -22,4 +22,8 @@ export class SdkError {
 
 export function configureLogicSdk(config: LogicSdkConfig): void;
 
+export function realtimeHandle(event_json: string, now_ms: number): string;
+
+export function realtimeTakeEvents(): string;
+
 export function setLogicAuthToken(token?: string | null): void;

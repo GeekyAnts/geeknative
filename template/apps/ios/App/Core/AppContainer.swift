@@ -13,6 +13,7 @@ final class AppContainer {
 
     static func live() -> AppContainer {
         LogicSdk.configureLive()
+        LogicRealtime.start()
         return AppContainer(settingsRepository: UserDefaultsSettingsRepository(defaults: .standard))
     }
 

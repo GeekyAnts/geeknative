@@ -510,6 +510,22 @@ nonisolated fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+nonisolated fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
+    typealias FfiType = Int64
+    typealias SwiftType = Int64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int64, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 nonisolated fileprivate struct FfiConverterBool : FfiConverter {
     typealias FfiType = Int8
     typealias SwiftType = Bool
@@ -1893,6 +1909,22 @@ nonisolated public func configureLogicSdk(config: LogicSdkConfig, http: Platform
     )
 }
 }
+nonisolated public func realtimeHandle(eventJson: String, nowMs: Int64) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_func_realtime_handle(
+        FfiConverterString.lower(eventJson),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+nonisolated public func realtimeTakeEvents() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_func_realtime_take_events(uniffiCallStatus
+    )
+})
+}
 nonisolated public func setLogicAuthToken(token: String?)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_logic_fn_func_set_logic_auth_token(
@@ -1917,6 +1949,12 @@ nonisolated private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_logic_checksum_func_configure_logic_sdk() != 55884) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_logic_checksum_func_realtime_handle() != 56873) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_logic_checksum_func_realtime_take_events() != 24304) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_logic_checksum_func_set_logic_auth_token() != 13084) {

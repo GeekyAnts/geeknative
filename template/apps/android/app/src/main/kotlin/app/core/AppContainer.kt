@@ -17,6 +17,7 @@ class AppContainer(val settingsRepository: SettingsRepository) {
     companion object {
         fun live(context: Context): AppContainer {
             LogicSdk.configureLive(context)
+            LogicRealtime.start()
             return AppContainer(
                 settingsRepository = DataStoreSettingsRepository(context.applicationContext.settingsDataStore),
             )

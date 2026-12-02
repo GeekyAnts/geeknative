@@ -92,6 +92,7 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.core)
     // UniFFI's Kotlin bindings call into the Rust cdylib through JNA. The AAR, not the JAR, is the Android build.
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")

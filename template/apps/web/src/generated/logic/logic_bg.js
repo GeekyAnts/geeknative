@@ -137,6 +137,43 @@ export function configureLogicSdk(config) {
 }
 
 /**
+ * @param {string} event_json
+ * @param {number} now_ms
+ * @returns {string}
+ */
+export function realtimeHandle(event_json, now_ms) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const val2 = +now_ms;
+        const ptr0 = passStringToWasm0(event_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.realtimeHandle(ptr0, len0, val2);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * @returns {string}
+ */
+export function realtimeTakeEvents() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.realtimeTakeEvents();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
  * @param {string | null} [token]
  */
 export function setLogicAuthToken(token) {
@@ -239,7 +276,7 @@ export function __wbg_then_656f253a5dd7d8ea(arg0, arg1, arg2) {
     return ret;
 }
 export function __wbindgen_generic_0000000000000001(arg0, arg1) {
-    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 71, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 77, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
     const ret = makeMutClosure(arg0, arg1, wasm_bindgen_b064bad0ee32d014___convert__closures_____invoke___wasm_bindgen_b064bad0ee32d014___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_b064bad0ee32d014___JsError___true_);
     return ret;
 }
