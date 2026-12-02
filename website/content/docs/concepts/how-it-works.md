@@ -3,7 +3,7 @@ title: How it works
 description: The three layers that keep three codebases consistent, the loop every change follows, and what "done" means.
 ---
 
-Screens, navigation, and storage stay in each app. Shared business rules and models live in `logic/src/lib.rs`. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into Swift, Kotlin, and WebAssembly. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
+Screens, navigation chrome, and storage stay in each app. Product state lives in `logic/src/lib.rs` as a pure `load` and `reduce`: each view model renders that state and performs its effects, and does not decide the transitions. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into Swift, Kotlin, and WebAssembly. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
 
 {{architecture}}
 
@@ -32,7 +32,7 @@ These are written for agents and people alike. When an implementation reveals so
 | Domain models and HTTP operations (OpenAPI 3.1 subset) | `contracts/api/<task>.json`, one file per task (optional until a hosted backend is planned) |
 | All user-facing text | `contracts/strings/<locale>.json` |
 | Icons (Lucide names, or your own SVGs) | `contracts/icons.json` and `contracts/icons/` |
-| Shared business rules and models | `logic/src/lib.rs` |
+| Product state (`<Name>State`, `<Name>Action`, `<Name>Effect`, `<name>_load`, `<name>_reduce`) and other shared rules | `logic/src/lib.rs` |
 
 `make gen` compiles them into Swift, Kotlin, Android resources, TypeScript and a Tailwind theme. Generated files are committed and never edited by hand, and `make check` fails if they're out of date or were produced by a different logic SDK than this CLI. See the [contracts reference](/docs/reference/contracts/).
 
@@ -45,7 +45,7 @@ A feature called `notes` is `NotesScreen`, `NotesViewModel` and `NotesRepository
 Every change follows the same steps, from AGENTS.md:
 
 1. **Update the source of truth**: the spec, DESIGN.md, PRODUCT.md or a contract.
-2. **Regenerate** with `make gen` if contracts changed.
+2. **Regenerate** with `make gen` if contracts or `logic/src/lib.rs` changed.
 3. **Implement on each platform**, reading `apps/<platform>/AGENTS.md` first. Agents with sub-agents give each platform its own; only the lead edits `spec/`, `contracts/`, PRODUCT.md and DESIGN.md.
 4. **Verify** with `make check-ios`, `make check-android` and `make check-web`, or `make check` for everything, and fix until they pass.
 5. **Record** each platform's status in the feature's front matter, then run `make parity`.

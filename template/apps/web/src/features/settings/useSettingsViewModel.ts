@@ -2,22 +2,56 @@ import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanst
 import { useRouteContext } from '@tanstack/react-router'
 import { useSyncExternalStore } from 'react'
 import { AppIdentity } from '#/generated/app'
+import {
+  Appearance,
+  appearanceId,
+  appearanceOptions,
+  selectAppearance as selectAppearanceAction,
+  settingsLoad,
+  settingsReduce,
+  type SettingsEffect,
+} from '#/generated/logic/logic'
 import { strings } from '#/generated/strings'
 import type { NotificationsRepository } from '#/features/notifications/NotificationsRepository'
-import { appearanceLabel, appearances, type Appearance } from './Appearance'
 import type { SettingsRepository } from './SettingsRepository'
 
 export const appearanceQuery = (repository: SettingsRepository) =>
   queryOptions({
     queryKey: ['settings', 'appearance'] as const,
-    queryFn: () => repository.getAppearance(),
+    queryFn: () => repository.getStoredAppearance(),
     staleTime: Infinity,
   })
 
+/** Contract copy for an appearance id. The choice itself comes from Rust. */
+export function appearanceLabel(appearance: Appearance) {
+  switch (appearance) {
+    case Appearance.System:
+      return strings.settingsAppearanceSystem
+    case Appearance.Light:
+      return strings.settingsAppearanceLight
+    case Appearance.Dark:
+      return strings.settingsAppearanceDark
+    default:
+      return strings.settingsAppearanceSystem
+  }
+}
+
+/** Performs Settings effects. The next state is whatever `settingsReduce` returned. */
+async function performEffects(queryClient: QueryClient, repository: SettingsRepository, effects: SettingsEffect[]) {
+  for (const effect of effects) {
+    if (effect.tag !== 'PersistAppearance' || effect.id == null) {
+      throw new Error(`Unhandled settings effect: ${effect.tag}`)
+    }
+    queryClient.setQueryData(appearanceQuery(repository).queryKey, effect.id)
+    await repository.setStoredAppearance(effect.id)
+  }
+}
+
 /** Applies the appearance everywhere at once (through the shared query), then saves it. */
 export async function selectAppearance(queryClient: QueryClient, repository: SettingsRepository, appearance: Appearance) {
-  queryClient.setQueryData(appearanceQuery(repository).queryKey, appearance)
-  await repository.setAppearance(appearance)
+  const stored = queryClient.getQueryData(appearanceQuery(repository).queryKey) ?? null
+  const step = settingsReduce(settingsLoad(stored), selectAppearanceAction(appearance))
+  await performEffects(queryClient, repository, step.effects)
 }
 
 export const notificationsQuery = (repository: NotificationsRepository) =>
@@ -40,8 +74,8 @@ export async function selectNotifications(
 export const versionText = () =>
   strings.settingsAboutVersion({ version: AppIdentity.version, build: AppIdentity.build })
 
-/** The current appearance. Used by the Settings screen and by AppearanceEffect. */
-export function useAppearance() {
+/** The stored appearance id. Used by the Settings screen and by AppearanceEffect. */
+export function useStoredAppearance() {
   const { container } = useRouteContext({ from: '__root__' })
   return useQuery(appearanceQuery(container.settingsRepository))
 }
@@ -49,7 +83,7 @@ export function useAppearance() {
 const subscribeToNothing = () => () => {}
 
 /** False while the page is rendering on the server and hydrating, true afterwards. */
-function useHydrated() {
+export function useHydrated() {
   return useSyncExternalStore(subscribeToNothing, () => true, () => false)
 }
 
@@ -57,17 +91,22 @@ function useHydrated() {
 export function useSettingsViewModel() {
   const { container } = useRouteContext({ from: '__root__' })
   const queryClient = useQueryClient()
-  const { data } = useAppearance()
+  const { data } = useStoredAppearance()
   const notifications = useQuery(notificationsQuery(container.notificationsRepository))
-  // The server has no localStorage, so it renders "system" and notifications off. Hydrating with the
-  // stored value instead would leave the server's controls in the page, so wait until hydration is done.
+  // The server has no localStorage, so it renders settingsLoad(null) and notifications off. Hydrating
+  // with the stored value instead would leave the server's controls in the page, so wait until hydration is done.
   const hydrated = useHydrated()
-  const appearance = hydrated ? (data ?? 'system') : 'system'
+  const stored = hydrated ? (data ?? null) : null
+  const appearance = settingsLoad(stored).appearance
   const notificationsEnabled = hydrated ? (notifications.data ?? false) : false
 
   return {
     appearance,
-    appearanceOptions: appearances.map((id) => ({ id, label: appearanceLabel(id) })),
+    appearanceOptions: appearanceOptions().map((choice) => ({
+      appearance: choice,
+      id: appearanceId(choice),
+      label: appearanceLabel(choice),
+    })),
     selectAppearance: (next: Appearance) => selectAppearance(queryClient, container.settingsRepository, next),
     notificationsEnabled,
     selectNotifications: (enabled: boolean) =>

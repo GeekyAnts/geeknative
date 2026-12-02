@@ -37,7 +37,7 @@ Same names and responsibilities as the iOS and web apps.
 | Concept | Android |
 |---|---|
 | Screen | `@Composable fun NotesScreen(...)` in features/notes/, plus a stateless `NotesContent` for previews |
-| State and actions | `NotesViewModel : ViewModel()` exposing `uiState: StateFlow<NotesUiState>` and action functions |
+| State and actions | `NotesViewModel : ViewModel()` exposing `uiState: StateFlow<NotesUiState>` built from `notesLoad` / `notesReduce` in `logic/src/lib.rs`. Action functions send a `NotesAction` and perform the `NotesEffect`s. The view model does not compute the next state. |
 | Data | `interface NotesRepository`, plus implementations such as `DataStoreNotesRepository` and `InMemoryNotesRepository` |
 | Dependencies | `AppContainer` from `LocalAppContainer.current`; ViewModels are created with `viewModel { NotesViewModel(container.notesRepository) }` |
 | Navigation | Add a `Route` object and an `entry<Route.Notes>` in AppNavigation; push with `backStack.add(Route.Notes)` |

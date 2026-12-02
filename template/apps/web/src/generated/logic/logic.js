@@ -5,3 +5,6 @@ import { __wbg_set_wasm } from "./logic_bg.js";
 
 __wbg_set_wasm(wasm);
 wasm.__wbindgen_start();
+export {
+    Appearance, SettingsAction, SettingsEffect, SettingsState, SettingsStep, appearanceId, appearanceIsDark, appearanceOptions, selectAppearance, settingsLoad, settingsReduce
+} from "./logic_bg.js";

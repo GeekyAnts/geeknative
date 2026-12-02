@@ -17,8 +17,8 @@ struct SettingsScreen: View {
                     get: { viewModel.appearance },
                     set: { viewModel.selectAppearance($0) }
                 )) {
-                    ForEach(viewModel.appearanceOptions) { option in
-                        Text(option.label).tag(option)
+                    ForEach(viewModel.choices, id: \.self) { option in
+                        Text(appearanceLabel(option)).tag(option)
                     }
                 }
                 .pickerStyle(.inline)
@@ -70,6 +70,15 @@ struct SettingsScreen: View {
         .background(AppColors.background)
         .navigationTitle(Strings.settingsTitle)
         .enableInjection()
+    }
+}
+
+/// Contract copy for an appearance id. The choice itself comes from Rust.
+func appearanceLabel(_ appearance: Appearance) -> String {
+    switch appearance {
+    case .system: Strings.settingsAppearanceSystem
+    case .light: Strings.settingsAppearanceLight
+    case .dark: Strings.settingsAppearanceDark
     }
 }
 

@@ -523,7 +523,7 @@ fn web_enum(enm: &Enum) -> String {
             .collect::<Vec<_>>()
             .join("\n");
         return format!(
-            r#"#[derive(Clone, Copy)]
+            r#"#[derive(Clone, Copy, Debug)]
 #[wasm_bindgen]
 pub enum {name} {{
 {variants}

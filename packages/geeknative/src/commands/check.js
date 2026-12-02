@@ -7,6 +7,8 @@ import { runLogged } from '../lib/exec.js'
 import { CliError, color, log } from '../lib/log.js'
 import { createProgress, GRADLE_PHASES, XCODE_PASSED, XCODE_PHASES, XCODE_STARTED } from '../lib/progress.js'
 import { findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
+import { hostLibrary } from '../logic/build.js'
+import { hasLogic } from '../logic/layout.js'
 import { gen } from './gen.js'
 import { lint } from './lint.js'
 
@@ -135,6 +137,8 @@ const CHECKS = {
         '--console=plain',
         '--warning-mode=summary',
         ...(environment ? [`-PappEnvironment=${environment}`] : []),
+        // Unit tests run on the JVM and call the Rust cdylib through JNA. The Android .so is the wrong binary.
+        ...(hasLogic(root) ? [`-PuniffiLogicLibrary=${hostLibrary(root)}`] : []),
       ],
       { cwd: path.join(root, 'apps', 'android'), logFile, onLine: progress.onLine },
     )

@@ -488,6 +488,30 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterBool : FfiConverter {
+    typealias FfiType = Int8
+    typealias SwiftType = Bool
+
+    public static func lift(_ value: Int8) throws -> Bool {
+        return value != 0
+    }
+
+    public static func lower(_ value: Bool) -> Int8 {
+        return value ? 1 : 0
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Bool {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Bool, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterString: FfiConverter {
     typealias SwiftType = String
     typealias FfiType = RustBuffer
@@ -531,6 +555,430 @@ fileprivate struct FfiConverterString: FfiConverter {
     }
 }
 
+
+public struct SettingsState: Equatable, Hashable {
+    public var appearance: Appearance
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(appearance: Appearance) {
+        self.appearance = appearance
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SettingsState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSettingsState: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SettingsState {
+        return
+            try SettingsState(
+                appearance: FfiConverterTypeAppearance.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SettingsState, into buf: inout [UInt8]) {
+        FfiConverterTypeAppearance.write(value.appearance, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSettingsState_lift(_ buf: RustBuffer) throws -> SettingsState {
+    return try FfiConverterTypeSettingsState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSettingsState_lower(_ value: SettingsState) -> RustBuffer {
+    return FfiConverterTypeSettingsState.lower(value)
+}
+
+
+public struct SettingsStep: Equatable, Hashable {
+    public var state: SettingsState
+    public var effects: [SettingsEffect]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(state: SettingsState, effects: [SettingsEffect]) {
+        self.state = state
+        self.effects = effects
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SettingsStep: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSettingsStep: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SettingsStep {
+        return
+            try SettingsStep(
+                state: FfiConverterTypeSettingsState.read(from: &buf), 
+                effects: FfiConverterSequenceTypeSettingsEffect.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SettingsStep, into buf: inout [UInt8]) {
+        FfiConverterTypeSettingsState.write(value.state, into: &buf)
+        FfiConverterSequenceTypeSettingsEffect.write(value.effects, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSettingsStep_lift(_ buf: RustBuffer) throws -> SettingsStep {
+    return try FfiConverterTypeSettingsStep.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSettingsStep_lower(_ value: SettingsStep) -> RustBuffer {
+    return FfiConverterTypeSettingsStep.lower(value)
+}
+
+
+
+public enum Appearance: Equatable, Hashable {
+    
+    case system
+    case light
+    case dark
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Appearance: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAppearance: FfiConverterRustBuffer {
+    typealias SwiftType = Appearance
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Appearance {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .system
+        
+        case 2: return .light
+        
+        case 3: return .dark
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Appearance, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .system:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .light:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .dark:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppearance_lift(_ buf: RustBuffer) throws -> Appearance {
+    return try FfiConverterTypeAppearance.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppearance_lower(_ value: Appearance) -> RustBuffer {
+    return FfiConverterTypeAppearance.lower(value)
+}
+
+
+
+
+public enum SettingsAction: Equatable, Hashable {
+    
+    case selectAppearance(appearance: Appearance
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SettingsAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSettingsAction: FfiConverterRustBuffer {
+    typealias SwiftType = SettingsAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SettingsAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .selectAppearance(appearance: try FfiConverterTypeAppearance.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SettingsAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .selectAppearance(appearance):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeAppearance.write(appearance, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSettingsAction_lift(_ buf: RustBuffer) throws -> SettingsAction {
+    return try FfiConverterTypeSettingsAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSettingsAction_lower(_ value: SettingsAction) -> RustBuffer {
+    return FfiConverterTypeSettingsAction.lower(value)
+}
+
+
+
+
+public enum SettingsEffect: Equatable, Hashable {
+    
+    case persistAppearance(id: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SettingsEffect: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSettingsEffect: FfiConverterRustBuffer {
+    typealias SwiftType = SettingsEffect
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SettingsEffect {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .persistAppearance(id: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SettingsEffect, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .persistAppearance(id):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(id, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSettingsEffect_lift(_ buf: RustBuffer) throws -> SettingsEffect {
+    return try FfiConverterTypeSettingsEffect.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSettingsEffect_lower(_ value: SettingsEffect) -> RustBuffer {
+    return FfiConverterTypeSettingsEffect.lower(value)
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = String?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAppearance: FfiConverterRustBuffer {
+    typealias SwiftType = [Appearance]
+
+    public static func write(_ value: [Appearance], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAppearance.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Appearance] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Appearance]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAppearance.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSettingsEffect: FfiConverterRustBuffer {
+    typealias SwiftType = [SettingsEffect]
+
+    public static func write(_ value: [SettingsEffect], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSettingsEffect.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SettingsEffect] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SettingsEffect]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSettingsEffect.read(from: &buf))
+        }
+        return seq
+    }
+}
+public func appearanceId(appearance: Appearance) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_func_appearance_id(
+        FfiConverterTypeAppearance_lower(appearance),uniffiCallStatus
+    )
+})
+}
+public func appearanceIsDark(appearance: Appearance, systemIsDark: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_func_appearance_is_dark(
+        FfiConverterTypeAppearance_lower(appearance),
+        FfiConverterBool.lower(systemIsDark),uniffiCallStatus
+    )
+})
+}
+public func appearanceOptions() -> [Appearance]  {
+    return try!  FfiConverterSequenceTypeAppearance.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_func_appearance_options(uniffiCallStatus
+    )
+})
+}
+public func selectAppearance(appearance: Appearance) -> SettingsAction  {
+    return try!  FfiConverterTypeSettingsAction_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_func_select_appearance(
+        FfiConverterTypeAppearance_lower(appearance),uniffiCallStatus
+    )
+})
+}
+public func settingsLoad(stored: String?) -> SettingsState  {
+    return try!  FfiConverterTypeSettingsState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_func_settings_load(
+        FfiConverterOptionString.lower(stored),uniffiCallStatus
+    )
+})
+}
+public func settingsReduce(state: SettingsState, action: SettingsAction) -> SettingsStep  {
+    return try!  FfiConverterTypeSettingsStep_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_func_settings_reduce(
+        FfiConverterTypeSettingsState_lower(state),
+        FfiConverterTypeSettingsAction_lower(action),uniffiCallStatus
+    )
+})
+}
+
 private enum InitializationResult {
     case ok
     case contractVersionMismatch
@@ -545,6 +993,24 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_logic_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_logic_checksum_func_appearance_id() != 39241) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_logic_checksum_func_appearance_is_dark() != 24596) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_logic_checksum_func_appearance_options() != 58631) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_logic_checksum_func_select_appearance() != 46674) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_logic_checksum_func_settings_load() != 17218) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_logic_checksum_func_settings_reduce() != 28788) {
+        return InitializationResult.apiChecksumMismatch
     }
 
     return InitializationResult.ok

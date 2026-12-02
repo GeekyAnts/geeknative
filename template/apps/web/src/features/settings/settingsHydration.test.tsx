@@ -6,7 +6,6 @@ import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
 import type { AppContainer } from '#/core/AppContainer'
-import type { Appearance } from './Appearance'
 import { InMemoryNotificationsRepository } from '#/features/notifications/InMemoryNotificationsRepository'
 import { InMemorySettingsRepository } from './InMemorySettingsRepository'
 import { SettingsScreen } from './SettingsScreen'
@@ -18,7 +17,7 @@ interface Context {
 }
 
 /** A router with just the Settings screen, so the test needs no browser or server. */
-async function settingsRouter(stored: Appearance, { loadStoredFirst = false } = {}) {
+async function settingsRouter(stored: string | null, { loadStoredFirst = false } = {}) {
   const queryClient = new QueryClient()
   const settingsRepository = new InMemorySettingsRepository(stored)
   const rootRoute = createRootRouteWithContext<Context>()()

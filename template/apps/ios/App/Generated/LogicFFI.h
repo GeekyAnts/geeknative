@@ -244,6 +244,37 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_APPEARANCE_ID
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_APPEARANCE_ID
+RustBuffer uniffi_logic_fn_func_appearance_id(RustBuffer appearance, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_APPEARANCE_IS_DARK
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_APPEARANCE_IS_DARK
+int8_t uniffi_logic_fn_func_appearance_is_dark(RustBuffer appearance, int8_t system_is_dark, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_APPEARANCE_OPTIONS
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_APPEARANCE_OPTIONS
+RustBuffer uniffi_logic_fn_func_appearance_options(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SELECT_APPEARANCE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SELECT_APPEARANCE
+RustBuffer uniffi_logic_fn_func_select_appearance(RustBuffer appearance, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SETTINGS_LOAD
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SETTINGS_LOAD
+RustBuffer uniffi_logic_fn_func_settings_load(RustBuffer stored, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SETTINGS_REDUCE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SETTINGS_REDUCE
+RustBuffer uniffi_logic_fn_func_settings_reduce(RustBuffer state, RustBuffer action, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_FFI_LOGIC_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_LOGIC_RUSTBUFFER_ALLOC
 RustBuffer ffi_logic_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -502,6 +533,42 @@ void ffi_logic_rust_future_free_void(uint64_t handle
 #ifndef UNIFFI_FFIDEF_FFI_LOGIC_RUST_FUTURE_COMPLETE_VOID
 #define UNIFFI_FFIDEF_FFI_LOGIC_RUST_FUTURE_COMPLETE_VOID
 void ffi_logic_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_APPEARANCE_ID
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_APPEARANCE_ID
+uint16_t uniffi_logic_checksum_func_appearance_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_APPEARANCE_IS_DARK
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_APPEARANCE_IS_DARK
+uint16_t uniffi_logic_checksum_func_appearance_is_dark(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_APPEARANCE_OPTIONS
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_APPEARANCE_OPTIONS
+uint16_t uniffi_logic_checksum_func_appearance_options(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SELECT_APPEARANCE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SELECT_APPEARANCE
+uint16_t uniffi_logic_checksum_func_select_appearance(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_LOAD
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_LOAD
+uint16_t uniffi_logic_checksum_func_settings_load(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_REDUCE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_REDUCE
+uint16_t uniffi_logic_checksum_func_settings_reduce(void
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_LOGIC_UNIFFI_CONTRACT_VERSION

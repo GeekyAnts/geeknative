@@ -1,6 +1,6 @@
 import Observation
 
-/// State and actions for the Settings screen.
+/// Renders Settings state from Rust and performs its effects.
 @Observable
 final class SettingsViewModel {
     @ObservationIgnored private let repository: any SettingsRepository
@@ -12,9 +12,13 @@ final class SettingsViewModel {
         notificationsEnabled = notificationsRepository.enabled
     }
 
-    var appearance: Appearance { repository.appearance }
+    private var state: SettingsState {
+        settingsLoad(stored: repository.storedAppearance)
+    }
 
-    let appearanceOptions = Appearance.allCases
+    var appearance: Appearance { state.appearance }
+
+    var choices: [Appearance] { appearanceOptions() }
 
     /// The device preference. Off until the user turns it on.
     var notificationsEnabled: Bool
@@ -24,7 +28,13 @@ final class SettingsViewModel {
     }
 
     func selectAppearance(_ appearance: Appearance) {
-        repository.setAppearance(appearance)
+        let step = settingsReduce(state: state, action: App.selectAppearance(appearance: appearance))
+        for effect in step.effects {
+            switch effect {
+            case let .persistAppearance(id):
+                repository.setStoredAppearance(id)
+            }
+        }
     }
 
     func setNotificationsEnabled(_ enabled: Bool) {

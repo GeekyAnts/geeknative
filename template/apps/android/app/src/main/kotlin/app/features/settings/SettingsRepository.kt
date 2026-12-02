@@ -8,33 +8,40 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
+/** Storage key for the appearance id, shared with the iOS and web apps. */
+const val APPEARANCE_STORAGE_KEY = "settings.appearance"
+
+/** A raw stored id. Null [id] means nothing is stored. Interpreting it is `settingsLoad`'s job. */
+data class StoredAppearance(val id: String?)
+
 /** Stores the user's preferences. Screens use whichever implementation AppContainer provides. */
 interface SettingsRepository {
-    val appearance: Flow<Appearance>
+    val storedAppearance: Flow<StoredAppearance>
 
-    suspend fun setAppearance(appearance: Appearance)
+    suspend fun setStoredAppearance(id: String)
 }
 
 /** Keeps settings in Jetpack DataStore. */
 class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>) : SettingsRepository {
-    override val appearance: Flow<Appearance> = dataStore.data.map { Appearance.fromId(it[appearanceKey]) }
+    override val storedAppearance: Flow<StoredAppearance> =
+        dataStore.data.map { StoredAppearance(it[appearanceKey]) }
 
-    override suspend fun setAppearance(appearance: Appearance) {
-        dataStore.edit { it[appearanceKey] = appearance.id }
+    override suspend fun setStoredAppearance(id: String) {
+        dataStore.edit { it[appearanceKey] = id }
     }
 
     private companion object {
-        val appearanceKey = stringPreferencesKey(Appearance.STORAGE_KEY)
+        val appearanceKey = stringPreferencesKey(APPEARANCE_STORAGE_KEY)
     }
 }
 
 /** Keeps settings in memory, for previews and tests. */
-class InMemorySettingsRepository(initial: Appearance = Appearance.System) : SettingsRepository {
-    private val state = MutableStateFlow(initial)
+class InMemorySettingsRepository(initial: String? = null) : SettingsRepository {
+    private val state = MutableStateFlow(StoredAppearance(initial))
 
-    override val appearance: Flow<Appearance> = state
+    override val storedAppearance: Flow<StoredAppearance> = state
 
-    override suspend fun setAppearance(appearance: Appearance) {
-        state.value = appearance
+    override suspend fun setStoredAppearance(id: String) {
+        state.value = StoredAppearance(id)
     }
 }

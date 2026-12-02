@@ -30,6 +30,7 @@ Lets the user choose the app's appearance, turn notifications on or off, and see
 - The notifications switch writes `notifications.enabled` as `on` or `off` through `NotificationsRepository`. It applies immediately. There is no save button. Off is the default, including a missing stored value. The inbox itself is unchanged; off only stops OS delivery.
 - The first launch asks for notification permission once, and only when the system has not been asked yet. Allow turns the switch on and registers the device. Deny leaves the switch off and is not asked again on later launches.
 - Settings is where the choice changes after that. Turning the switch on asks only when the system can still show the prompt. If permission was already denied, iOS and Android open the system notification settings. On web the prompt cannot be shown again, so the switch stays off.
+- That default, the selected choice, and the id written back are decided by `settings_load` and `settings_reduce` in `logic/src/lib.rs`. Each app stores the raw string under `settings.appearance` and performs the effect. The view models do not parse the stored value. Copy and the version line stay in the apps.
 
 ## Acceptance criteria
 
@@ -44,7 +45,7 @@ Lets the user choose the app's appearance, turn notifications on or off, and see
 
 - iOS: a `Form`, with the appearance as an inline `Picker` (checkmarks).
 - Android: radio buttons in a selectable group; the top app bar has a back button, labeled `common.back`. That string is Android-only: iOS (navigation bar) and web (site header) get back from the system and the page chrome.
-- Web: a radio group in a card. The stored appearance is applied before the first paint, so there's no flash of the wrong theme.
+- Web: a radio group in a card. The stored appearance is applied before the first paint, so there's no flash of the wrong theme. That script runs before the Rust module loads. It matches `appearance_is_dark`: `dark` is dark, `light` is light, and anything else follows the system. After hydration, the page uses `appearance_is_dark` itself. The settings screen renders `settings_load` with no stored input until hydration finishes, then the stored string.
 
 ## Test IDs
 

@@ -19,8 +19,8 @@ struct RootView: View {
                     }
                 }
         }
-        .onChange(of: container.settingsRepository.appearance, initial: true) { _, appearance in
-            apply(appearance)
+        .onChange(of: container.settingsRepository.storedAppearance, initial: true) { _, stored in
+            apply(settingsLoad(stored: stored).appearance)
         }
         .onReceive(NotificationCenter.default.publisher(for: .notificationOpened)) { note in
             // A tap already opened this app. Show the screen the row points at.
@@ -30,10 +30,20 @@ struct RootView: View {
 
     /// Overrides the style on the windows themselves, so sheets and alerts follow too.
     private func apply(_ appearance: Appearance) {
+        let style = interfaceStyle(for: appearance)
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             for window in scene.windows {
-                window.overrideUserInterfaceStyle = appearance.interfaceStyle
+                window.overrideUserInterfaceStyle = style
             }
         }
+    }
+}
+
+/// Maps the Rust choice onto UIKit. System follows the device.
+func interfaceStyle(for appearance: Appearance) -> UIUserInterfaceStyle {
+    switch appearance {
+    case .system: .unspecified
+    case .light: .light
+    case .dark: .dark
     }
 }

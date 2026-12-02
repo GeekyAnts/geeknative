@@ -733,6 +733,18 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_logic_checksum_func_appearance_id(
+    ): Int
+    external fun uniffi_logic_checksum_func_appearance_is_dark(
+    ): Int
+    external fun uniffi_logic_checksum_func_appearance_options(
+    ): Int
+    external fun uniffi_logic_checksum_func_select_appearance(
+    ): Int
+    external fun uniffi_logic_checksum_func_settings_load(
+    ): Int
+    external fun uniffi_logic_checksum_func_settings_reduce(
+    ): Int
     external fun ffi_logic_uniffi_contract_version(
     ): Int
 
@@ -749,6 +761,18 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_logic_fn_func_appearance_id(`appearance`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_appearance_is_dark(`appearance`: RustBuffer.ByValue,`systemIsDark`: Byte,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_logic_fn_func_appearance_options(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_select_appearance(`appearance`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_settings_load(`stored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_settings_reduce(`state`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun ffi_logic_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_logic_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -868,6 +892,24 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_logic_checksum_func_appearance_id() and 0xFFFF) != 39241) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_appearance_is_dark() and 0xFFFF) != 24596) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_appearance_options() and 0xFFFF) != 58631) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_select_appearance() and 0xFFFF) != 46674) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_settings_load() and 0xFFFF) != 17218) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_settings_reduce() and 0xFFFF) != 28788) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
 }
 
 /**
@@ -964,6 +1006,29 @@ object NoHandle
 /**
  * @suppress
  */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     // Note: we don't inherit from FfiConverterRustBuffer, because we use a
     // special encoding when lowering/lifting.  We can use `RustBuffer.len` to
@@ -1017,4 +1082,383 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
         buf.put(byteBuf)
     }
 }
+
+
+
+data class SettingsState (
+    var `appearance`: Appearance
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettingsState: FfiConverterRustBuffer<SettingsState> {
+    override fun read(buf: ByteBuffer): SettingsState {
+        return SettingsState(
+            FfiConverterTypeAppearance.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SettingsState) = (
+            FfiConverterTypeAppearance.allocationSize(value.`appearance`)
+    )
+
+    override fun write(value: SettingsState, buf: ByteBuffer) {
+            FfiConverterTypeAppearance.write(value.`appearance`, buf)
+    }
+}
+
+
+
+data class SettingsStep (
+    var `state`: SettingsState
+    , 
+    var `effects`: List<SettingsEffect>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettingsStep: FfiConverterRustBuffer<SettingsStep> {
+    override fun read(buf: ByteBuffer): SettingsStep {
+        return SettingsStep(
+            FfiConverterTypeSettingsState.read(buf),
+            FfiConverterSequenceTypeSettingsEffect.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SettingsStep) = (
+            FfiConverterTypeSettingsState.allocationSize(value.`state`) +
+            FfiConverterSequenceTypeSettingsEffect.allocationSize(value.`effects`)
+    )
+
+    override fun write(value: SettingsStep, buf: ByteBuffer) {
+            FfiConverterTypeSettingsState.write(value.`state`, buf)
+            FfiConverterSequenceTypeSettingsEffect.write(value.`effects`, buf)
+    }
+}
+
+
+
+
+enum class Appearance {
+    
+    SYSTEM,
+    LIGHT,
+    DARK;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAppearance: FfiConverterRustBuffer<Appearance> {
+    override fun read(buf: ByteBuffer) = try {
+        Appearance.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: Appearance) = 4UL
+
+    override fun write(value: Appearance, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class SettingsAction {
+    
+    data class SelectAppearance(
+        val `appearance`: app.generated.Appearance) : SettingsAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettingsAction : FfiConverterRustBuffer<SettingsAction>{
+    override fun read(buf: ByteBuffer): SettingsAction {
+        return when(buf.getInt()) {
+            1 -> SettingsAction.SelectAppearance(
+                FfiConverterTypeAppearance.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: SettingsAction): ULong = when(value) {
+        is SettingsAction.SelectAppearance -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeAppearance.allocationSize(value.`appearance`)
+            )
+        }
+    }
+
+    override fun write(value: SettingsAction, buf: ByteBuffer) {
+        when(value) {
+            is SettingsAction.SelectAppearance -> {
+                buf.putInt(1)
+                FfiConverterTypeAppearance.write(value.`appearance`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+sealed class SettingsEffect {
+    
+    data class PersistAppearance(
+        val `id`: kotlin.String) : SettingsEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettingsEffect : FfiConverterRustBuffer<SettingsEffect>{
+    override fun read(buf: ByteBuffer): SettingsEffect {
+        return when(buf.getInt()) {
+            1 -> SettingsEffect.PersistAppearance(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: SettingsEffect): ULong = when(value) {
+        is SettingsEffect.PersistAppearance -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+    }
+
+    override fun write(value: SettingsEffect, buf: ByteBuffer) {
+        when(value) {
+            is SettingsEffect.PersistAppearance -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAppearance: FfiConverterRustBuffer<List<Appearance>> {
+    override fun read(buf: ByteBuffer): List<Appearance> {
+        val len = buf.getInt()
+        return List<Appearance>(len) {
+            FfiConverterTypeAppearance.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Appearance>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAppearance.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Appearance>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAppearance.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSettingsEffect: FfiConverterRustBuffer<List<SettingsEffect>> {
+    override fun read(buf: ByteBuffer): List<SettingsEffect> {
+        val len = buf.getInt()
+        return List<SettingsEffect>(len) {
+            FfiConverterTypeSettingsEffect.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SettingsEffect>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSettingsEffect.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SettingsEffect>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSettingsEffect.write(it, buf)
+        }
+    }
+} fun `appearanceId`(`appearance`: Appearance): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_appearance_id(
+    
+        
+        FfiConverterTypeAppearance.lower(`appearance`),_status)
+}
+    )
+    }
+    
+ fun `appearanceIsDark`(`appearance`: Appearance, `systemIsDark`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_appearance_is_dark(
+    
+        
+        FfiConverterTypeAppearance.lower(`appearance`),
+        FfiConverterBoolean.lower(`systemIsDark`),_status)
+}
+    )
+    }
+    
+ fun `appearanceOptions`(): List<Appearance> {
+            return FfiConverterSequenceTypeAppearance.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_appearance_options(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `selectAppearance`(`appearance`: Appearance): SettingsAction {
+            return FfiConverterTypeSettingsAction.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_select_appearance(
+    
+        
+        FfiConverterTypeAppearance.lower(`appearance`),_status)
+}
+    )
+    }
+    
+ fun `settingsLoad`(`stored`: kotlin.String?): SettingsState {
+            return FfiConverterTypeSettingsState.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_settings_load(
+    
+        
+        FfiConverterOptionalString.lower(`stored`),_status)
+}
+    )
+    }
+    
+ fun `settingsReduce`(`state`: SettingsState, `action`: SettingsAction): SettingsStep {
+            return FfiConverterTypeSettingsStep.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_settings_reduce(
+    
+        
+        FfiConverterTypeSettingsState.lower(`state`),
+        FfiConverterTypeSettingsAction.lower(`action`),_status)
+}
+    )
+    }
+    
+
 
