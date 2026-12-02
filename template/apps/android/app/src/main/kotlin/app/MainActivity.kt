@@ -17,7 +17,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.core.LocalAppContainer
 import app.core.designsystem.AppTheme
 import app.core.navigation.AppNavigation
-import app.features.settings.Appearance
+import app.generated.Appearance
+import app.generated.appearanceIsDark
+import app.generated.settingsLoad
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,12 +28,13 @@ class MainActivity : ComponentActivity() {
         val container = (application as App).container
 
         setContent {
-            // Null until the stored choice loads. Skip that first frame rather than flash the wrong theme.
-            val appearance by container.settingsRepository.appearance.collectAsStateWithLifecycle(initialValue = null)
+            // Null until DataStore emits. Skip that first frame rather than flash the wrong theme.
+            val stored by container.settingsRepository.storedAppearance.collectAsStateWithLifecycle(initialValue = null)
             val systemIsDark = isSystemInDarkTheme()
 
-            appearance?.let { chosen ->
-                val dark = chosen.isDark(systemIsDark)
+            stored?.let { snapshot ->
+                val chosen = settingsLoad(snapshot.id).appearance
+                val dark = appearanceIsDark(chosen, systemIsDark)
 
                 // Tell the system too, so the next cold start (the splash screen before any app code
                 // runs) is already in the chosen appearance instead of flashing the system's.
@@ -58,11 +61,13 @@ class MainActivity : ComponentActivity() {
     /** Android 12+ starts the app in this mode; earlier versions have no API for it, so their splash follows the system. */
     private fun applyToSystem(appearance: Appearance) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val mode = when (appearance) {
-            Appearance.System -> UiModeManager.MODE_NIGHT_AUTO
-            Appearance.Light -> UiModeManager.MODE_NIGHT_NO
-            Appearance.Dark -> UiModeManager.MODE_NIGHT_YES
-        }
-        getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
+        getSystemService(UiModeManager::class.java).setApplicationNightMode(nightMode(appearance))
     }
+}
+
+/** Maps the Rust choice onto the system night mode. System follows the device. */
+internal fun nightMode(appearance: Appearance): Int = when (appearance) {
+    Appearance.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+    Appearance.LIGHT -> UiModeManager.MODE_NIGHT_NO
+    Appearance.DARK -> UiModeManager.MODE_NIGHT_YES
 }

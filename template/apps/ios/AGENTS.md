@@ -34,7 +34,7 @@ Same names and responsibilities as the Android and web apps.
 | Concept | iOS |
 |---|---|
 | Screen | `struct NotesScreen: View` in Features/Notes/ |
-| State and actions | `@Observable final class NotesViewModel`, held in `@State` by its screen |
+| State and actions | `@Observable final class NotesViewModel`, held in `@State` by its screen. It holds `NotesState` from `notesLoad` / `notesReduce` in `logic/src/lib.rs`, and performs `NotesEffect`s. It does not compute the next state. |
 | Data | `protocol NotesRepository`, plus implementations such as `UserDefaultsNotesRepository` and `InMemoryNotesRepository` |
 | Dependencies | `AppContainer`, read with `@Environment(AppContainer.self)`; `.live()` for the app, `.preview()` for previews and tests |
 | Navigation | Add a case to `Route` and handle it in RootView's `navigationDestination` |
