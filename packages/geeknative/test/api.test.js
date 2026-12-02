@@ -84,120 +84,46 @@ function projectWithApi(api = HN, name = 'stories.json') {
 
 test('missing contracts/api produces no API outputs', () => {
   const paths = generate(tempProject()).map((o) => o.path)
-  assert.equal(paths.some((p) => p.includes('/api/') && (p.endsWith('.swift') || p.endsWith('.kt') || p.endsWith('.ts'))), false)
+  assert.equal(paths.some((p) => p.startsWith('logic/src/api/')), false)
 })
 
-test('HN OpenAPI fixture generates Story models and list/get clients on every platform', () => {
+test('HN OpenAPI fixture generates Story and list/get functions in the shared crate', () => {
   const outputs = generate(projectWithApi())
-
-  const swiftModels = outputOf(outputs, 'api/Stories.swift')
-  assert.match(swiftModels, /struct Story/)
-  assert.match(swiftModels, /var id: String/)
-  assert.match(swiftModels, /var score: Int\?/)
-
-  const swiftClient = outputOf(outputs, 'api/Stories.swift')
-  assert.match(swiftClient, /enum ApiStories/)
-  assert.match(swiftClient, /static func listStories\(\) async throws -> \[Story\]/)
-  assert.match(swiftClient, /static func getStory\(id: String\) async throws -> Story/)
-  assert.match(outputOf(outputs, 'api/ApiTransport.swift'), /AppConfig\.apiBaseUrl/)
-  assert.match(swiftClient, /ApiTransport\.encodePathSegment/)
-
-  const kotlinModels = outputOf(outputs, 'api/Stories.kt')
-  assert.match(kotlinModels, /data class Story/)
-  assert.match(kotlinModels, /val id: String/)
-  assert.match(kotlinModels, /val score: Long\? = null/)
-
-  const kotlinClient = outputOf(outputs, 'api/Stories.kt')
-  assert.match(kotlinClient, /object ApiStories/)
-  assert.match(kotlinClient, /suspend fun listStories\(\): List<Story>/)
-  assert.match(kotlinClient, /suspend fun getStory\(id: String\): Story/)
-  assert.match(kotlinClient, /ApiTransport\.encodePathSegment/)
-  assert.match(outputOf(outputs, 'api/ApiTransport.kt'), /AppConfig\.apiBaseUrl/)
-  assert.match(outputOf(outputs, 'api/ApiTransport.kt'), /\.replace\("\+", "%20"\)/)
-
-  const ts = outputOf(outputs, 'generated/api/stories.ts')
-  assert.match(ts, /export type Story = \{/)
-  assert.match(ts, /export async function listStories/)
-  assert.match(ts, /export async function getStory/)
-  assert.match(outputOf(outputs, 'generated/api/transport.ts'), /AppConfig\.apiBaseUrl/)
+  const rust = outputOf(outputs, 'logic/src/api/stories.rs')
+  assert.match(rust, /pub struct Story/)
+  assert.match(rust, /pub id: String/)
+  assert.match(rust, /pub score: Option<i64>/)
+  assert.match(rust, /pub async fn list_stories\(\)/)
+  assert.match(rust, /pub async fn get_story\(id: String\)/)
+  assert.match(rust, /sdk::http::get\("\/stories\/\{id\}"\)/)
+  assert.match(rust, /path_param\("id", wire\(&id\)\)/)
+  assert.match(outputOf(outputs, 'logic/src/api/mod.rs'), /pub mod stories;/)
+  assert.equal(outputs.some((file) => /\.(swift|kt|ts)$/.test(file.path) && file.path.includes('/api/')), false)
 })
 
-test('HTTP code lives in the shared transport, not in each operation', () => {
-  const outputs = generate(projectWithApi())
-
-  const swiftTransport = outputOf(outputs, 'api/ApiTransport.swift')
-  assert.match(swiftTransport, /static func send\(method: String/)
-  assert.match(swiftTransport, /URLSession\.shared\.data/)
-  const swiftTask = outputOf(outputs, 'api/Stories.swift')
-  assert.match(swiftTask, /ApiTransport\.send\(/)
-  assert.equal(swiftTask.includes('URLSession'), false)
-
-  const kotlinTransport = outputOf(outputs, 'api/ApiTransport.kt')
-  assert.match(kotlinTransport, /suspend fun request\(/)
-  assert.match(kotlinTransport, /HttpURLConnection/)
-  const kotlinTask = outputOf(outputs, 'api/Stories.kt')
-  assert.match(kotlinTask, /ApiTransport\.request\(/)
-  assert.equal(kotlinTask.includes('HttpURLConnection'), false)
-
-  const tsTransport = outputOf(outputs, 'generated/api/transport.ts')
-  assert.match(tsTransport, /export async function request<T>/)
-  assert.match(tsTransport, /await fetch\(/)
-  const tsTask = outputOf(outputs, 'generated/api/stories.ts')
-  assert.match(tsTask, /import \{ request, encodePathSegment \} from "\.\/transport"/)
-  assert.equal(tsTask.includes('fetch('), false)
+test('HTTP calls go through sdk::http, not a client in the task file', () => {
+  const rust = outputOf(generate(projectWithApi()), 'logic/src/api/stories.rs')
+  assert.match(rust, /crate::sdk::http::get/)
+  assert.equal(rust.includes('URLSession'), false)
+  assert.equal(rust.includes('HttpURLConnection'), false)
+  assert.equal(rust.includes('fetch('), false)
 })
 
-test('iOS path parameters are encoded once, with an ASCII-only set', () => {
-  const transport = outputOf(generate(projectWithApi()), 'api/ApiTransport.swift')
-  assert.match(transport, /components\.percentEncodedPath = basePath \+ suffix/)
-  assert.equal(transport.includes('components.path ='), false)
-  assert.match(transport, /CharacterSet\(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-\._~"\)/)
-  assert.equal(transport.includes('CharacterSet.alphanumerics'), false)
-
+test('a path with a space is rejected', () => {
   assert.throws(
     () => validateApi({ ...HN, paths: { '/my items': HN.paths['/stories'] } }),
     (error) => error instanceof CliError && /not valid in a URL path/.test(error.message),
   )
 })
 
-test('web transport keeps headers passed as a Headers instance', () => {
-  const transport = outputOf(generate(projectWithApi()), 'generated/api/transport.ts')
-  assert.match(transport, /const headers = new Headers\(init\.headers\)/)
-  assert.match(transport, /headers\.has\("Content-Type"\)/)
-  assert.equal(transport.includes('...(init.headers'), false)
-})
-
-test('Kotlin and web path encoding match RFC 3986 unreserved', () => {
-  const outputs = generate(projectWithApi())
-  const kotlin = outputOf(outputs, 'api/ApiTransport.kt')
-  assert.match(kotlin, /\.replace\("\*", "%2A"\)/)
-  assert.match(kotlin, /\.replace\("%7E", "~"\)/)
-  const ts = outputOf(outputs, 'generated/api/transport.ts')
-  assert.match(ts, /export function encodePathSegment/)
-  assert.match(ts, /encodeURIComponent\(value\)/)
-  assert.match(outputOf(outputs, 'generated/api/stories.ts'), /encodePathSegment\(String\(args\.id\)\)/)
-})
-
-test('iOS query values match the web and Kotlin', () => {
-  const transport = outputOf(generate(projectWithApi()), 'api/ApiTransport.swift')
-  assert.match(transport, /replacingOccurrences\(of: "\+", with: "%2B"\)/)
-  assert.match(transport, /replacingOccurrences\(of: "%20", with: "\+"\)/)
-  assert.match(transport, /replacingOccurrences\(of: "@", with: "%40"\)/)
-})
-
 test('task files without apiBaseUrl generate models only', () => {
   const dir = tempProject()
   writeSlice(dir, 'stories.json', HN)
   const outputs = generate(dir)
-  const paths = outputs.map((o) => o.path)
-  assert.ok(paths.some((p) => p.endsWith('api/Stories.swift')))
-  assert.ok(paths.some((p) => p.endsWith('api/Stories.kt')))
-  assert.ok(paths.some((p) => p.endsWith('api/stories.ts')))
-  assert.equal(paths.some((p) => p.includes('ApiTransport') || p.endsWith('transport.ts')), false)
-  const ts = outputOf(outputs, 'generated/api/stories.ts')
-  assert.match(ts, /export type Story = \{/)
-  assert.equal(ts.includes('AppConfig.apiBaseUrl'), false)
-  assert.equal(ts.includes('export async function listStories'), false)
+  const rust = outputOf(outputs, 'logic/src/api/stories.rs')
+  assert.match(rust, /pub struct Story/)
+  assert.equal(rust.includes('sdk::http'), false)
+  assert.equal(rust.includes('pub async fn'), false)
 })
 
 test('missing operationId is rejected', () => {
@@ -286,7 +212,7 @@ test('array path and query parameters are rejected', () => {
   )
 })
 
-test('204 generates void clients and Kotlin integers are Long', () => {
+test('204 generates an empty response and integers are i64', () => {
   const dir = projectWithApi({
     openapi: '3.1.0',
     info: { title: 'X', version: '1' },
@@ -310,16 +236,17 @@ test('204 generates void clients and Kotlin integers are Long', () => {
     },
   }, 'items.json')
   const outputs = generate(dir)
-  assert.match(outputOf(outputs, 'api/Items.swift'), /throws -> Void/)
-  assert.match(outputOf(outputs, 'api/Items.kt'), /suspend fun deleteItem\(id: String\): Unit/)
-  assert.match(outputOf(outputs, 'generated/api/items.ts'), /Promise<void>/)
-  assert.match(outputOf(outputs, 'api/Items.kt'), /val createdAt: Long/)
+  const rust = outputOf(outputs, 'logic/src/api/items.rs')
+  assert.match(rust, /pub async fn delete_item\(id: String\) -> Result<\(\), crate::sdk::SdkError>/)
+  assert.match(rust, /\.send_empty\(\)/)
+  assert.match(rust, /#\[serde\(rename = "createdAt"\)\]/)
+  assert.match(rust, /pub created_at: i64/)
 })
 
 test('removing the task files stops producing API files', () => {
   const dir = projectWithApi()
   const withApi = generate(dir).map((o) => o.path)
-  assert.ok(withApi.some((p) => p.endsWith('api/Stories.swift')))
+  assert.ok(withApi.some((p) => p.endsWith('logic/src/api/stories.rs')))
 
   rmSync(path.join(dir, 'contracts', 'api'), { recursive: true })
   const withoutApi = generate(dir).map((o) => o.path)
@@ -342,12 +269,12 @@ test('a shared schema in common.json is visible to a task file', () => {
     }
   })
   const outputs = generate(dir)
-  assert.match(outputOf(outputs, 'api/Common.swift'), /struct Story/)
-  assert.match(outputOf(outputs, 'api/Stories.swift'), /static func listStories\(\)/)
-  assert.doesNotMatch(outputOf(outputs, 'api/Stories.swift'), /struct Story/)
-  assert.match(outputOf(outputs, 'api/Stories.kt'), /suspend fun getStory/)
-  assert.match(outputOf(outputs, 'generated/api/stories.ts'), /export async function listStories/)
-  assert.match(outputOf(outputs, 'generated/api/stories.ts'), /from "\.\/common"/)
+  assert.match(outputOf(outputs, 'logic/src/api/common.rs'), /pub struct Story/)
+  const stories = outputOf(outputs, 'logic/src/api/stories.rs')
+  assert.match(stories, /use super::common::Story;/)
+  assert.match(stories, /pub async fn list_stories\(\)/)
+  assert.doesNotMatch(stories, /pub struct Story/)
+  assert.match(outputOf(outputs, 'logic/src/api/mod.rs'), /pub mod common;/)
 })
 
 test('a single contracts/api.json is rejected', () => {

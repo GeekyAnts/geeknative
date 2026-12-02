@@ -108,7 +108,11 @@ export function rustTask(slice, allModels, includeClient) {
   }
   const useLines = [...imports.entries()]
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([task, names]) => `use super::${rustIdent(task)}::{${[...names].sort().join(', ')}};`)
+    .map(([task, names]) => {
+      const list = [...names].sort()
+      const imported = list.length === 1 ? list[0] : `{${list.join(', ')}}`
+      return `use super::${rustIdent(task)}::${imported};`
+    })
     .join('\n')
 
   const models = slice.models

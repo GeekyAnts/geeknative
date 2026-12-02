@@ -265,7 +265,7 @@ contracts/api/stories.json    /stories paths and the Story schema
 contracts/api/users.json
 ```
 
-A task file contains only `paths` and `components.schemas`. `make gen` stamps the OpenAPI version and `info` from `contracts/app.json` and merges every file. A project with `logic/` writes `logic/src/api/<task>.rs` (and `pub mod api` in `lib.rs`) instead of a client in each app. Those functions call `sdk::http`, and `make gen` exports them to Swift, Kotlin, and the web with the rest of the crate. A project without `logic/` still writes the same models, and the same client, into each app. A `$ref` of `#/components/schemas/Name` can point at a schema in another task file, including `common.json`. File names are the task id in kebab-case, or `common.json`. `transport.json`, `api-transport.json`, `error.json` and `exception.json` are rejected, because they would overwrite the generated transport. The same path or schema name in two files is an error.
+A task file contains only `paths` and `components.schemas`. `make gen` stamps the OpenAPI version and `info` from `contracts/app.json`, merges every file, and writes `logic/src/api/<task>.rs` (and `pub mod api` in `lib.rs`). With `apiBaseUrl`, each operation calls `sdk::http`. `make gen` exports the models and functions to Swift, Kotlin, and the web with the rest of the crate. A `$ref` of `#/components/schemas/Name` can point at a schema in another task file, including `common.json`. File names are the task id in kebab-case, or `common.json`. `transport.json`, `api-transport.json`, `error.json` and `exception.json` are rejected. The same path or schema name in two files is an error.
 
 Base URLs stay in `contracts/config.json` `values.apiBaseUrl` (type `url`, one absolute URL per environment). Without `apiBaseUrl`, `make gen` emits **models only**. With `apiBaseUrl`, it also emits the HTTP functions. Hand-written local repositories use the generated types; they call the generated functions only after a hosted server exists and `AppContainer` swaps in a remote implementation. Android also needs `android.permission.INTERNET` (already in the template manifest).
 
@@ -308,30 +308,27 @@ Base URLs stay in `contracts/config.json` `values.apiBaseUrl` (type `url`, one a
 }
 ```
 
-**Subset (v1).** Supported: `paths` with `get` / `post` / `put` / `patch` / `delete`, `operationId` (camelCase), path and query parameters that are `string`, `integer`, `number`, `boolean`, or a string `enum` (no arrays), JSON request/response bodies under `application/json`, empty success responses (`204` or any success with no JSON, generated as `Void` / `Unit` / `void`), and `components.schemas` object models whose properties are `string`, `integer` (64-bit: Swift `Int`, Kotlin `Long`, TypeScript `number`), `number`, `boolean`, string `enum`, `array`, or a local `$ref` to `#/components/schemas/Name`. Path parameters are percent-encoded the same way on every platform: RFC 3986 unreserved characters (letters, digits, and `-._~`) stay literal. Schema names are PascalCase, and a name that matches a Swift, SwiftUI, Foundation or Kotlin type (`Image`, `Date`, `Task`) or a generated client (`ApiStories`) is rejected: rename it with a prefix, like `PhotoImage`. Property and `operationId` names follow the same camelCase rules as tokens. Unsupported: `oneOf`, `anyOf`, `allOf`, `not`, `callbacks`, `links`, `webhooks`, inline object schemas (put them in `components.schemas` and `$ref` them), and top-level enum schemas.
+**Subset (v1).** Supported: `paths` with `get` / `post` / `put` / `patch` / `delete`, `operationId` (camelCase), path and query parameters that are `string`, `integer`, `number`, `boolean`, or a string `enum` (no arrays), JSON request/response bodies under `application/json`, empty success responses (`204` or any success with no JSON, generated as `()`), and `components.schemas` object models whose properties are `string`, `integer` (`i64` in Rust, exported as Swift `Int`, Kotlin `Long`, TypeScript `number`), `number`, `boolean`, string `enum`, `array`, or a local `$ref` to `#/components/schemas/Name`. Path parameters are percent-encoded inside `sdk::http`: RFC 3986 unreserved characters (letters, digits, and `-._~`) stay literal. Schema names are PascalCase, and a name that matches a Swift, SwiftUI, Foundation or Kotlin type (`Image`, `Date`, `Task`) or a reserved client name (`ApiStories`) is rejected: rename it with a prefix, like `PhotoImage`. Property and `operationId` names follow the same camelCase rules as tokens. Unsupported: `oneOf`, `anyOf`, `allOf`, `not`, `callbacks`, `links`, `webhooks`, inline object schemas (put them in `components.schemas` and `$ref` them), and top-level enum schemas.
 
-Never edit the generated API files. Change the task file and run `make gen`. An agent wiring one task reads that file only, plus `common.json` when the task uses a shared schema, and calls the generated function by `operationId`. Local repositories use the generated models. They call the generated client only after `apiBaseUrl` exists.
+Never edit `logic/src/api`. Change the task file and run `make gen`. An agent wiring one task reads that file only, plus `common.json` when the task uses a shared schema, and calls the exported function by its camelCase `operationId` (`listStories`). Local repositories use the generated models. They call the function only after `apiBaseUrl` exists. A project that still calls `Api<Task>` or `#/generated/api/<task>` switches to that export; the next `make gen` deletes the old generated clients.
 
 ### Generated
 
 | Where | Files |
 |---|---|
-| `logic/` present | `logic/src/api/mod.rs` and `logic/src/api/<task>.rs`. Models always. `pub async fn` operations only when `apiBaseUrl` is set. `make gen` inserts `pub mod api;` in `logic/src/lib.rs` and exports the functions with the rest of the crate |
-| iOS, no `logic/` | `App/Generated/api/<Task>.swift` (models and `Api<Task>` helpers for that task). `ApiTransport.swift` only when `apiBaseUrl` is set |
-| Android, no `logic/` | `generated/api/<Task>.kt` (models and `Api<Task>` helpers). `ApiTransport.kt` only when `apiBaseUrl` is set |
-| Web, no `logic/` | `src/generated/api/<task>.ts` (types, and request helpers only when `apiBaseUrl` is set). `transport.ts` only when `apiBaseUrl` is set |
+| Shared crate | `logic/src/api/mod.rs` and `logic/src/api/<task>.rs`. Models always. `pub async fn` operations only when `apiBaseUrl` is set. `make gen` inserts `pub mod api;` in `logic/src/lib.rs` and exports the functions with the rest of the crate |
 
-The transport file holds the HTTP request, status check and error type once per platform. Each operation in a task file only names its method, path, query and body, so a task file stays short however many operations it has.
+Each operation calls `sdk::http`, which owns the URL encoding, the bearer token, and the status check. The task file only names the method, path, query, and body.
 
 ## All generated files
 
 | Platform | Files |
 |---|---|
-| Shared crate | `logic/src/api/` when `contracts/api/` and `logic/Cargo.toml` both exist. `logic/src/lib.rs` gains `pub mod api;` |
-| iOS | `apps/ios/App/Generated/`: `AppIdentity.swift`, `AppConfig.swift`, `AppSecrets.swift` (only with secrets), `api/<Task>.swift` and `api/ApiTransport.swift` (with `contracts/api/` and no `logic/`), `Tokens.swift`, `Strings.swift`, `Icons.swift`, `Localizable.xcstrings`, `Colors.xcassets` (accent color), `Icons.xcassets`, `Fonts/`; `apps/ios/Config/Identity.xcconfig` |
+| Shared crate | `logic/src/api/` when `contracts/api/` exists. `logic/src/lib.rs` gains `pub mod api;` |
+| iOS | `apps/ios/App/Generated/`: `AppIdentity.swift`, `AppConfig.swift`, `AppSecrets.swift` (only with secrets), `Tokens.swift`, `Strings.swift`, `Icons.swift`, `Localizable.xcstrings`, `Colors.xcassets` (accent color), `Icons.xcassets`, `Fonts/`; `apps/ios/Config/Identity.xcconfig` |
 | Project root | `.env.example` (only with secrets) |
-| Android | `apps/android/app/src/main/kotlin/app/generated/`: `AppIdentity.kt`, `AppConfig.kt`, `AppSecrets.kt` (only with secrets), `api/<Task>.kt` and `api/ApiTransport.kt` (with `contracts/api/` and no `logic/`), `Tokens.kt`, `Icons.kt`; `res/values/generated_colors.xml`, `res/values-night/generated_colors.xml`, `res/values*/generated_strings.xml`, `res/drawable/generated_icon_*.xml`, `res/font/generated_*`; `apps/android/app/identity.properties` |
-| Web | `apps/web/src/generated/`: `app.ts`, `config.ts`, `secrets.server.ts` (only with secrets), `api/<task>.ts` and `api/transport.ts` (with `contracts/api/` and no `logic/`), `tokens.css`, `strings.ts`, `icons.tsx`, `fonts/` |
+| Android | `apps/android/app/src/main/kotlin/app/generated/`: `AppIdentity.kt`, `AppConfig.kt`, `AppSecrets.kt` (only with secrets), `Tokens.kt`, `Icons.kt`; `res/values/generated_colors.xml`, `res/values-night/generated_colors.xml`, `res/values*/generated_strings.xml`, `res/drawable/generated_icon_*.xml`, `res/font/generated_*`; `apps/android/app/identity.properties` |
+| Web | `apps/web/src/generated/`: `app.ts`, `config.ts`, `secrets.server.ts` (only with secrets), `tokens.css`, `strings.ts`, `icons.tsx`, `fonts/` |
 
 ## Validation errors
 

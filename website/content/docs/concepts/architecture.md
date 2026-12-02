@@ -46,7 +46,7 @@ The same idea appears in all three apps, and Gradle builds stay free of annotati
 
 ## Data and the API contract
 
-Local repository implementations are the live backend: UserDefaults on iOS, DataStore on Android, localStorage on web (or in-memory / on-disk JSON). When a hosted backend is planned, describe its models and operations in `contracts/api/<task>.json`, one file per task. A project with `logic/` compiles that contract into `logic/src/api`: the models and the HTTP functions live in the shared crate and call `sdk::http`. Add `apiBaseUrl` in `contracts/config.json` before those functions are generated, then call them from a repository and swap that repository in `AppContainer`. Screens and view models don't change. A project without `logic/` still gets the same models and client written into each app.
+Local repository implementations are the live backend: UserDefaults on iOS, DataStore on Android, localStorage on web (or in-memory / on-disk JSON). When a hosted backend is planned, describe its models and operations in `contracts/api/<task>.json`, one file per task. `make gen` compiles that contract into `logic/src/api`: the models and the HTTP functions live in the shared crate and call `sdk::http`. Add `apiBaseUrl` in `contracts/config.json` before those functions are generated, then call the exported function from a repository and swap that repository in `AppContainer`. Screens and view models don't change.
 
 On the web, TanStack Start's server functions and API routes are only for web-only concerns (rendering, cookies, SEO). Logic the mobile apps need too goes through repositories, so a future backend can serve all three apps.
 

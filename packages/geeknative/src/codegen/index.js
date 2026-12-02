@@ -32,7 +32,7 @@ export function generateAll(root) {
       ...stringOutputs(readStrings(root, app.defaultLocale), app.name),
       ...iconOutputs(readIcons(root)),
       ...configOutputs(config, secrets.values, { includeLogic }),
-      ...(api ? apiOutputs(api, { includeClient, rust: includeLogic }) : []),
+      ...(api ? apiOutputs(api, { includeClient }) : []),
     ],
     warnings: secrets.warnings,
   }
