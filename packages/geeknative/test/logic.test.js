@@ -55,6 +55,10 @@ test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crat
     assert.match(read(kotlin), /SDK 0\.1\.0/)
     assert.match(read(path.join(dir, 'logic', 'src', 'glue.rs')), /mod native/)
     assert.match(read(path.join(dir, 'logic', 'src', 'glue.rs')), /SDK 0\.1\.0/)
+    assert.match(read(path.join(dir, 'logic', 'src', 'sdk.rs')), /pub mod http/)
+    assert.match(read(path.join(dir, 'logic', 'src', 'sdk.rs')), /pub mod storage/)
+    assert.ok(existsSync(path.join(dir, 'apps', 'web', 'src', 'generated', 'logic', 'runtime.js')))
+    assert.ok(existsSync(path.join(dir, 'apps', 'web', 'src', 'generated', 'logic', 'runtime.d.ts')))
     const cargo = read(path.join(dir, 'logic', 'Cargo.toml'))
     assert.match(cargo, /logic-sdk = "0\.1\.0"/)
     assert.match(cargo, /serde = \{ version = "1", features = \["derive"\] \}/)
@@ -74,32 +78,62 @@ test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crat
     assert.throws(() => gen(dir, { check: true, quiet: true }), /out of date[\s\S]*Logic\.kt[\s\S]*make gen/)
     gen(dir, { quiet: true })
 
-    // Verify pub mod + async fn + Result error lowering across Swift, Kotlin, and Web d.ts
+    // Verify pub mod + async fn + sdk::http + sdk::storage + SdkError across cargo test, Swift, Kotlin, and Web d.ts
     writeFileSync(path.join(dir, 'logic', 'src', 'lib.rs'), `pub mod posts;
-pub enum LogicError { Empty, Http { status: i32, body: String } }
 `)
     writeFileSync(path.join(dir, 'logic', 'src', 'posts.rs'), `use serde::{Deserialize, Serialize};
-use crate::LogicError;
+use crate::sdk::{self, SdkError};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Post {
     pub id: String,
     pub title: String,
 }
 
-pub async fn create_post(title: &str) -> Result<Post, LogicError> {
-    if title.trim().is_empty() {
-        return Err(LogicError::Empty);
+pub async fn fetch_and_cache_post(id: &str) -> Result<Post, SdkError> {
+    let post: Post = sdk::http::get("/posts/{id}")
+        .path_param("id", id)
+        .query("expand", "author name")
+        .send_json()
+        .await?;
+    sdk::storage::set_json("cached.post", &post).await?;
+    Ok(post)
+}
+
+pub async fn load_cached_post() -> Result<Option<Post>, SdkError> {
+    sdk::storage::get_json("cached.post").await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn http_mock_and_storage_round_trip() {
+        sdk::testing::install_mock_http("https://api.example.com", |req| {
+            assert_eq!(req.method, "GET");
+            assert_eq!(req.url, "https://api.example.com/posts/hello%20world?expand=author+name");
+            Ok(sdk::RawHttpResponse {
+                status: 200,
+                headers: vec![],
+                body: r#"{"id":"hello world","title":"From Rust SDK"}"#.into(),
+            })
+        });
+        let post = sdk::testing::block_on(fetch_and_cache_post("hello world")).unwrap();
+        assert_eq!(post.title, "From Rust SDK");
+        let cached = sdk::testing::block_on(load_cached_post()).unwrap();
+        assert_eq!(cached, Some(post));
     }
-    Ok(Post { id: "1".into(), title: title.trim().into() })
 }
 `)
     gen(dir, { quiet: true })
-    assert.match(read(kotlin), /suspend fun `createPost`/)
+    assert.match(read(kotlin), /suspend fun `fetchAndCachePost`/)
+    assert.match(read(kotlin), /suspend fun `loadCachedPost`/)
     const swiftPath = path.join(dir, swift)
-    assert.match(read(swiftPath), /public func createPost\(title: String\)\s*async throws\s*->\s*Post/)
+    assert.match(read(swiftPath), /public func fetchAndCachePost\(id: String\)\s*async throws\s*->\s*Post/)
     const webDts = read(path.join(dir, 'apps', 'web', 'src', 'generated', 'logic', 'logic.d.ts'))
-    assert.match(webDts, /export function createPost\(title: string\): Promise<Post>;/)
+    assert.match(webDts, /export function fetchAndCachePost\(id: string\): Promise<Post>;/)
+    assert.match(webDts, /export function loadCachedPost\(\): Promise<Post \| undefined>;/)
 
     assert.ok(existsSync(swiftDir))
     assert.ok(!existsSync(path.join(dir, 'logic', 'target')))

@@ -2,5 +2,24 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_logicsdkconfig_free: (a: number, b: number) => void;
+export const __wbg_sdkerror_free: (a: number, b: number) => void;
+export const configureLogicSdk: (a: number) => void;
+export const logicsdkconfig_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+export const sdkerror_body: (a: number) => [number, number];
+export const sdkerror_detail: (a: number) => [number, number];
+export const sdkerror_reason: (a: number) => [number, number];
+export const sdkerror_status: (a: number) => number;
+export const sdkerror_tag: (a: number) => [number, number];
+export const sdkerror_url: (a: number) => [number, number];
+export const setLogicAuthToken: (a: number, b: number) => void;
+export const wasm_bindgen_b064bad0ee32d014___convert__closures_____invoke___wasm_bindgen_b064bad0ee32d014___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_b064bad0ee32d014___JsError___true_: (a: number, b: number, c: any) => [number, number];
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_exn_store: (a: number) => void;
+export const __externref_table_alloc: () => number;
 export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_destroy_closure: (a: number, b: number) => void;
+export const __externref_table_dealloc: (a: number) => void;
 export const __wbindgen_start: () => void;

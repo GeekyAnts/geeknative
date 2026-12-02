@@ -28,6 +28,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     log.step('logic', named.length ? `host bindings, then ${named.join(', ')}` : 'host bindings')
   }
   const libFile = path.join(root, 'logic', 'src', 'lib.rs')
+  const sdkFile = path.join(root, 'logic', 'src', 'sdk.rs')
   const glueFile = path.join(root, 'logic', 'src', 'glue.rs')
   const configFile = path.join(root, 'logic', 'uniffi.toml')
   const cargoFile = path.join(root, 'logic', 'Cargo.toml')
@@ -41,6 +42,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   }
   const previous = check ? new Map([
     [libFile, readFileSync(libFile)],
+    [sdkFile, existsSync(sdkFile) ? readFileSync(sdkFile) : null],
     [glueFile, existsSync(glueFile) ? readFileSync(glueFile) : null],
     [configFile, existsSync(configFile) ? readFileSync(configFile) : null],
     [cargoFile, existsSync(cargoFile) ? readFileSync(cargoFile) : null],
@@ -49,6 +51,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   try {
     prepareGlue(root)
     const bridge = [
+      { path: 'logic/src/sdk.rs', content: readFileSync(sdkFile, 'utf8') },
       { path: 'logic/src/glue.rs', content: readFileSync(glueFile, 'utf8') },
       { path: 'logic/uniffi.toml', content: readFileSync(configFile, 'utf8') },
       { path: 'logic/Cargo.toml', content: readFileSync(cargoFile, 'utf8') },

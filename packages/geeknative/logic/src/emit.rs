@@ -2,6 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::abi::{Abi, Enum, Function, Struct, Type};
+use crate::runtime::{native_sdk_bridge, sdk_rs, web_sdk_bridge};
 
 /// Version and dependency pins `make gen` stamps onto an app's logic crate.
 pub struct SdkStamp<'a> {
@@ -15,8 +16,9 @@ pub struct SdkStamp<'a> {
     pub async_trait: &'a str,
 }
 
-/// Writes `src/glue.rs` and `uniffi.toml` into the app's logic crate.
+/// Writes `src/sdk.rs`, `src/glue.rs`, and `uniffi.toml` into the app's logic crate.
 pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
+    fs::write(logic_dir.join("src").join("sdk.rs"), sdk_rs(sdk.version))?;
     fs::write(
         logic_dir.join("src").join("glue.rs"),
         glue_rs(abi, sdk.version),
@@ -194,20 +196,39 @@ fn stamp_logic_sdk(source: &str, version: &str) -> String {
 }
 
 fn ensure_bridge(source: &str, logic_dir: &Path) -> anyhow::Result<()> {
-    if source.contains("mod glue;") {
+    let has_scaffolding = source.contains("uniffi::setup_scaffolding!(");
+    let has_sdk = source.contains("pub mod sdk;") || source.contains("mod sdk;");
+    let has_glue = source.contains("mod glue;") || source.contains("pub mod glue;");
+    if has_scaffolding && has_sdk && has_glue {
         return Ok(());
     }
-    let bridge =
-        "\n#[cfg(not(target_arch = \"wasm32\"))]\nuniffi::setup_scaffolding!();\nmod glue;\n";
-    let body = if source.ends_with('\n') {
+    let mut updated = if source.ends_with('\n') {
         source.to_string()
     } else {
         format!("{source}\n")
     };
-    fs::write(
-        logic_dir.join("src").join("lib.rs"),
-        format!("{body}{bridge}"),
-    )?;
+    if !has_scaffolding {
+        let scaffolding = "#[cfg(not(target_arch = \"wasm32\"))]\nuniffi::setup_scaffolding!();\n";
+        if has_sdk {
+            updated = updated.replacen("pub mod sdk;", &format!("{scaffolding}pub mod sdk;"), 1);
+        } else if has_glue {
+            updated = updated.replacen("mod glue;", &format!("{scaffolding}mod glue;"), 1);
+        } else {
+            updated.push('\n');
+            updated.push_str(scaffolding);
+        }
+    }
+    if !has_sdk {
+        if has_glue {
+            updated = updated.replacen("mod glue;", "pub mod sdk;\nmod glue;", 1);
+        } else {
+            updated.push_str("pub mod sdk;\n");
+        }
+    }
+    if !has_glue {
+        updated.push_str("mod glue;\n");
+    }
+    fs::write(logic_dir.join("src").join("lib.rs"), updated)?;
     Ok(())
 }
 
@@ -243,6 +264,7 @@ fn item_path(module_path: &[String], name: &str) -> String {
 
 fn native_rs(abi: &Abi) -> String {
     let mut out = String::from("//! UniFFI wrappers for sync and async Rust functions.\n\n");
+    out.push_str(native_sdk_bridge());
     for strukt in &abi.structs {
         out.push_str(&native_struct(strukt));
     }
@@ -259,6 +281,7 @@ fn web_rs(abi: &Abi) -> String {
     let mut out = String::from(
         "//! wasm-bindgen wrappers for sync and async Rust functions.\n\nuse wasm_bindgen::prelude::*;\n\n",
     );
+    out.push_str(web_sdk_bridge());
     for strukt in &abi.structs {
         out.push_str(&web_struct(strukt));
     }

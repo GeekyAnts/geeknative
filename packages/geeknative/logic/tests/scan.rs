@@ -79,7 +79,7 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
     .unwrap();
     fs::write(
         src.join("common.rs"),
-        "pub enum ApiError { NotFound, Http { status: i32, message: String } }\n",
+        "pub enum ApiError { NotFound, Http { status: i32, reason: String } }\n",
     )
     .unwrap();
     fs::write(
@@ -117,8 +117,29 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
     assert!(glue.contains("crate::posts::Post"));
     assert!(glue.contains("crate::common::ApiError"));
     assert!(glue.contains("into_js_error"));
+    assert!(glue.contains("pub trait PlatformHttp"));
+    assert!(glue.contains("pub trait PlatformStorage"));
+    assert!(glue.contains("pub fn configure_logic_sdk"));
+
+    let sdk_rs = fs::read_to_string(src.join("sdk.rs")).unwrap();
+    assert!(sdk_rs.contains("pub mod http"));
+    assert!(sdk_rs.contains("pub mod storage"));
+    assert!(sdk_rs.contains("pub mod testing"));
+    let lib_rs = fs::read_to_string(src.join("lib.rs")).unwrap();
+    assert!(lib_rs.contains("pub mod sdk;"));
 
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn allows_returning_built_in_sdk_error_without_custom_enum() {
+    let abi = scan_file(
+        "use crate::sdk::SdkError;\npub async fn load_profile(id: &str) -> Result<String, SdkError> { Ok(id.into()) }\n",
+    )
+    .unwrap();
+    assert_eq!(abi.functions.len(), 1);
+    assert_eq!(abi.functions[0].name, "load_profile");
+    assert!(abi.functions[0].is_async);
 }
 
 #[test]

@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -57,6 +58,24 @@ android {
         // getting silent defaults (null, 0, false) from stubs like org.json. Use Robolectric for those tests.
         unitTests.isReturnDefaultValues = false
         unitTests.isIncludeAndroidResources = true // for Robolectric UI tests
+        unitTests.all {
+            // UniFFI JNA bindings load the host cdylib built by `make gen` in the shared geeknative cache.
+            val projectRoot = rootProject.projectDir.parentFile.canonicalPath
+            val cacheId = MessageDigest.getInstance("SHA-256")
+                .digest(projectRoot.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+                .take(16)
+            val home = System.getProperty("user.home")
+            val osName = System.getProperty("os.name").lowercase()
+            val cacheBase = when {
+                osName.contains("mac") -> file("$home/Library/Caches/geeknative/logic")
+                osName.contains("win") -> file("${System.getenv("LOCALAPPDATA") ?: "$home/AppData/Local"}/geeknative/logic")
+                else -> file("${System.getenv("XDG_CACHE_HOME") ?: "$home/.cache"}/geeknative/logic")
+            }
+            val targetRoot = System.getenv("CARGO_TARGET_DIR")?.takeIf { it.isNotEmpty() }?.let(::file)
+                ?: cacheBase.resolve(cacheId)
+            it.systemProperty("jna.library.path", targetRoot.resolve("debug").absolutePath)
+        }
     }
 }
 

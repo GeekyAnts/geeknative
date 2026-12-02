@@ -68,14 +68,133 @@ export function webBindings(root) {
       copyFileSync(wasmOut, dest)
       binaries.push(rel)
     }
-    return { sources: listFiles(dir)
+    const generatedSources = listFiles(dir)
       .filter((file) => file.endsWith('.js') || file.endsWith('.d.ts'))
       .sort()
-      .map((file) => source(`${WEB_GLUE_DIR}/${path.basename(file)}`, file)), binaries }
+      .map((file) => source(`${WEB_GLUE_DIR}/${path.basename(file)}`, file))
+    generatedSources.push(
+      { path: `${WEB_GLUE_DIR}/runtime.js`, content: withBanner(WEB_RUNTIME_JS) },
+      { path: `${WEB_GLUE_DIR}/runtime.d.ts`, content: withBanner(WEB_RUNTIME_DTS) },
+    )
+    generatedSources.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    return { sources: generatedSources, binaries }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 }
+
+const WEB_RUNTIME_JS = `let customHttp = null
+let customStorage = null
+const memoryStorage = new Map()
+
+export function installWebLogicHandlers(options = {}) {
+  if ('http' in options) customHttp = options.http ?? null
+  if ('storage' in options) customStorage = options.storage ?? null
+}
+
+export function resetWebMemoryStorage() {
+  memoryStorage.clear()
+}
+
+function activeStorage() {
+  if (customStorage) return customStorage
+  if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
+  return {
+    getItem: (key) => (memoryStorage.has(key) ? memoryStorage.get(key) : null),
+    setItem: (key, value) => { memoryStorage.set(key, String(value)) },
+    removeItem: (key) => { memoryStorage.delete(key) },
+    clear: () => { memoryStorage.clear() },
+  }
+}
+
+export async function hostHttpSend(requestJson) {
+  const req = JSON.parse(requestJson)
+  if (customHttp) {
+    const res = await customHttp(req)
+    return JSON.stringify({
+      status: res.status,
+      headers: res.headers ?? [],
+      body: res.body ?? '',
+    })
+  }
+  const headers = new Headers()
+  for (const item of req.headers ?? []) {
+    headers.append(item.name, item.value)
+  }
+  const response = await fetch(req.url, {
+    method: req.method,
+    headers,
+    ...(req.body != null ? { body: req.body } : {}),
+  })
+  const responseHeaders = []
+  response.headers.forEach((value, name) => {
+    responseHeaders.push({ name, value })
+  })
+  const body = await response.text()
+  return JSON.stringify({
+    status: response.status,
+    headers: responseHeaders,
+    body,
+  })
+}
+
+export async function hostStorageGet(key) {
+  const value = await activeStorage().getItem(key)
+  return value ?? null
+}
+
+export async function hostStorageSet(key, value) {
+  await activeStorage().setItem(key, value)
+}
+
+export async function hostStorageRemove(key) {
+  const store = activeStorage()
+  if (typeof store.removeItem === 'function') await store.removeItem(key)
+}
+
+export async function hostStorageClear() {
+  const store = activeStorage()
+  if (typeof store.clear === 'function') await store.clear()
+}
+`
+
+const WEB_RUNTIME_DTS = `export interface WebHttpHeader {
+  name: string
+  value: string
+}
+
+export interface WebHttpRequest {
+  method: string
+  url: string
+  headers: WebHttpHeader[]
+  body?: string | null
+}
+
+export interface WebHttpResponse {
+  status: number
+  headers?: WebHttpHeader[]
+  body?: string
+}
+
+export interface WebKeyValueStorage {
+  getItem(key: string): string | null | Promise<string | null>
+  setItem(key: string, value: string): void | Promise<void>
+  removeItem?(key: string): void | Promise<void>
+  clear?(): void | Promise<void>
+}
+
+export function installWebLogicHandlers(options?: {
+  http?: ((request: WebHttpRequest) => Promise<WebHttpResponse> | WebHttpResponse) | null
+  storage?: WebKeyValueStorage | null
+}): void
+
+export function resetWebMemoryStorage(): void
+export function hostHttpSend(requestJson: string): Promise<string>
+export function hostStorageGet(key: string): Promise<string | null>
+export function hostStorageSet(key: string, value: string): Promise<void>
+export function hostStorageRemove(key: string): Promise<void>
+export function hostStorageClear(): Promise<void>
+`
 
 /**
  * @param {string} root
@@ -118,10 +237,77 @@ function wasmBindgenBin(root) {
 /** @param {string} rel @param {string} file @returns {SourceOutput} */
 function source(rel, file) {
   let text = readFileSync(file, 'utf8')
-  // The app target isolates every function to the main actor. UniFFI marks the
-  // lowering functions @Sendable, which Swift 6 rejects on a main-actor function.
-  if (rel.endsWith('.swift')) text = text.replaceAll('@Sendable ', '')
+  if (rel.endsWith('.swift')) text = makeSwiftNonisolated(text)
   return { path: rel.split(path.sep).join('/'), content: withBanner(text) }
+}
+
+/**
+ * The iOS app target sets `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`.
+ * UniFFI's generated Swift bindings (FFI converters, async polling, callback vtables, and
+ * value types) must run off the main actor without actor-isolation errors, so we mark every
+ * top-level declaration in `Logic.swift` `nonisolated`.
+ * @param {string} text
+ */
+function makeSwiftNonisolated(text) {
+  const lines = text.split('\n')
+  /** @type {string[]} */
+  const out = []
+  let depth = 0
+  let inIf = 0
+  let pendingAccess = false
+
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (trimmed.startsWith('#if ')) {
+      inIf++
+      out.push(line)
+      continue
+    }
+    if (trimmed.startsWith('#elseif ') || trimmed === '#else') {
+      out.push(line)
+      continue
+    }
+    if (trimmed.startsWith('#endif')) {
+      inIf = Math.max(0, inIf - 1)
+      out.push(line)
+      continue
+    }
+
+    let next = line
+    if (depth === 0 && !trimmed.startsWith('//') && !trimmed.startsWith('/*') && !trimmed.startsWith('*')) {
+      if (pendingAccess && /^(enum|struct|class|protocol|extension|func|let|var)\b/.test(line)) {
+        next = `nonisolated ${line}`
+        pendingAccess = false
+      } else if (/^(public|internal|fileprivate|private|open)\s*$/.test(trimmed)) {
+        pendingAccess = true
+      } else if (
+        /^(?:@Sendable\s+)?(?:(?:public|internal|fileprivate|private|open)\s+)?(?:final\s+)?(?:struct|enum|class|protocol|extension|func|let|var)\b/.test(
+          line,
+        ) &&
+        !line.includes('nonisolated ')
+      ) {
+        if (line.startsWith('@Sendable ')) {
+          next = line.replace(/^@Sendable\s+/, '@Sendable nonisolated ')
+        } else {
+          next = `nonisolated ${line}`
+        }
+        pendingAccess = false
+      } else if (trimmed !== '' && !trimmed.startsWith('@')) {
+        pendingAccess = false
+      }
+    }
+
+    out.push(next)
+    // Track top-level brace depth (ignoring single-line comments and string literals).
+    const codeOnly = line
+      .replace(/\/\/.*$/, '')
+      .replace(/"(?:\\.|[^"\\])*"/g, '""')
+    for (const ch of codeOnly) {
+      if (ch === '{') depth++
+      else if (ch === '}') depth = Math.max(0, depth - 1)
+    }
+  }
+  return out.join('\n')
 }
 
 /** @param {string} dir @param {(name: string) => boolean} match */

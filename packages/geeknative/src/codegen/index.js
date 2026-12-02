@@ -24,13 +24,14 @@ export function generateAll(root) {
   const secrets = resolveSecrets(config, Object.keys(config.secrets).length ? readEnvFile(root) : null)
   const api = readApi(root)
   const includeClient = config.values.apiBaseUrl?.type === 'url'
+  const includeLogic = existsSync(path.join(root, 'logic', 'Cargo.toml'))
   return {
     outputs: [
       ...appOutputs(app),
       ...tokenOutputs(readTokens(root)),
       ...stringOutputs(readStrings(root, app.defaultLocale), app.name),
       ...iconOutputs(readIcons(root)),
-      ...configOutputs(config, secrets.values),
+      ...configOutputs(config, secrets.values, { includeLogic }),
       ...(api ? apiOutputs(api, { includeClient }) : []),
     ],
     warnings: secrets.warnings,

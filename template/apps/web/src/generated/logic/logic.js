@@ -5,3 +5,6 @@ import { __wbg_set_wasm } from "./logic_bg.js";
 
 __wbg_set_wasm(wasm);
 wasm.__wbindgen_start();
+export {
+    LogicSdkConfig, SdkError, configureLogicSdk, setLogicAuthToken
+} from "./logic_bg.js";

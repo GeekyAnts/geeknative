@@ -152,6 +152,28 @@ fn format_owner(path: &[String]) -> String {
     }
 }
 
+const RESERVED_BRIDGE_NAMES: &[&str] = &[
+    "LogicSdkConfig",
+    "LogicHttpHeader",
+    "LogicHttpRequest",
+    "LogicHttpResponse",
+    "LogicTransportError",
+    "PlatformHttp",
+    "PlatformStorage",
+    "SdkError",
+    "configure_logic_sdk",
+    "set_logic_auth_token",
+];
+
+fn assert_not_reserved(name: &str) -> anyhow::Result<()> {
+    if RESERVED_BRIDGE_NAMES.contains(&name) {
+        anyhow::bail!(
+            "`{name}` is reserved by the geeknative-logic SDK bridge; choose a different name"
+        );
+    }
+    Ok(())
+}
+
 fn lower_modules(modules: &[ParsedModule]) -> anyhow::Result<Abi> {
     let mut records = BTreeSet::new();
     let mut enum_names = BTreeSet::new();
@@ -164,6 +186,7 @@ fn lower_modules(modules: &[ParsedModule]) -> anyhow::Result<Abi> {
             match item {
                 Item::Struct(item) if is_pub(&item.vis) => {
                     let name = item.ident.to_string();
+                    assert_not_reserved(&name)?;
                     if let Some(prev) = seen_types.insert(name.clone(), owner.clone()) {
                         anyhow::bail!(
                             "duplicate exported type `{name}` in `{prev}` and `{owner}`: every exported type name across public modules must be unique"
@@ -173,6 +196,7 @@ fn lower_modules(modules: &[ParsedModule]) -> anyhow::Result<Abi> {
                 }
                 Item::Enum(item) if is_pub(&item.vis) => {
                     let name = item.ident.to_string();
+                    assert_not_reserved(&name)?;
                     if let Some(prev) = seen_types.insert(name.clone(), owner.clone()) {
                         anyhow::bail!(
                             "duplicate exported type `{name}` in `{prev}` and `{owner}`: every exported type name across public modules must be unique"
@@ -182,6 +206,7 @@ fn lower_modules(modules: &[ParsedModule]) -> anyhow::Result<Abi> {
                 }
                 Item::Fn(func) if is_pub(&func.vis) => {
                     let name = func.sig.ident.to_string();
+                    assert_not_reserved(&name)?;
                     if let Some(prev) = seen_fns.insert(name.clone(), owner.clone()) {
                         anyhow::bail!(
                             "duplicate exported function `{name}` in `{prev}` and `{owner}`: every exported function name across public modules must be unique"
@@ -229,6 +254,21 @@ fn lower_modules(modules: &[ParsedModule]) -> anyhow::Result<Abi> {
     }
     for enm in &mut enums {
         enm.error = errors.contains(&enm.name);
+        if enm.error {
+            for variant in &enm.variants {
+                for field in &variant.fields {
+                    if field.name == "message" || field.name == "cause" {
+                        anyhow::bail!(
+                            "{}::{}: field `{}` collides with Kotlin's `Throwable.{}` on error enums; rename it (for example `reason` or `detail`)",
+                            enm.name,
+                            variant.name,
+                            field.name,
+                            field.name
+                        );
+                    }
+                }
+            }
+        }
     }
     Ok(Abi {
         functions,
@@ -430,10 +470,10 @@ fn lower_path(path: &syn::TypePath, known: Known) -> anyhow::Result<Type> {
         }),
         ("Result", [ok, err]) => {
             let err_name = path_name(err).ok_or_else(|| {
-                anyhow::anyhow!("Result errors must be a pub enum in logic/src/")
+                anyhow::anyhow!("Result errors must be a pub enum in logic/src/ or SdkError")
             })?;
-            if !known.enums.contains(&err_name) {
-                anyhow::bail!("Result error `{err_name}` must be a pub enum in logic/src/");
+            if err_name != "SdkError" && !known.enums.contains(&err_name) {
+                anyhow::bail!("Result error `{err_name}` must be a pub enum in logic/src/ or crate::sdk::SdkError");
             }
             Ok(Type::Result {
                 ok: Box::new(lower_type(ok, known)?),
@@ -443,6 +483,9 @@ fn lower_path(path: &syn::TypePath, known: Known) -> anyhow::Result<Type> {
         ("HashMap" | "BTreeMap" | "HashSet", _) => {
             anyhow::bail!("{name} cannot cross the SDK boundary")
         }
+        ("SdkError", []) => Ok(Type::Enum {
+            name: "SdkError".to_string(),
+        }),
         (other, []) if args.is_empty() && known.records.contains(&name) => Ok(Type::Record {
             name: other.to_string(),
         }),
