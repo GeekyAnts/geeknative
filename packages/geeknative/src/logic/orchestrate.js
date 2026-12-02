@@ -49,6 +49,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     [lockFile, existsSync(lockFile) ? readFileSync(lockFile) : null],
   ]) : null
   try {
+    ensureApiModule(root)
     prepareGlue(root)
     const bridge = [
       { path: 'logic/src/sdk.rs', content: readFileSync(sdkFile, 'utf8') },
@@ -102,6 +103,27 @@ function existingNativeLibs(root) {
     ...['arm64-v8a', 'armeabi-v7a', 'x86_64'].map((abi) => androidLib(abi)),
   ]
   return rels.filter((rel) => existsSync(path.join(root, rel)))
+}
+
+/**
+ * Generated API modules are part of the crate. Insert `pub mod api` when `make gen` wrote them.
+ * @param {string} root
+ */
+function ensureApiModule(root) {
+  if (!existsSync(path.join(root, 'logic', 'src', 'api', 'mod.rs'))) return
+  const lib = path.join(root, 'logic', 'src', 'lib.rs')
+  const source = readFileSync(lib, 'utf8')
+  const next = withApiModule(source)
+  if (next !== source) writeFileSync(lib, next)
+}
+
+/**
+ * @param {string} source
+ */
+export function withApiModule(source) {
+  if (/^\s*(pub\s+)?mod\s+api\s*;/m.test(source)) return source
+  if (source.includes('pub mod sdk;')) return source.replace('pub mod sdk;', 'pub mod api;\npub mod sdk;')
+  return `${source.replace(/\s*$/, '')}\n\npub mod api;\n`
 }
 
 function existingWebGlue(root) {

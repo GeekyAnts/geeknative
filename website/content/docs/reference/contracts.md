@@ -265,9 +265,9 @@ contracts/api/stories.json    /stories paths and the Story schema
 contracts/api/users.json
 ```
 
-A task file contains only `paths` and `components.schemas`. `make gen` stamps the OpenAPI version and `info` from `contracts/app.json`, merges every file, and writes the same models (and, with `apiBaseUrl`, the same client) on iOS, Android and the web. A `$ref` of `#/components/schemas/Name` can point at a schema in another task file, including `common.json`. File names are the task id in kebab-case, or `common.json`. `transport.json`, `api-transport.json`, `error.json` and `exception.json` are rejected, because they would overwrite the generated transport. The same path or schema name in two files is an error.
+A task file contains only `paths` and `components.schemas`. `make gen` stamps the OpenAPI version and `info` from `contracts/app.json` and merges every file. A project with `logic/` writes `logic/src/api/<task>.rs` (and `pub mod api` in `lib.rs`) instead of a client in each app. Those functions call `sdk::http`, and `make gen` exports them to Swift, Kotlin, and the web with the rest of the crate. A project without `logic/` still writes the same models, and the same client, into each app. A `$ref` of `#/components/schemas/Name` can point at a schema in another task file, including `common.json`. File names are the task id in kebab-case, or `common.json`. `transport.json`, `api-transport.json`, `error.json` and `exception.json` are rejected, because they would overwrite the generated transport. The same path or schema name in two files is an error.
 
-Base URLs stay in `contracts/config.json` `values.apiBaseUrl` (type `url`, one absolute URL per environment). Without `apiBaseUrl`, `make gen` emits **models only**. With `apiBaseUrl`, it also emits the HTTP client. Hand-written local repositories use the generated types; they call the generated client only after a hosted server exists and `AppContainer` swaps in a remote implementation. Android also needs `android.permission.INTERNET` (already in the template manifest).
+Base URLs stay in `contracts/config.json` `values.apiBaseUrl` (type `url`, one absolute URL per environment). Without `apiBaseUrl`, `make gen` emits **models only**. With `apiBaseUrl`, it also emits the HTTP functions. Hand-written local repositories use the generated types; they call the generated functions only after a hosted server exists and `AppContainer` swaps in a remote implementation. Android also needs `android.permission.INTERNET` (already in the template manifest).
 
 `contracts/api/stories.json`:
 
@@ -314,11 +314,12 @@ Never edit the generated API files. Change the task file and run `make gen`. An 
 
 ### Generated
 
-| Platform | Files |
+| Where | Files |
 |---|---|
-| iOS | `App/Generated/api/<Task>.swift` (models and `Api<Task>` helpers for that task). `ApiTransport.swift` only when `apiBaseUrl` is set |
-| Android | `generated/api/<Task>.kt` (models and `Api<Task>` helpers). `ApiTransport.kt` only when `apiBaseUrl` is set |
-| Web | `src/generated/api/<task>.ts` (types, and request helpers only when `apiBaseUrl` is set). `transport.ts` only when `apiBaseUrl` is set |
+| `logic/` present | `logic/src/api/mod.rs` and `logic/src/api/<task>.rs`. Models always. `pub async fn` operations only when `apiBaseUrl` is set. `make gen` inserts `pub mod api;` in `logic/src/lib.rs` and exports the functions with the rest of the crate |
+| iOS, no `logic/` | `App/Generated/api/<Task>.swift` (models and `Api<Task>` helpers for that task). `ApiTransport.swift` only when `apiBaseUrl` is set |
+| Android, no `logic/` | `generated/api/<Task>.kt` (models and `Api<Task>` helpers). `ApiTransport.kt` only when `apiBaseUrl` is set |
+| Web, no `logic/` | `src/generated/api/<task>.ts` (types, and request helpers only when `apiBaseUrl` is set). `transport.ts` only when `apiBaseUrl` is set |
 
 The transport file holds the HTTP request, status check and error type once per platform. Each operation in a task file only names its method, path, query and body, so a task file stays short however many operations it has.
 
@@ -326,10 +327,11 @@ The transport file holds the HTTP request, status check and error type once per 
 
 | Platform | Files |
 |---|---|
-| iOS | `apps/ios/App/Generated/`: `AppIdentity.swift`, `AppConfig.swift`, `AppSecrets.swift` (only with secrets), `api/<Task>.swift` and `api/ApiTransport.swift` (with `contracts/api/`), `Tokens.swift`, `Strings.swift`, `Icons.swift`, `Localizable.xcstrings`, `Colors.xcassets` (accent color), `Icons.xcassets`, `Fonts/`; `apps/ios/Config/Identity.xcconfig` |
+| Shared crate | `logic/src/api/` when `contracts/api/` and `logic/Cargo.toml` both exist. `logic/src/lib.rs` gains `pub mod api;` |
+| iOS | `apps/ios/App/Generated/`: `AppIdentity.swift`, `AppConfig.swift`, `AppSecrets.swift` (only with secrets), `api/<Task>.swift` and `api/ApiTransport.swift` (with `contracts/api/` and no `logic/`), `Tokens.swift`, `Strings.swift`, `Icons.swift`, `Localizable.xcstrings`, `Colors.xcassets` (accent color), `Icons.xcassets`, `Fonts/`; `apps/ios/Config/Identity.xcconfig` |
 | Project root | `.env.example` (only with secrets) |
-| Android | `apps/android/app/src/main/kotlin/app/generated/`: `AppIdentity.kt`, `AppConfig.kt`, `AppSecrets.kt` (only with secrets), `api/<Task>.kt` and `api/ApiTransport.kt` (with `contracts/api/`), `Tokens.kt`, `Icons.kt`; `res/values/generated_colors.xml`, `res/values-night/generated_colors.xml`, `res/values*/generated_strings.xml`, `res/drawable/generated_icon_*.xml`, `res/font/generated_*`; `apps/android/app/identity.properties` |
-| Web | `apps/web/src/generated/`: `app.ts`, `config.ts`, `secrets.server.ts` (only with secrets), `api/<task>.ts` and `api/transport.ts` (with `contracts/api/`), `tokens.css`, `strings.ts`, `icons.tsx`, `fonts/` |
+| Android | `apps/android/app/src/main/kotlin/app/generated/`: `AppIdentity.kt`, `AppConfig.kt`, `AppSecrets.kt` (only with secrets), `api/<Task>.kt` and `api/ApiTransport.kt` (with `contracts/api/` and no `logic/`), `Tokens.kt`, `Icons.kt`; `res/values/generated_colors.xml`, `res/values-night/generated_colors.xml`, `res/values*/generated_strings.xml`, `res/drawable/generated_icon_*.xml`, `res/font/generated_*`; `apps/android/app/identity.properties` |
+| Web | `apps/web/src/generated/`: `app.ts`, `config.ts`, `secrets.server.ts` (only with secrets), `api/<task>.ts` and `api/transport.ts` (with `contracts/api/` and no `logic/`), `tokens.css`, `strings.ts`, `icons.tsx`, `fonts/` |
 
 ## Validation errors
 

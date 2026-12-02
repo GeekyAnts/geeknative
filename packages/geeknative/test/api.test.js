@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { validateApi } from '../src/codegen/api.js'
+import { rustTask } from '../src/codegen/api/rust.js'
 import { generate } from '../src/codegen/index.js'
 import { CliError } from '../src/lib/log.js'
+import { withApiModule } from '../src/logic/orchestrate.js'
 import { editJson, outputOf, tempProject, writeJson } from './helpers.js'
 
 const HN = {
@@ -416,4 +418,53 @@ test('a schema cannot shadow a platform type or a generated client', () => {
     () => generate(dir),
     (error) => error instanceof CliError && /"ApiStories"/.test(error.message),
   )
+})
+
+test('a logic crate compiles the API into logic/src/api instead of three clients', () => {
+  const dir = projectWithApi()
+  mkdirSync(path.join(dir, 'logic'), { recursive: true })
+  writeFileSync(path.join(dir, 'logic', 'Cargo.toml'), '[package]\nname = "logic"\n')
+  const outputs = generate(dir)
+  const rust = outputOf(outputs, 'logic/src/api/stories.rs')
+  assert.match(rust, /pub struct Story/)
+  assert.match(rust, /pub score: Option<i64>/)
+  assert.match(rust, /pub async fn list_stories\(\)/)
+  assert.match(rust, /pub async fn get_story\(id: String\)/)
+  assert.match(rust, /sdk::http::get\("\/stories\/\{id\}"\)/)
+  assert.match(rust, /path_param\("id", wire\(&id\)\)/)
+  assert.match(outputOf(outputs, 'logic/src/api/mod.rs'), /pub mod stories;/)
+  assert.equal(outputs.some((file) => file.path.endsWith('ApiTransport.swift')), false)
+  assert.equal(outputs.some((file) => file.path.includes('generated/api/')), false)
+})
+
+test('Rust operations encode optional query values and empty responses', () => {
+  const source = rustTask(
+    {
+      task: 'stories',
+      models: [],
+      operations: [
+        {
+          id: 'searchStories',
+          method: 'get',
+          path: '/stories',
+          pathParams: [],
+          queryParams: [{ name: 'q', in: 'query', type: { kind: 'string' }, required: false }],
+          requestBody: null,
+          response: { kind: 'void' },
+          task: 'stories',
+        },
+      ],
+    },
+    [],
+    true,
+  )
+  assert.match(source, /pub async fn search_stories\(q: Option<String>\)/)
+  assert.match(source, /\.query_opt\("q", q\.as_ref\(\)\.map\(\|value\| wire\(value\)\)\)/)
+  assert.match(source, /\.send_empty\(\)/)
+})
+
+test('gen inserts pub mod api ahead of the sdk bridge', () => {
+  const source = 'pub mod posts;\npub mod sdk;\nmod glue;\n'
+  assert.equal(withApiModule(source), 'pub mod posts;\npub mod api;\npub mod sdk;\nmod glue;\n')
+  assert.equal(withApiModule('pub mod api;\npub mod sdk;\n'), 'pub mod api;\npub mod sdk;\n')
 })
