@@ -11,6 +11,10 @@ pub struct Abi {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Function {
     pub name: String,
+    #[serde(default)]
+    pub module_path: Vec<String>,
+    #[serde(default)]
+    pub is_async: bool,
     pub args: Vec<Arg>,
     pub ret: Option<Type>,
 }
@@ -24,6 +28,8 @@ pub struct Arg {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Struct {
     pub name: String,
+    #[serde(default)]
+    pub module_path: Vec<String>,
     pub fields: Vec<Field>,
 }
 
@@ -36,6 +42,8 @@ pub struct Field {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Enum {
     pub name: String,
+    #[serde(default)]
+    pub module_path: Vec<String>,
     pub variants: Vec<Variant>,
     /// True when a function uses this enum as `Result`'s error type.
     pub error: bool,

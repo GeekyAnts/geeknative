@@ -31,6 +31,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   const glueFile = path.join(root, 'logic', 'src', 'glue.rs')
   const configFile = path.join(root, 'logic', 'uniffi.toml')
   const cargoFile = path.join(root, 'logic', 'Cargo.toml')
+  const lockFile = path.join(root, 'logic', 'Cargo.lock')
   const sdk = sdkManifest()
   const projectSdk = readLogicSdk(existsSync(cargoFile) ? readFileSync(cargoFile, 'utf8') : '')
   if (check && projectSdk !== sdk.version) {
@@ -43,6 +44,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     [glueFile, existsSync(glueFile) ? readFileSync(glueFile) : null],
     [configFile, existsSync(configFile) ? readFileSync(configFile) : null],
     [cargoFile, existsSync(cargoFile) ? readFileSync(cargoFile) : null],
+    [lockFile, existsSync(lockFile) ? readFileSync(lockFile) : null],
   ]) : null
   try {
     prepareGlue(root)
@@ -51,9 +53,22 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       { path: 'logic/uniffi.toml', content: readFileSync(configFile, 'utf8') },
       { path: 'logic/Cargo.toml', content: readFileSync(cargoFile, 'utf8') },
     ]
+    /** @type {{ path: string, content: string }[]} */
+    let sources = []
+    /** @type {string[]} */
+    const binaries = []
     try {
       runCargo(root, ['test'])
       runCargo(root, ['build', '--lib'])
+      sources = [...bridge, ...mobileBindings(root, hostLibrary(root))]
+      if (includeWeb) {
+        const web = webBindings(root)
+        sources.push(...web.sources)
+        binaries.push(...web.binaries)
+      }
+      for (const platform of platforms) {
+        if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
+      }
     } finally {
       if (previous) {
         for (const [file, bytes] of previous) {
@@ -61,18 +76,6 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
           else rmSync(file, { force: true })
         }
       }
-    }
-    /** @type {{ path: string, content: string }[]} */
-    const sources = [...bridge, ...mobileBindings(root, hostLibrary(root))]
-    /** @type {string[]} */
-    const binaries = []
-    if (includeWeb) {
-      const web = webBindings(root)
-      sources.push(...web.sources)
-      binaries.push(...web.binaries)
-    }
-    for (const platform of platforms) {
-      if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
     }
     const kept = [
       ...(includeWeb ? [] : existingWebGlue(root)),
