@@ -1,6 +1,5 @@
 // @ts-check
-import { banner } from '../util.js'
-import { SOURCE } from './names.js'
+const NOTE = 'Imported from an OpenAPI document by geeknative import-api. Edit this Rust, or run import-api again to replace the file.'
 
 /** @typedef {import('./types.js').ApiType} ApiType */
 /** @typedef {import('./types.js').ApiModel} ApiModel */
@@ -139,7 +138,7 @@ export function rustTask(slice, allModels, includeClient) {
         .join('\n\n')
     : ''
 
-  return `// ${banner(SOURCE)}
+  return `// ${NOTE}
 use serde::{Deserialize, Serialize};
 ${useLines ? `${useLines}\n` : ''}
 ${models}${functions ? `\n\n${functions}\n\n${WIRE}\n` : '\n'}`
@@ -210,7 +209,7 @@ const WIRE = `fn wire(value: &impl serde::Serialize) -> String {
 /** @param {string[]} tasks */
 export function rustMod(tasks) {
   const lines = [...tasks].sort().map((task) => `pub mod ${rustIdent(task)};`)
-  return `// ${banner(SOURCE)}
+  return `// ${NOTE}
 ${lines.join('\n')}
 `
 }

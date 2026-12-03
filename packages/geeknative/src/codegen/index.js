@@ -2,9 +2,9 @@
 import path from 'node:path'
 import { readdirSync, existsSync, readFileSync } from 'node:fs'
 import { walk } from '../lib/fsutil.js'
+import { CliError } from '../lib/log.js'
 import { readEnvFile } from '../lib/env.js'
 import { rel } from '../lib/project.js'
-import { apiOutputs, readApi } from './api.js'
 import { appOutputs, readApp } from './app.js'
 import { configOutputs, ENV_EXAMPLE, readConfig, resolveSecrets } from './config.js'
 import { iconOutputs, readIcons } from './icons.js'
@@ -19,11 +19,14 @@ import { OUT } from './util.js'
  * @returns {{ outputs: { path: string, content: string | Buffer, local?: boolean }[], warnings: string[] }}
  */
 export function generateAll(root) {
+  if (existsSync(path.join(root, 'contracts', 'api')) || existsSync(path.join(root, 'contracts', 'api.json'))) {
+    throw new CliError(
+      'contracts/api is not read by make gen. Run `geeknative import-api <openapi.json>` to write the Rust under logic/src/api, then delete contracts/api.',
+    )
+  }
   const app = readApp(root)
   const config = readConfig(root)
   const secrets = resolveSecrets(config, Object.keys(config.secrets).length ? readEnvFile(root) : null)
-  const api = readApi(root)
-  const includeClient = config.values.apiBaseUrl?.type === 'url'
   const includeLogic = existsSync(path.join(root, 'logic', 'Cargo.toml'))
   return {
     outputs: [
@@ -32,7 +35,6 @@ export function generateAll(root) {
       ...stringOutputs(readStrings(root, app.defaultLocale), app.name),
       ...iconOutputs(readIcons(root)),
       ...configOutputs(config, secrets.values, { includeLogic }),
-      ...(api ? apiOutputs(api, { includeClient }) : []),
     ],
     warnings: secrets.warnings,
   }

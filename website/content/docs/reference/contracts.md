@@ -255,76 +255,27 @@ The web module throws if it runs in the browser. Use it only in server functions
 
 Mobile apps embed the values they are built with, so treat the built app as readable by anyone who has it. Keep keys that must stay private on a server.
 
-## API (`contracts/api/`)
+## HTTP (`logic/src`)
 
-One JSON file per task for the domain models and the HTTP API a hosted backend would expose. Optional until a server is planned: local repositories (UserDefaults, DataStore, localStorage) are enough for products that stay on-device. There is no `contracts/api.json`. `make gen` rejects that file and tells you to split it.
+HTTP calls are Rust, not a contract. Drop an OpenAPI 3.1 document and run `geeknative import-api openapi.json` (or `make import-api SPEC=openapi.json`). That writes `logic/src/api/<segment>.rs`: one module per first path segment, shared schemas in `common.rs`, and a `pub async fn` per operation that calls `sdk::http`. It also adds `pub mod api;` to `logic/src/lib.rs`. The JSON is only the input. After the import, the Rust is the source, and `make gen` exports it (`get_story` becomes `getStory`). Put the server address in `contracts/config.json` `values.apiBaseUrl` (type `url`, one absolute URL per environment). Local repositories stay the live backend until a repository calls the exported function. Android already has `android.permission.INTERNET`.
 
-```text
-contracts/api/common.json     schemas used by more than one task
-contracts/api/stories.json    /stories paths and the Story schema
-contracts/api/users.json
-```
+With no path, `import-api` reads `openapi.json` or `contracts/openapi.json`. A directory of task files (`paths` and `components.schemas` only, one file per task) imports the same way. There is no `contracts/api/` for `make gen` to read. A project that still has files generated from that folder should run `make gen`: those files are removed. Run `import-api` again to replace the Rust modules.
 
-A task file contains only `paths` and `components.schemas`. `make gen` stamps the OpenAPI version and `info` from `contracts/app.json`, merges every file, and writes `logic/src/api/<task>.rs` (and `pub mod api` in `lib.rs`). With `apiBaseUrl`, each operation calls `sdk::http`. `make gen` exports the models and functions to Swift, Kotlin, and the web with the rest of the crate. A `$ref` of `#/components/schemas/Name` can point at a schema in another task file, including `common.json`. File names are the task id in kebab-case, or `common.json`. `transport.json`, `api-transport.json`, `error.json` and `exception.json` are rejected. The same path or schema name in two files is an error.
+`sdk::http` owns the URL encoding, the bearer token, and the status check. A function takes `get`, `post`, `put`, `patch`, or `delete`, fills `{name}` with `path_param`, adds `query` or `query_opt`, and finishes with `send_json` or `send_empty`. Arguments and fields that cross the bridge are `bool`, `i32`, `i64`, `f64`, `String`, `&str`, `Option`, `Vec`, or a `pub` struct or enum in `logic/src`. Return `Result<T, crate::sdk::SdkError>`.
 
-Base URLs stay in `contracts/config.json` `values.apiBaseUrl` (type `url`, one absolute URL per environment). Without `apiBaseUrl`, `make gen` emits **models only**. With `apiBaseUrl`, it also emits the HTTP functions. Hand-written local repositories use the generated types; they call the generated functions only after a hosted server exists and `AppContainer` swaps in a remote implementation. Android also needs `android.permission.INTERNET` (already in the template manifest).
-
-`contracts/api/stories.json`:
-
-```json
-{
-  "paths": {
-    "/stories": {
-      "get": {
-        "operationId": "listStories",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": { "$ref": "#/components/schemas/Story" }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  "components": {
-    "schemas": {
-      "Story": {
-        "type": "object",
-        "required": ["id", "title"],
-        "properties": {
-          "id": { "type": "string" },
-          "title": { "type": "string" },
-          "score": { "type": "integer" }
-        }
-      }
-    }
-  }
+```rust
+pub async fn get_item(id: String) -> Result<Item, crate::sdk::SdkError> {
+    crate::sdk::http::get("/items/{id}")
+        .path_param("id", &id)
+        .send_json()
+        .await
 }
 ```
-
-**Subset (v1).** Supported: `paths` with `get` / `post` / `put` / `patch` / `delete`, `operationId` (camelCase), path and query parameters that are `string`, `integer`, `number`, `boolean`, or a string `enum` (no arrays), JSON request/response bodies under `application/json`, empty success responses (`204` or any success with no JSON, generated as `()`), and `components.schemas` object models whose properties are `string`, `integer` (`i64` in Rust, exported as Swift `Int`, Kotlin `Long`, TypeScript `number`), `number`, `boolean`, string `enum`, `array`, or a local `$ref` to `#/components/schemas/Name`. Path parameters are percent-encoded inside `sdk::http`: RFC 3986 unreserved characters (letters, digits, and `-._~`) stay literal. Schema names are PascalCase, and a name that matches a Swift, SwiftUI, Foundation or Kotlin type (`Image`, `Date`, `Task`) or a reserved client name (`ApiStories`) is rejected: rename it with a prefix, like `PhotoImage`. Property and `operationId` names follow the same camelCase rules as tokens. Unsupported: `oneOf`, `anyOf`, `allOf`, `not`, `callbacks`, `links`, `webhooks`, inline object schemas (put them in `components.schemas` and `$ref` them), and top-level enum schemas.
-
-Never edit `logic/src/api`. Change the task file and run `make gen`. An agent wiring one task reads that file only, plus `common.json` when the task uses a shared schema, and calls the exported function by its camelCase `operationId` (`listStories`). Local repositories use the generated models. They call the function only after `apiBaseUrl` exists. A project that still calls `Api<Task>` or `#/generated/api/<task>` switches to that export; the next `make gen` deletes the old generated clients.
-
-### Generated
-
-| Where | Files |
-|---|---|
-| Shared crate | `logic/src/api/mod.rs` and `logic/src/api/<task>.rs`. Models always. `pub async fn` operations only when `apiBaseUrl` is set. `make gen` inserts `pub mod api;` in `logic/src/lib.rs` and exports the functions with the rest of the crate |
-
-Each operation calls `sdk::http`, which owns the URL encoding, the bearer token, and the status check. The task file only names the method, path, query, and body.
 
 ## All generated files
 
 | Platform | Files |
 |---|---|
-| Shared crate | `logic/src/api/` when `contracts/api/` exists. `logic/src/lib.rs` gains `pub mod api;` |
 | iOS | `apps/ios/App/Generated/`: `AppIdentity.swift`, `AppConfig.swift`, `AppSecrets.swift` (only with secrets), `Tokens.swift`, `Strings.swift`, `Icons.swift`, `Localizable.xcstrings`, `Colors.xcassets` (accent color), `Icons.xcassets`, `Fonts/`; `apps/ios/Config/Identity.xcconfig` |
 | Project root | `.env.example` (only with secrets) |
 | Android | `apps/android/app/src/main/kotlin/app/generated/`: `AppIdentity.kt`, `AppConfig.kt`, `AppSecrets.kt` (only with secrets), `Tokens.kt`, `Icons.kt`; `res/values/generated_colors.xml`, `res/values-night/generated_colors.xml`, `res/values*/generated_strings.xml`, `res/drawable/generated_icon_*.xml`, `res/font/generated_*`; `apps/android/app/identity.properties` |
@@ -338,7 +289,6 @@ Problems are reported with the file and field, so an agent can fix them directly
 ✖ contracts/tokens.json color.primary.light must be a hex color like "#4F46E5" or "#4F46E5CC" (got "#4F46E").
 ✖ contracts/strings/fr.json "settings.about.version" must use the same placeholders and plural shape as en.json.
 ✖ contracts/config.json values.apiBaseUrl is missing a value for "staging". Every value needs every environment.
-✖ contracts/api paths./stories.get needs an operationId.
 ✖ contracts/config.json secrets.mapsApiKey has "value". Secrets are names only: put the value in .env as MAPS_API_KEY.
 ✖ contracts/icons.json "star" "sparkly-star" is not a Lucide icon. Browse https://lucide.dev/icons for names like "settings" or "arrow-left".
 ✖ contracts/fonts/Inter-Regular.ttf has weight 400, but font.files lists it under "500".

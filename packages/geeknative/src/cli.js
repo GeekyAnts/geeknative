@@ -5,6 +5,7 @@ import { create } from './commands/create.js'
 import { doctor } from './commands/doctor.js'
 import { font } from './commands/font.js'
 import { gen } from './commands/gen.js'
+import { importApi } from './commands/import-api.js'
 import { lint } from './commands/lint.js'
 import { parity } from './commands/parity.js'
 import { pin } from './commands/pin.js'
@@ -20,6 +21,8 @@ Usage: geeknative <command>
 
   create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --consistency <strict|adapted> --no-install --no-git
                        (from a geeknative checkout, --link follows the checkout instead of pinning a snapshot)
+  import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
+                       With no path, reads openapi.json or contracts/openapi.json. Then run gen.
   gen [ios|android|web ...] [--check]
                        Regenerate contracts. When logic/ exists, also write the Android, iOS, and web bindings.
                        Naming ios or android also compiles that library (.a, .so). Web's .wasm is part of a plain gen.
@@ -74,6 +77,8 @@ export async function main(argv) {
         git: !values['no-git'],
         link: values.link,
       })
+    case 'import-api':
+      return importApi(findProjectRoot(), rest[0])
     case 'gen': {
       const platforms = rest.filter((p) => ['ios', 'android', 'web'].includes(p))
       if (rest.length !== platforms.length) throw new CliError('Usage: geeknative gen [ios | android | web ...] [--check]')

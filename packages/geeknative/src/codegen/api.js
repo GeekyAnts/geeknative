@@ -6,7 +6,7 @@
 //   rust.js      one Rust module per task, calling sdk::http
 import { rustIdent, rustMod, rustTask } from './api/rust.js'
 
-export { mergeApiSlices, readApi } from './api/load.js'
+export { mergeApiSlices, ownersFromDocument, readApi, readDroppedApi } from './api/load.js'
 export { validateApi } from './api/validate.js'
 
 /** @typedef {import('./api/types.js').ApiContract} ApiContract */
@@ -14,8 +14,8 @@ export { validateApi } from './api/validate.js'
 /**
  * @param {ApiContract} api
  * @param {{ includeClient?: boolean }} [opts]
- * Models always, in logic/src/api. HTTP functions only when `apiBaseUrl` is in config.
- * `make gen` exports those functions through the shared crate.
+ * Models and HTTP functions, in logic/src/api. `import-api` always includes the functions.
+ * `make gen` exports whatever public Rust is already in the crate.
  */
 export function apiOutputs(api, { includeClient = false } = {}) {
   const tasks = [
