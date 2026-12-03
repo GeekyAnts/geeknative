@@ -27,3 +27,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "App"
 include(":app")
+includeBuild("../../../location/android")

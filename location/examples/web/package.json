@@ -1,0 +1,8 @@
+{
+  "name": "geeknative-location-web-example",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "geeknative-location": "file:../../web"
+  }
+}

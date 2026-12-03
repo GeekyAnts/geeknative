@@ -1909,28 +1909,6 @@ nonisolated public func configureLogicSdk(config: LogicSdkConfig, http: Platform
     )
 }
 }
-nonisolated public func locationHandle(inputJson: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_logic_fn_func_location_handle(
-        FfiConverterString.lower(inputJson),uniffiCallStatus
-    )
-})
-}
-nonisolated public func locationReset() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_logic_fn_func_location_reset(uniffiCallStatus
-    )
-})
-}
-nonisolated public func locationTakeEvents() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_logic_fn_func_location_take_events(uniffiCallStatus
-    )
-})
-}
 nonisolated public func realtimeHandle(eventJson: String, nowMs: Int64) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -1971,15 +1949,6 @@ nonisolated private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_logic_checksum_func_configure_logic_sdk() != 55884) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_logic_checksum_func_location_handle() != 39156) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_logic_checksum_func_location_reset() != 53753) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_logic_checksum_func_location_take_events() != 60320) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_logic_checksum_func_realtime_handle() != 56873) {

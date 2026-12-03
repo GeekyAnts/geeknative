@@ -22,12 +22,6 @@ export class SdkError {
 
 export function configureLogicSdk(config: LogicSdkConfig): void;
 
-export function locationHandle(input_json: string): string;
-
-export function locationReset(): string;
-
-export function locationTakeEvents(): string;
-
 export function realtimeHandle(event_json: string, now_ms: number): string;
 
 export function realtimeTakeEvents(): string;

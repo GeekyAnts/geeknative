@@ -3,9 +3,17 @@
 <resources>
     <string name="app_name" translatable="false">GeekNative</string>
     <string name="common_back">Back</string>
+    <string name="home_open_location">Location</string>
     <string name="home_open_settings">Settings</string>
     <string name="home_welcome_body">This app is built natively for iOS, Android and the web from one shared spec. Describe what you want to build to your coding agent, and it will build it for all three.</string>
     <string name="home_welcome_title">You\'re all set</string>
+    <string name="location_denied">Location permission was denied.</string>
+    <string name="location_finding">Finding your location…</string>
+    <string name="location_latitude">Latitude</string>
+    <string name="location_longitude">Longitude</string>
+    <string name="location_show">Show my location</string>
+    <string name="location_title">Location</string>
+    <string name="location_unavailable">Location is unavailable.</string>
     <string name="nav_close_menu">Close menu</string>
     <string name="nav_home">Home</string>
     <string name="nav_open_menu">Open menu</string>

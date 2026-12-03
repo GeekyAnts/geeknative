@@ -6,6 +6,9 @@ nonisolated enum Strings {
     /// Back
     static var commonBack: String { NSLocalizedString("common.back", comment: "") }
 
+    /// Location
+    static var homeOpenLocation: String { NSLocalizedString("home.openLocation", comment: "") }
+
     /// Settings
     static var homeOpenSettings: String { NSLocalizedString("home.openSettings", comment: "") }
 
@@ -14,6 +17,27 @@ nonisolated enum Strings {
 
     /// You're all set
     static var homeWelcomeTitle: String { NSLocalizedString("home.welcomeTitle", comment: "") }
+
+    /// Location permission was denied.
+    static var locationDenied: String { NSLocalizedString("location.denied", comment: "") }
+
+    /// Finding your location…
+    static var locationFinding: String { NSLocalizedString("location.finding", comment: "") }
+
+    /// Latitude
+    static var locationLatitude: String { NSLocalizedString("location.latitude", comment: "") }
+
+    /// Longitude
+    static var locationLongitude: String { NSLocalizedString("location.longitude", comment: "") }
+
+    /// Show my location
+    static var locationShow: String { NSLocalizedString("location.show", comment: "") }
+
+    /// Location
+    static var locationTitle: String { NSLocalizedString("location.title", comment: "") }
+
+    /// Location is unavailable.
+    static var locationUnavailable: String { NSLocalizedString("location.unavailable", comment: "") }
 
     /// Close menu
     static var navCloseMenu: String { NSLocalizedString("nav.closeMenu", comment: "") }

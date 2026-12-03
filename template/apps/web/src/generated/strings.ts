@@ -9,9 +9,17 @@ type Plural = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }
 const messages: Record<Locale, Record<string, string | Plural>> = {
   "en": {
     "common.back": "Back",
+    "home.openLocation": "Location",
     "home.openSettings": "Settings",
     "home.welcomeBody": "This app is built natively for iOS, Android and the web from one shared spec. Describe what you want to build to your coding agent, and it will build it for all three.",
     "home.welcomeTitle": "You're all set",
+    "location.denied": "Location permission was denied.",
+    "location.finding": "Finding your location…",
+    "location.latitude": "Latitude",
+    "location.longitude": "Longitude",
+    "location.show": "Show my location",
+    "location.title": "Location",
+    "location.unavailable": "Location is unavailable.",
     "nav.closeMenu": "Close menu",
     "nav.home": "Home",
     "nav.openMenu": "Open menu",
@@ -50,6 +58,10 @@ export const strings = {
   get commonBack() {
     return text("common.back")
   },
+  /** Location */
+  get homeOpenLocation() {
+    return text("home.openLocation")
+  },
   /** Settings */
   get homeOpenSettings() {
     return text("home.openSettings")
@@ -61,6 +73,34 @@ export const strings = {
   /** You're all set */
   get homeWelcomeTitle() {
     return text("home.welcomeTitle")
+  },
+  /** Location permission was denied. */
+  get locationDenied() {
+    return text("location.denied")
+  },
+  /** Finding your location… */
+  get locationFinding() {
+    return text("location.finding")
+  },
+  /** Latitude */
+  get locationLatitude() {
+    return text("location.latitude")
+  },
+  /** Longitude */
+  get locationLongitude() {
+    return text("location.longitude")
+  },
+  /** Show my location */
+  get locationShow() {
+    return text("location.show")
+  },
+  /** Location */
+  get locationTitle() {
+    return text("location.title")
+  },
+  /** Location is unavailable. */
+  get locationUnavailable() {
+    return text("location.unavailable")
   },
   /** Close menu */
   get navCloseMenu() {
