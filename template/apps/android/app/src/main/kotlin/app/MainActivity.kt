@@ -15,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.core.LocalAppContainer
-import com.geeknative.location.GeekNativeLocation
 import app.core.designsystem.AppTheme
 import app.core.navigation.AppNavigation
 import app.features.settings.Appearance
@@ -23,7 +22,6 @@ import app.features.settings.Appearance
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        GeekNativeLocation.attach(this)
         enableEdgeToEdge()
         val container = (application as App).container
 

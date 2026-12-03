@@ -1,6 +1,6 @@
 # geeknative-location for the web
 
-Version 0.1.0. The package uses `navigator.geolocation` in a secure context (`https` or `localhost`). The Rust engine is loaded with `loadWasmEngine()` after `location/scripts/build-native.sh wasm`.
+Version 0.1.0. The package uses `navigator.geolocation` in a secure context (`https` or `localhost`). The Rust engine is loaded with `loadWasmEngine()` after `geeknative-location/scripts/build-native.sh wasm`.
 
 ```ts
 import { GeekNativeLocation, loadWasmEngine } from "geeknative-location"

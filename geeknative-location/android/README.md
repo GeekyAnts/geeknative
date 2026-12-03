@@ -24,7 +24,7 @@ The manifest of the app must include `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_L
 From the repository root:
 
 ```sh
-location/scripts/build-native.sh android
+geeknative-location/scripts/build-native.sh android
 ```
 
 That writes `libgeeknative_location.so` into `src/main/jniLibs` before you publish the AAR.

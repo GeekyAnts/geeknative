@@ -1,6 +1,6 @@
 # iOS example
 
-Add the Swift package at `location/ios` to an app, then:
+Add the Swift package at `geeknative-location/ios` to an app, then:
 
 ```swift
 let location = GeekNativeLocation()
@@ -11,4 +11,4 @@ if permission.granted {
 }
 ```
 
-Set `NSLocationWhenInUseUsageDescription`. Build `GeekNativeLocationFFI.xcframework` with `location/scripts/build-native.sh ios` before resolving the package.
+Set `NSLocationWhenInUseUsageDescription`. Build `GeekNativeLocationFFI.xcframework` with `geeknative-location/scripts/build-native.sh ios` before resolving the package.

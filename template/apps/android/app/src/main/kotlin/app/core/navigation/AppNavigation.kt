@@ -9,7 +9,6 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.core.LocalAppContainer
 import app.features.home.HomeScreen
-import app.features.location.LocationScreen
 import app.features.settings.SettingsScreen
 import app.features.settings.SettingsViewModel
 
@@ -28,13 +27,7 @@ fun AppNavigation() {
         ),
         entryProvider = entryProvider {
             entry<Route.Home> {
-                HomeScreen(
-                    onOpenSettings = { backStack.add(Route.Settings) },
-                    onOpenLocation = { backStack.add(Route.Location) },
-                )
-            }
-            entry<Route.Location> {
-                LocationScreen(onBack = { backStack.removeLastOrNull() })
+                HomeScreen(onOpenSettings = { backStack.add(Route.Settings) })
             }
             entry<Route.Settings> {
                 SettingsScreen(

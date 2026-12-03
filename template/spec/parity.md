@@ -11,7 +11,6 @@ test drives the real UI (iOS UI tests, Android Compose tests, web tests that ren
 | Feature | iOS | Android | Web |
 |---|---|---|---|
 | [Home](features/home.md) | ✅ done · 3/3 tested | ✅ done · 3/3 tested | ✅ done · 3/3 tested |
-| [Location](features/location.md) | ➖ n/a | ✅ done · 3/3 tested | ➖ n/a |
 | [Settings](features/settings.md) | ✅ done · 4/4 tested | ✅ done · 4/4 tested | ✅ done · 4/4 tested |
 
 ## Acceptance criteria coverage
@@ -23,14 +22,6 @@ test drives the real UI (iOS UI tests, Android Compose tests, web tests that ren
 | AC-home-1: Home shows the app name as its title. | ✅ | ✅ | ✅ |
 | AC-home-2: Home shows the welcome card's title and text. | ✅ | ✅ | ✅ |
 | AC-home-3 (ui): Home has an entry point that opens Settings. | ✅ | ✅ | ✅ |
-
-### Location
-
-| Criterion | iOS | Android | Web |
-|---|---|---|---|
-| AC-location-1 (ui): Home's Location entry opens the Location screen. | ➖ | ✅ | ➖ |
-| AC-location-2 (ui): After a successful read, the screen shows that fix's latitude and longitude. | ➖ | ✅ | ➖ |
-| AC-location-3: A denied permission shows the denied message and no coordinates. | ➖ | ✅ | ➖ |
 
 ### Settings
 

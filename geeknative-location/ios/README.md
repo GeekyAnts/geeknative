@@ -4,7 +4,7 @@ Swift package. Version 0.1.0. Core Location stays in this package. The Rust engi
 
 ## Install
 
-In Xcode: File, Add Package Dependencies, and choose this directory (`location/ios`). Or in `Package.swift`:
+In Xcode: File, Add Package Dependencies, and choose this directory (`geeknative-location/ios`). Or in `Package.swift`:
 
 ```swift
 .package(path: "../ios")
@@ -13,7 +13,7 @@ In Xcode: File, Add Package Dependencies, and choose this directory (`location/i
 Build the framework first, from the repository root:
 
 ```sh
-location/scripts/build-native.sh ios
+geeknative-location/scripts/build-native.sh ios
 ```
 
 Add `NSLocationWhenInUseUsageDescription` to the app. Do not enable background location mode for 0.1.0.

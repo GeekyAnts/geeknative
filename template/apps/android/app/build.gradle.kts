@@ -80,7 +80,6 @@ android {
 }
 
 dependencies {
-    implementation("com.geeknative:geeknative-location:0.1.0")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))

@@ -1,24 +1,18 @@
 # Android example
 
-The template Android app depends on `com.geeknative:geeknative-location` through a Gradle included build. Home has a Location button that reads a fix.
-
-From `template`:
+Depend on the library from an app. It is not part of the GeekNative app template.
 
 ```sh
-make run-android
+cd geeknative-location
+./scripts/build-native.sh android
 ```
 
-To publish the library for any other app:
-
-```sh
-cd location/android
-../scripts/build-native.sh android
-# then, using a Gradle 9.8 wrapper:
-# ./gradlew :geeknative-location:publishToMavenLocal
-```
+Publish locally from `geeknative-location/android` with `./gradlew :geeknative-location:publishToMavenLocal`, then:
 
 ```kotlin
 dependencies {
     implementation("com.geeknative:geeknative-location:0.1.0")
 }
 ```
+
+Call `GeekNativeLocation.attach(activity)` from `Activity.onCreate`, then `GeekNativeLocation.create(context)`.

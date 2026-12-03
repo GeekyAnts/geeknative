@@ -5,7 +5,7 @@ Version 0.1.0. A separate SDK for foreground location on Android, iOS, and the w
 The Rust engine in `core/` validates fixes, correlates request ids, and returns actions. It does not open GPS, start threads, or call browser APIs. Each platform package runs those actions.
 
 ```text
-location/
+geeknative-location/
   core/        Rust crate geeknative-location-core
   android/     Gradle library, Maven coordinate com.geeknative:geeknative-location
   ios/         Swift package GeekNativeLocation
@@ -19,13 +19,13 @@ location/
 | Platform | Package |
 |---|---|
 | Android | `com.geeknative:geeknative-location:0.1.0` after `publishToMavenLocal` |
-| iOS | Swift package at `location/ios` |
-| Web | `npm install geeknative-location` from `location/web` |
+| iOS | Swift package at `geeknative-location/ios` |
+| Web | `npm install geeknative-location` from `geeknative-location/web` |
 
 Build native artifacts first:
 
 ```sh
-location/scripts/build-native.sh all
+geeknative-location/scripts/build-native.sh all
 ```
 
 Platform details are in `android/README.md`, `ios/README.md`, and `web/README.md`.

@@ -9,9 +9,9 @@ The first release does not track in the background. There is no foreground servi
 
 ## Install
 
-The SDK is part of the project template, not a separate Gradle module or Swift package. `geeknative create` copies the Kotlin and Swift sources. `make gen` compiles the Rust engine into the app and writes `locationHandle`, `locationTakeEvents`, and `locationReset` into the generated bindings. Those three functions are internal. The public types are `GeekNativeLocation`, `LocationOptions`, `LocationResult`, and `LocationSubscription`.
+The SDK is `geeknative-location`, in the repository folder of that name. It is not part of the app template. Android is the Gradle library `com.geeknative:geeknative-location`. iOS is the Swift package in `geeknative-location/ios`. Web is the npm package `geeknative-location`.
 
-Web does not read the browser's geolocation in this release. `apps/web/src/core/location.ts` throws if called. The wasm build still exports the three engine functions so `make gen` stays complete.
+The public types are `GeekNativeLocation`, `LocationOptions`, `LocationResult`, and `LocationSubscription`. Application code does not call the Rust functions.
 
 ## Android
 
@@ -56,7 +56,7 @@ location.dispose()
 
 ## iOS
 
-Add a When In Use purpose string. The template sets it in `Config/App.xcconfig`:
+Add a When In Use purpose string to the app:
 
 ```
 INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = This app uses your location while you are using it.

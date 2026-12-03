@@ -37,7 +37,6 @@ The first screen. It names the app, welcomes the user and leads to Settings. It'
 ## Test IDs
 
 - `home.openSettings`: the Settings entry point.
-- `home.openLocation` (not on iOS, web): Android entry that opens the location tester.
 - `nav.menuToggle` (not on iOS, Android): leading hamburger that opens the compact web left drawer when there is a destination besides Home
 - `nav.menu` (not on iOS, Android): the left drawer on compact viewports
 - `nav.menuClose` (not on iOS, Android): closes the left drawer

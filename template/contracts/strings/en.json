@@ -4,7 +4,6 @@
   "nav.openMenu": "Open menu",
   "nav.closeMenu": "Close menu",
   "home.openSettings": "Settings",
-  "home.openLocation": "Location",
   "home.welcomeTitle": "You're all set",
   "home.welcomeBody": "This app is built natively for iOS, Android and the web from one shared spec. Describe what you want to build to your coding agent, and it will build it for all three.",
   "settings.title": "Settings",
@@ -13,12 +12,5 @@
   "settings.appearance.light": "Light",
   "settings.appearance.dark": "Dark",
   "settings.about.title": "About",
-  "settings.about.version": "Version {version} ({build:int})",
-  "location.title": "Location",
-  "location.show": "Show my location",
-  "location.finding": "Finding your location…",
-  "location.latitude": "Latitude",
-  "location.longitude": "Longitude",
-  "location.denied": "Location permission was denied.",
-  "location.unavailable": "Location is unavailable."
+  "settings.about.version": "Version {version} ({build:int})"
 }
