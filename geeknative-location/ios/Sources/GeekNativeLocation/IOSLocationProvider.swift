@@ -31,6 +31,10 @@ final class IOSLocationProvider: NSObject, LocationSource, CLLocationManagerDele
 
     func getCurrent(requestId: String, generation: UInt64, accuracy: String, timeoutMs: UInt64) {
         guard servicesAvailable(requestId: requestId, sessionId: nil, generation: generation) else { return }
+        if let cached = manager.location, isRecent(cached) {
+            sink?.onCurrent(requestId: requestId, generation: generation, location: cached.fix(source: "cache"), code: nil, message: nil)
+            return
+        }
         current[requestId] = generation
         apply(accuracy: accuracy, distance: 0)
         armTimeout(requestId: requestId, sessionId: nil, generation: generation, timeoutMs: timeoutMs)
@@ -100,6 +104,16 @@ final class IOSLocationProvider: NSObject, LocationSource, CLLocationManagerDele
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        if (error as NSError).code == CLError.locationUnknown.rawValue, let cached = manager.location {
+            let pending = current
+            current.removeAll()
+            pending.forEach { requestId, generation in
+                timeouts[requestId]?.cancel()
+                timeouts[requestId] = nil
+                sink?.onCurrent(requestId: requestId, generation: generation, location: cached.fix(source: "cache"), code: nil, message: nil)
+            }
+            return
+        }
         let mapped = mapError(error)
         let pending = current
         current.removeAll()
@@ -111,6 +125,10 @@ final class IOSLocationProvider: NSObject, LocationSource, CLLocationManagerDele
         if pending.isEmpty, let session = watchSession {
             sink?.onFailed(requestId: nil, sessionId: session, generation: watchGeneration, code: mapped.code, message: mapped.message)
         }
+    }
+
+    private func isRecent(_ location: CLLocation) -> Bool {
+        Date().timeIntervalSince(location.timestamp) < 120
     }
 
     private func reportAuthorization(_ requestId: String, _ status: CLAuthorizationStatus) {

@@ -28,10 +28,16 @@ internal class AndroidLocationProvider(
     private var watchSession: String? = null
     private var watchGeneration = 0L
     private var listener: LocationListener? = null
+    private var lastDelivered: Location? = null
 
     @SuppressLint("MissingPermission")
     override fun getCurrent(requestId: String, generation: Long, accuracy: String, timeoutMs: Long) {
         onMain {
+            val cached = recentFix(timeoutMs)
+            if (cached != null) {
+                sink.onCurrent(requestId, generation, cached.toFix("cache"), null, null)
+                return@onMain
+            }
             val providers = providersFor(accuracy)
             if (providers.isEmpty()) {
                 reportUnavailable(requestId, null, generation)
@@ -44,6 +50,7 @@ internal class AndroidLocationProvider(
             oneShotListeners[requestId] = listeners
             try {
                 for (provider in providers) {
+                    if (!current.containsKey(requestId)) break
                     val listener = object : LocationListener {
                         override fun onLocationChanged(location: Location) {
                             finishCurrent(requestId, generation, location)
@@ -56,6 +63,10 @@ internal class AndroidLocationProvider(
                     }
                     listeners.add(listener)
                     manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+                    if (!current.containsKey(requestId)) {
+                        manager.removeUpdates(listener)
+                        break
+                    }
                     if (Build.VERSION.SDK_INT >= 30) {
                         manager.getCurrentLocation(provider, signal, directExecutor) { location ->
                             if (location != null) finishCurrent(requestId, generation, location)
@@ -153,7 +164,10 @@ internal class AndroidLocationProvider(
         timeouts.remove(requestId)?.let(main::removeCallbacks)
         removeOneShot(requestId)
         when {
-            location != null -> sink.onCurrent(requestId, generation, location.toFix(location.provider), null, null)
+            location != null -> {
+                lastDelivered = location
+                sink.onCurrent(requestId, generation, location.toFix(location.provider), null, null)
+            }
             code != null -> sink.onCurrent(requestId, generation, null, code, message)
             else -> sink.onCurrent(requestId, generation, null, "location_unavailable", "location is unavailable")
         }
@@ -163,7 +177,7 @@ internal class AndroidLocationProvider(
         if (timeoutMs <= 0) return
         val task = Runnable {
             if (!current.containsKey(requestId)) return@Runnable
-            val cached = lastKnown()
+            val cached = lastKnown() ?: lastDelivered
             if (cached != null) {
                 finishCurrent(requestId, generation, cached)
             } else {
@@ -197,6 +211,13 @@ internal class AndroidLocationProvider(
         return order.filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
     }
 
+    private fun recentFix(timeoutMs: Long): Location? {
+        val maxAge = if (timeoutMs > 0) maxOf(timeoutMs, RECENT_FIX_MS) else RECENT_FIX_MS
+        return listOfNotNull(lastKnown(), lastDelivered)
+            .filter { it.time > 0 && System.currentTimeMillis() - it.time in 0..maxAge }
+            .maxByOrNull { it.time }
+    }
+
     private fun lastKnown(): Location? =
         listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
             .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
@@ -225,6 +246,7 @@ internal class AndroidLocationProvider(
     }
 
     private companion object {
+        const val RECENT_FIX_MS = 120_000L
         val directExecutor = Executor { it.run() }
     }
 }
