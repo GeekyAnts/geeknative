@@ -807,6 +807,12 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_logic_checksum_func_configure_logic_sdk(
     ): Int
+    external fun uniffi_logic_checksum_func_location_handle(
+    ): Int
+    external fun uniffi_logic_checksum_func_location_reset(
+    ): Int
+    external fun uniffi_logic_checksum_func_location_take_events(
+    ): Int
     external fun uniffi_logic_checksum_func_realtime_handle(
     ): Int
     external fun uniffi_logic_checksum_func_realtime_take_events(
@@ -870,6 +876,12 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_logic_fn_func_configure_logic_sdk(`config`: RustBuffer.ByValue,`http`: RustBuffer.ByValue,`storage`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_logic_fn_func_location_handle(`inputJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_location_reset(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_location_take_events(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_logic_fn_func_realtime_handle(`eventJson`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_logic_fn_func_realtime_take_events(uniffi_out_err: Pointer, 
@@ -996,6 +1008,15 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_logic_checksum_func_configure_logic_sdk() and 0xFFFF) != 55884) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_location_handle() and 0xFFFF) != 39156) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_location_reset() and 0xFFFF) != 53753) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_location_take_events() and 0xFFFF) != 60320) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_logic_checksum_func_realtime_handle() and 0xFFFF) != 56873) {
@@ -2889,6 +2910,37 @@ public object FfiConverterSequenceTypeLogicHttpHeader: FfiConverterRustBuffer<Li
         FfiConverterOptionalTypePlatformStorage.lower(`storage`),_status)
 }
     
+    
+ fun `locationHandle`(`inputJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_location_handle(
+    
+        
+        FfiConverterString.lower(`inputJson`),_status)
+}
+    )
+    }
+    
+ fun `locationReset`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_location_reset(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `locationTakeEvents`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_location_take_events(
+    
+        _status)
+}
+    )
+    }
     
  fun `realtimeHandle`(`eventJson`: kotlin.String, `nowMs`: kotlin.Long): kotlin.String {
             return FfiConverterString.lift(

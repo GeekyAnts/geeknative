@@ -26,6 +26,21 @@ export const MANAGED_FILES = [
   '.claude/agents/ios-engineer.md',
   '.claude/agents/android-engineer.md',
   '.claude/agents/web-engineer.md',
+  'apps/android/app/src/main/kotlin/app/core/location/AndroidLocationProvider.kt',
+  'apps/android/app/src/main/kotlin/app/core/location/GeekNativeLocation.kt',
+  'apps/android/app/src/main/kotlin/app/core/location/LocationBridge.kt',
+  'apps/android/app/src/main/kotlin/app/core/location/LocationEngineClient.kt',
+  'apps/android/app/src/main/kotlin/app/core/location/LocationExamples.kt',
+  'apps/android/app/src/main/kotlin/app/core/location/LocationModels.kt',
+  'apps/android/app/src/main/kotlin/app/core/location/LocationPermissionManager.kt',
+  'apps/android/app/src/main/kotlin/app/core/location/LocationSource.kt',
+  'apps/android/app/src/test/kotlin/app/core/location/LocationSdkTest.kt',
+  'apps/ios/App/Core/Location/GeekNativeLocation.swift',
+  'apps/ios/App/Core/Location/IOSLocationProvider.swift',
+  'apps/ios/App/Core/Location/LocationEngine.swift',
+  'apps/ios/App/Core/Location/LocationModels.swift',
+  'apps/ios/AppTests/LocationTests.swift',
+  'apps/web/src/core/location.ts',
 ]
 
 /** Files with a framework-owned block between the markers below; the rest of the file is the project's. */

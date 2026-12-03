@@ -11,6 +11,8 @@ pub fn sdk_rs(version: &str) -> String {
 //! - `sdk::http`: ergonomic HTTP client (`get`, `post`, `put`, `patch`, `delete`) with RFC 3986 URL encoding and `serde_json`
 //! - `sdk::storage`: async key-value and JSON storage (`UserDefaults` on iOS, `DataStore` on Android, `localStorage` on web)
 //! - `sdk::testing`: in-memory storage and mock HTTP responder for `cargo test`
+//! - `sdk::ws`: host-driven realtime socket engine
+//! - `sdk::location`: host-driven location engine (`location_handle`, `location_take_events`, `location_reset`)
 #![allow(dead_code)]
 
 use std::collections::HashMap;
@@ -588,6 +590,7 @@ pub mod testing {{
 "#
     );
     source.push_str(&ws_module());
+    source.push_str(&location_module());
     source
 }
 
@@ -801,6 +804,21 @@ pub fn realtime_take_events() -> String {
     crate::sdk::ws::take_events_json()
 }
 
+#[uniffi::export]
+pub fn location_handle(input_json: String) -> String {
+    crate::sdk::location::handle_json(&input_json)
+}
+
+#[uniffi::export]
+pub fn location_take_events() -> String {
+    crate::sdk::location::take_events_json()
+}
+
+#[uniffi::export]
+pub fn location_reset() -> String {
+    crate::sdk::location::reset_json()
+}
+
 "#
 }
 
@@ -958,6 +976,21 @@ pub fn realtime_handle(event_json: String, now_ms: f64) -> String {
 #[wasm_bindgen(js_name = realtimeTakeEvents)]
 pub fn realtime_take_events() -> String {
     crate::sdk::ws::take_events_json()
+}
+
+#[wasm_bindgen(js_name = locationHandle)]
+pub fn location_handle(input_json: String) -> String {
+    crate::sdk::location::handle_json(&input_json)
+}
+
+#[wasm_bindgen(js_name = locationTakeEvents)]
+pub fn location_take_events() -> String {
+    crate::sdk::location::take_events_json()
+}
+
+#[wasm_bindgen(js_name = locationReset)]
+pub fn location_reset() -> String {
+    crate::sdk::location::reset_json()
 }
 
 #[derive(Clone, Debug)]
@@ -1121,6 +1154,13 @@ fn ws_module() -> String {
     format!(
         "\npub mod ws {{\n{}\n{FACADE}}}\n",
         include_str!("ws_engine.rs")
+    )
+}
+
+fn location_module() -> String {
+    format!(
+        "\npub mod location {{\n{}\n}}\n",
+        include_str!("location_engine.rs")
     )
 }
 

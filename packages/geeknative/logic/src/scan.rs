@@ -165,6 +165,9 @@ const RESERVED_BRIDGE_NAMES: &[&str] = &[
     "set_logic_auth_token",
     "realtime_handle",
     "realtime_take_events",
+    "location_handle",
+    "location_take_events",
+    "location_reset",
 ];
 
 fn assert_not_reserved(name: &str) -> anyhow::Result<()> {

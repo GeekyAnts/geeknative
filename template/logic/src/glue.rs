@@ -213,6 +213,21 @@ pub fn realtime_take_events() -> String {
     crate::sdk::ws::take_events_json()
 }
 
+#[uniffi::export]
+pub fn location_handle(input_json: String) -> String {
+    crate::sdk::location::handle_json(&input_json)
+}
+
+#[uniffi::export]
+pub fn location_take_events() -> String {
+    crate::sdk::location::take_events_json()
+}
+
+#[uniffi::export]
+pub fn location_reset() -> String {
+    crate::sdk::location::reset_json()
+}
+
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -373,6 +388,21 @@ pub fn realtime_handle(event_json: String, now_ms: f64) -> String {
 #[wasm_bindgen(js_name = realtimeTakeEvents)]
 pub fn realtime_take_events() -> String {
     crate::sdk::ws::take_events_json()
+}
+
+#[wasm_bindgen(js_name = locationHandle)]
+pub fn location_handle(input_json: String) -> String {
+    crate::sdk::location::handle_json(&input_json)
+}
+
+#[wasm_bindgen(js_name = locationTakeEvents)]
+pub fn location_take_events() -> String {
+    crate::sdk::location::take_events_json()
+}
+
+#[wasm_bindgen(js_name = locationReset)]
+pub fn location_reset() -> String {
+    crate::sdk::location::reset_json()
 }
 
 #[derive(Clone, Debug)]

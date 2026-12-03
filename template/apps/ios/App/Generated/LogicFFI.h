@@ -355,6 +355,23 @@ uint64_t uniffi_logic_fn_method_platformstorage_clear(uint64_t ptr
 void uniffi_logic_fn_func_configure_logic_sdk(RustBuffer config, RustBuffer http, RustBuffer storage, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_LOCATION_HANDLE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_LOCATION_HANDLE
+RustBuffer uniffi_logic_fn_func_location_handle(RustBuffer input_json, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_LOCATION_RESET
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_LOCATION_RESET
+RustBuffer uniffi_logic_fn_func_location_reset(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_LOCATION_TAKE_EVENTS
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_LOCATION_TAKE_EVENTS
+RustBuffer uniffi_logic_fn_func_location_take_events(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_REALTIME_HANDLE
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_REALTIME_HANDLE
 RustBuffer uniffi_logic_fn_func_realtime_handle(RustBuffer event_json, int64_t now_ms, RustCallStatus *_Nonnull out_status
@@ -634,6 +651,24 @@ void ffi_logic_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnu
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_CONFIGURE_LOGIC_SDK
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_CONFIGURE_LOGIC_SDK
 uint16_t uniffi_logic_checksum_func_configure_logic_sdk(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_LOCATION_HANDLE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_LOCATION_HANDLE
+uint16_t uniffi_logic_checksum_func_location_handle(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_LOCATION_RESET
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_LOCATION_RESET
+uint16_t uniffi_logic_checksum_func_location_reset(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_LOCATION_TAKE_EVENTS
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_LOCATION_TAKE_EVENTS
+uint16_t uniffi_logic_checksum_func_location_take_events(void
     
 );
 #endif

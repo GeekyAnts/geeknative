@@ -6,6 +6,9 @@ mod runtime;
 mod scan;
 #[cfg(test)]
 #[allow(dead_code)]
+mod location_engine;
+#[cfg(test)]
+#[allow(dead_code)]
 mod ws_engine;
 
 pub use abi::Abi;
