@@ -109,6 +109,30 @@ impl SettingsEffect {
     }
 }
 
+#[derive(uniffi::Object)]
+pub struct SettingsStore {
+    inner: std::sync::Mutex<crate::SettingsStore>,
+}
+
+#[uniffi::export]
+impl SettingsStore {
+    #[uniffi::constructor]
+    pub fn new(stored: Option<String>) -> Self {
+        Self { inner: std::sync::Mutex::new(crate::SettingsStore::new(stored.map(|value| value))) }
+    }
+
+    pub fn state(&self) -> SettingsState {
+        let guard = self.inner.lock().expect("logic store");
+        SettingsState::from_logic(guard.state())
+    }
+
+    pub fn dispatch(&self, action: SettingsAction) -> Vec<SettingsEffect> {
+        let mut guard = self.inner.lock().expect("logic store");
+        guard.dispatch(SettingsAction::into_logic(action)).into_iter().map(|value| SettingsEffect::from_logic(value)).collect()
+    }
+
+}
+
 #[uniffi::export]
 pub fn settings_load(stored: Option<String>) -> SettingsState {
     SettingsState::from_logic(crate::settings_load(stored.map(|value| value)))
@@ -324,6 +348,30 @@ impl SettingsEffect {
             crate::SettingsEffect::PersistAppearance { id } => Self { tag: "PersistAppearance".into(), id: Some(id) },
         }
     }
+}
+
+#[wasm_bindgen]
+pub struct SettingsStore {
+    inner: crate::SettingsStore,
+}
+
+#[wasm_bindgen]
+impl SettingsStore {
+    #[wasm_bindgen(constructor)]
+    pub fn new(stored: Option<String>) -> SettingsStore {
+        Self { inner: crate::SettingsStore::new(stored.map(|value| value)) }
+    }
+
+    #[wasm_bindgen(js_name = state)]
+    pub fn state(&self) -> SettingsState {
+        SettingsState::from_logic(self.inner.state())
+    }
+
+    #[wasm_bindgen(js_name = dispatch)]
+    pub fn dispatch(&mut self, action: SettingsAction) -> Vec<SettingsEffect> {
+        self.inner.dispatch(SettingsAction::into_logic(action)).into_iter().map(|value| SettingsEffect::from_logic(value)).collect()
+    }
+
 }
 
 #[wasm_bindgen(js_name = settingsLoad)]

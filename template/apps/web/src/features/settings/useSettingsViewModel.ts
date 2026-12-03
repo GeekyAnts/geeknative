@@ -1,14 +1,15 @@
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useRouteContext } from '@tanstack/react-router'
-import { useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { AppIdentity } from '#/generated/app'
 import {
   Appearance,
+  SettingsStore,
   appearanceId,
   appearanceOptions,
   selectAppearance as selectAppearanceAction,
   settingsLoad,
-  settingsReduce,
+  type SettingsAction,
   type SettingsEffect,
 } from '#/generated/logic/logic'
 import { strings } from '#/generated/strings'
@@ -36,7 +37,39 @@ export function appearanceLabel(appearance: Appearance) {
   }
 }
 
-/** Performs Settings effects. The next state is whatever `settingsReduce` returned. */
+interface SettingsHandle {
+  readonly appearance: Appearance
+  subscribe: (listener: () => void) => () => void
+  dispatch: (action: SettingsAction) => SettingsEffect[]
+  free: () => void
+}
+
+/** One store for this screen. Listeners are how React hears that `dispatch` changed the snapshot. */
+function createSettingsHandle(stored: string | null): SettingsHandle {
+  const store = new SettingsStore(stored)
+  let appearance = store.state().appearance
+  const listeners = new Set<() => void>()
+  return {
+    get appearance() {
+      return appearance
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    dispatch(action) {
+      const effects = store.dispatch(action)
+      appearance = store.state().appearance
+      for (const listener of listeners) listener()
+      return effects
+    },
+    free() {
+      store.free()
+    },
+  }
+}
+
+/** Performs Settings effects. The next state is whatever the store's `dispatch` stored. */
 async function performEffects(queryClient: QueryClient, repository: SettingsRepository, effects: SettingsEffect[]) {
   for (const effect of effects) {
     if (effect.tag !== 'PersistAppearance' || effect.id == null) {
@@ -50,8 +83,10 @@ async function performEffects(queryClient: QueryClient, repository: SettingsRepo
 /** Applies the appearance everywhere at once (through the shared query), then saves it. */
 export async function selectAppearance(queryClient: QueryClient, repository: SettingsRepository, appearance: Appearance) {
   const stored = queryClient.getQueryData(appearanceQuery(repository).queryKey) ?? null
-  const step = settingsReduce(settingsLoad(stored), selectAppearanceAction(appearance))
-  await performEffects(queryClient, repository, step.effects)
+  const store = new SettingsStore(stored)
+  const effects = store.dispatch(selectAppearanceAction(appearance))
+  store.free()
+  await performEffects(queryClient, repository, effects)
 }
 
 export const notificationsQuery = (repository: NotificationsRepository) =>
@@ -91,14 +126,38 @@ export function useHydrated() {
 export function useSettingsViewModel() {
   const { container } = useRouteContext({ from: '__root__' })
   const queryClient = useQueryClient()
-  const { data } = useStoredAppearance()
+  const { data, isSuccess } = useStoredAppearance()
   const notifications = useQuery(notificationsQuery(container.notificationsRepository))
-  // The server has no localStorage, so it renders settingsLoad(null) and notifications off. Hydrating
-  // with the stored value instead would leave the server's controls in the page, so wait until hydration is done.
   const hydrated = useHydrated()
-  const stored = hydrated ? (data ?? null) : null
-  const appearance = settingsLoad(stored).appearance
   const notificationsEnabled = hydrated ? (notifications.data ?? false) : false
+  // The server has no localStorage, so it renders settingsLoad(null) and notifications off. Hydrating
+  // with the stored value instead would leave the server's controls in the page, so the store is created
+  // only after hydration, from the stored id the query has loaded.
+  const ready = hydrated && isSuccess
+  const handle = useRef<SettingsHandle | null>(null)
+  if (ready && handle.current == null) {
+    handle.current = createSettingsHandle(data ?? null)
+  }
+
+  const appearance = useSyncExternalStore(
+    useCallback(
+      (onStoreChange: () => void) => {
+        const current = handle.current
+        if (!current) return subscribeToNothing()
+        return current.subscribe(onStoreChange)
+      },
+      [ready],
+    ),
+    () => handle.current?.appearance ?? settingsLoad(null).appearance,
+    () => settingsLoad(null).appearance,
+  )
+
+  useEffect(() => {
+    return () => {
+      handle.current?.free()
+      handle.current = null
+    }
+  }, [])
 
   return {
     appearance,
@@ -107,7 +166,12 @@ export function useSettingsViewModel() {
       id: appearanceId(choice),
       label: appearanceLabel(choice),
     })),
-    selectAppearance: (next: Appearance) => selectAppearance(queryClient, container.settingsRepository, next),
+    selectAppearance: (next: Appearance) => {
+      const current = handle.current
+      if (!current) return Promise.resolve()
+      const effects = current.dispatch(selectAppearanceAction(next))
+      return performEffects(queryClient, container.settingsRepository, effects)
+    },
     notificationsEnabled,
     selectNotifications: (enabled: boolean) =>
       selectNotifications(queryClient, container.notificationsRepository, enabled),

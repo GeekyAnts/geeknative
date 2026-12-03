@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::abi::{Abi, Enum, Function, Struct, Type};
+use crate::abi::{Abi, Enum, Function, Method, MethodKind, Object, Struct, Type};
 
 /// Version and dependency pins `make gen` stamps onto an app's logic crate.
 pub struct SdkStamp<'a> {
@@ -139,6 +139,9 @@ fn native_rs(abi: &Abi) -> String {
     for enm in &abi.enums {
         out.push_str(&native_enum(enm));
     }
+    for object in &abi.objects {
+        out.push_str(&native_object(object));
+    }
     for func in &abi.functions {
         out.push_str(&native_fn(func));
     }
@@ -152,6 +155,9 @@ fn web_rs(abi: &Abi) -> String {
     }
     for enm in &abi.enums {
         out.push_str(&web_enum(enm));
+    }
+    for object in &abi.objects {
+        out.push_str(&web_object(object));
     }
     for func in &abi.functions {
         out.push_str(&web_fn(func));
@@ -361,6 +367,127 @@ impl {name} {{
 
 "#,
         name = enm.name
+    )
+}
+
+fn native_object(object: &Object) -> String {
+    let mut methods = String::new();
+    for method in &object.methods {
+        methods.push_str(&native_method(object, method));
+    }
+    format!(
+        r#"#[derive(uniffi::Object)]
+pub struct {name} {{
+    inner: std::sync::Mutex<crate::{name}>,
+}}
+
+#[uniffi::export]
+impl {name} {{
+{methods}}}
+
+"#,
+        name = object.name
+    )
+}
+
+fn native_method(object: &Object, method: &Method) -> String {
+    let args = method
+        .args
+        .iter()
+        .map(|arg| format!("{}: {}", arg.name, rust_ty(&arg.ty)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let call_args = method
+        .args
+        .iter()
+        .map(|arg| call_arg(&arg.name, &arg.ty))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if method.kind == MethodKind::Constructor {
+        let params = if args.is_empty() { String::new() } else { args };
+        return format!(
+            "    #[uniffi::constructor]\n    pub fn new({params}) -> Self {{\n        Self {{ inner: std::sync::Mutex::new(crate::{name}::new({call_args})) }}\n    }}\n\n",
+            name = object.name
+        );
+    }
+    let ret = method
+        .ret
+        .as_ref()
+        .map(|ty| format!(" -> {}", rust_ty(ty)))
+        .unwrap_or_default();
+    let call = format!("guard.{}({call_args})", method.name);
+    let body = match &method.ret {
+        Some(ty) => expr_from(&call, ty),
+        None => call,
+    };
+    let binding = if method.kind == MethodKind::Mut { "let mut guard" } else { "let guard" };
+    format!(
+        "    pub fn {name}(&self{args_tail}){ret} {{\n        {binding} = self.inner.lock().expect(\"logic store\");\n        {body}\n    }}\n\n",
+        name = method.name,
+        args_tail = if args.is_empty() { String::new() } else { format!(", {args}") }
+    )
+}
+
+fn web_object(object: &Object) -> String {
+    let mut methods = String::new();
+    for method in &object.methods {
+        methods.push_str(&web_method(object, method));
+    }
+    format!(
+        r#"#[wasm_bindgen]
+pub struct {name} {{
+    inner: crate::{name},
+}}
+
+#[wasm_bindgen]
+impl {name} {{
+{methods}}}
+
+"#,
+        name = object.name
+    )
+}
+
+fn web_method(object: &Object, method: &Method) -> String {
+    let args = method
+        .args
+        .iter()
+        .map(|arg| format!("{}: {}", arg.name, wasm_ty(&arg.ty)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let call_args = method
+        .args
+        .iter()
+        .map(|arg| call_arg(&arg.name, &arg.ty))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if method.kind == MethodKind::Constructor {
+        return format!(
+            "    #[wasm_bindgen(constructor)]\n    pub fn new({args}) -> {name} {{\n        Self {{ inner: crate::{name}::new({call_args}) }}\n    }}\n\n",
+            name = object.name
+        );
+    }
+    let recv = match method.kind {
+        MethodKind::Mut => "&mut self",
+        MethodKind::Ref | MethodKind::Constructor => "&self",
+    };
+    let call = format!("self.inner.{}({call_args})", method.name);
+    let (ret, body) = match &method.ret {
+        Some(Type::Result { ok, err }) => (
+            format!(" -> Result<{}, JsValue>", wasm_ty(ok)),
+            format!(
+                "{call}.map(|value| {}).map_err(|err| JsValue::from_str(&format!(\"{{:?}}\", {err}::from_logic(err))))",
+                expr_from("value", ok)
+            ),
+        ),
+        Some(ty) => (format!(" -> {}", wasm_ty(ty)), expr_from(&call, ty)),
+        None => (String::new(), call),
+    };
+    let args_tail = if args.is_empty() { String::new() } else { format!(", {args}") };
+    format!(
+        "    #[wasm_bindgen(js_name = {js})]\n    pub fn {name}({recv}{args_tail}){ret} {{\n        {body}\n    }}\n\n",
+        js = js_name(&method.name),
+        name = method.name
     )
 }
 
@@ -813,5 +940,29 @@ mod tests {
         assert!(next.contains("wasm-bindgen = \"=0.2.131\""));
         assert!(next.contains("logic-sdk = \"0.2.0\""));
         assert_eq!(next.matches("logic-sdk").count(), 1);
+    }
+
+    #[test]
+    fn exports_a_store_as_an_object() {
+        let abi = crate::scan::scan_file(
+            r#"
+            pub struct Counter { value: i32 }
+            impl Counter {
+                pub fn new(value: i32) -> Self { Self { value } }
+                pub fn state(&self) -> i32 { self.value }
+                pub fn dispatch(&mut self, value: i32) { self.value = value; }
+            }
+            "#,
+        )
+        .unwrap();
+        let glue = glue_rs(&abi, "0.1.0");
+        assert!(glue.contains("#[derive(uniffi::Object)]"));
+        assert!(glue.contains("pub fn state(&self) -> i32"));
+        assert!(glue.contains("let guard = self.inner.lock()"));
+        assert!(glue.contains("pub fn dispatch(&self, value: i32)"));
+        assert!(glue.contains("let mut guard = self.inner.lock()"));
+        assert!(glue.contains("crate::Counter::new(value)"));
+        assert!(glue.contains("#[wasm_bindgen(constructor)]"));
+        assert!(glue.contains("pub fn dispatch(&mut self, value: i32)"));
     }
 }
