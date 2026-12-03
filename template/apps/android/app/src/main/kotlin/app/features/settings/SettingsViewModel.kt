@@ -6,15 +6,17 @@ import app.generated.Appearance
 import app.generated.AppIdentity
 import app.generated.SettingsEffect
 import app.generated.SettingsState
+import app.generated.SettingsStore
 import app.generated.appearanceOptions
 import app.generated.selectAppearance as selectAppearanceAction
 import app.generated.settingsLoad
-import app.generated.settingsReduce
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class SettingsUiState(
     val appearance: Appearance,
@@ -23,21 +25,41 @@ data class SettingsUiState(
     val build: Int = AppIdentity.BUILD,
 )
 
-/** Renders Settings state from Rust and performs its effects. */
+/** Owns the Rust Settings store, publishes its snapshot, and performs its effects. */
 class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
-    val uiState: StateFlow<SettingsUiState> = repository.storedAppearance
-        .map { settingsUiState(settingsLoad(it.id)) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), settingsUiState(settingsLoad(null)))
+    private var store: SettingsStore? = null
+    private val gate = Mutex()
+    private val snapshot = MutableStateFlow(settingsUiState(settingsLoad(null)))
+    val uiState: StateFlow<SettingsUiState> = snapshot.asStateFlow()
+
+    init {
+        viewModelScope.launch { seed() }
+    }
+
+    /** DataStore emits after launch. The first caller creates the store from that id. */
+    private suspend fun seed(): SettingsStore = gate.withLock {
+        store ?: SettingsStore(repository.storedAppearance.first().id).also {
+            store = it
+            snapshot.value = settingsUiState(it.state())
+        }
+    }
 
     fun selectAppearance(appearance: Appearance) {
-        val step = settingsReduce(SettingsState(uiState.value.appearance), selectAppearanceAction(appearance))
         viewModelScope.launch {
-            step.effects.forEach { effect ->
+            val current = seed()
+            val effects = current.dispatch(selectAppearanceAction(appearance))
+            snapshot.value = settingsUiState(current.state())
+            effects.forEach { effect ->
                 when (effect) {
                     is SettingsEffect.PersistAppearance -> repository.setStoredAppearance(effect.id)
                 }
             }
         }
+    }
+
+    override fun onCleared() {
+        store?.destroy()
+        store = null
     }
 }
 

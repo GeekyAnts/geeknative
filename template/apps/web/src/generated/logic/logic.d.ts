@@ -39,6 +39,14 @@ export class SettingsStep {
     readonly state: SettingsState;
 }
 
+export class SettingsStore {
+    free(): void;
+    [Symbol.dispose](): void;
+    dispatch(action: SettingsAction): SettingsEffect[];
+    constructor(stored?: string | null);
+    state(): SettingsState;
+}
+
 export function appearanceId(appearance: Appearance): string;
 
 export function appearanceIsDark(appearance: Appearance, system_is_dark: boolean): boolean;

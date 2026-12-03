@@ -244,6 +244,31 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_SETTINGSSTORE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_SETTINGSSTORE
+uint64_t uniffi_logic_fn_clone_settingsstore(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FREE_SETTINGSSTORE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FREE_SETTINGSSTORE
+void uniffi_logic_fn_free_settingsstore(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CONSTRUCTOR_SETTINGSSTORE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CONSTRUCTOR_SETTINGSSTORE_NEW
+uint64_t uniffi_logic_fn_constructor_settingsstore_new(RustBuffer stored, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_SETTINGSSTORE_DISPATCH
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_SETTINGSSTORE_DISPATCH
+RustBuffer uniffi_logic_fn_method_settingsstore_dispatch(uint64_t ptr, RustBuffer action, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_SETTINGSSTORE_STATE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_SETTINGSSTORE_STATE
+RustBuffer uniffi_logic_fn_method_settingsstore_state(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_APPEARANCE_ID
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_APPEARANCE_ID
 RustBuffer uniffi_logic_fn_func_appearance_id(RustBuffer appearance, RustCallStatus *_Nonnull out_status
@@ -568,6 +593,24 @@ uint16_t uniffi_logic_checksum_func_settings_load(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_REDUCE
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_REDUCE
 uint16_t uniffi_logic_checksum_func_settings_reduce(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_SETTINGSSTORE_DISPATCH
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_SETTINGSSTORE_DISPATCH
+uint16_t uniffi_logic_checksum_method_settingsstore_dispatch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_SETTINGSSTORE_STATE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_SETTINGSSTORE_STATE
+uint16_t uniffi_logic_checksum_method_settingsstore_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_CONSTRUCTOR_SETTINGSSTORE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_CONSTRUCTOR_SETTINGSSTORE_NEW
+uint16_t uniffi_logic_checksum_constructor_settingsstore_new(void
     
 );
 #endif

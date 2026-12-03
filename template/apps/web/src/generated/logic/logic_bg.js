@@ -196,6 +196,50 @@ export class SettingsStep {
 }
 if (Symbol.dispose) SettingsStep.prototype[Symbol.dispose] = SettingsStep.prototype.free;
 
+export class SettingsStore {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SettingsStoreFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_settingsstore_free(ptr, 0);
+    }
+    /**
+     * @param {SettingsAction} action
+     * @returns {SettingsEffect[]}
+     */
+    dispatch(action) {
+        _assertClass(action, SettingsAction);
+        var ptr0 = action.__destroy_into_raw();
+        const ret = wasm.settingsstore_dispatch(this.__wbg_ptr, ptr0);
+        var v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
+     * @param {string | null} [stored]
+     */
+    constructor(stored) {
+        var ptr0 = isLikeNone(stored) ? 0 : passStringToWasm0(stored, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.settingsstore_new(ptr0, len0);
+        this.__wbg_ptr = ret;
+        SettingsStoreFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {SettingsState}
+     */
+    state() {
+        const ret = wasm.settingsstore_state(this.__wbg_ptr);
+        return SettingsState.__wrap(ret);
+    }
+}
+if (Symbol.dispose) SettingsStore.prototype[Symbol.dispose] = SettingsStore.prototype.free;
+
 /**
  * @param {Appearance} appearance
  * @returns {string}
@@ -310,6 +354,9 @@ const SettingsStateFinalization = (typeof FinalizationRegistry === 'undefined')
 const SettingsStepFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_settingsstep_free(ptr, 1));
+const SettingsStoreFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_settingsstore_free(ptr, 1));
 
 function addToExternrefTable0(obj) {
     const idx = wasm.__externref_table_alloc();
