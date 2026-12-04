@@ -23,7 +23,7 @@ export function Hero() {
               <span>v0.1</span>
             </p>
           </Reveal>
-          <Reveal as="h1" className="mt-6 text-[clamp(2.55rem,0.6rem+5.3vw,6rem)] font-[760] leading-[0.94] tracking-[-0.038em] wide lg:mt-8">
+          <Reveal as="h1" className="mt-6 text-[clamp(2.55rem,0.6rem+5.3vw,6rem)] font-[760] leading-[1.12] tracking-[-0.038em] wide lg:mt-8">
             <Words text="One prompt." />{" "}
             <span className="whitespace-nowrap">
               <Words text="Three native" start={2} />
