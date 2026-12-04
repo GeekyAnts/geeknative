@@ -44,7 +44,7 @@ It is a strong choice when native quality matters, when you need new platform fe
 ## Try it
 
 ```sh
-npm create geeknative@latest my-app -- --name "My App" --id com.acme.myapp
+npm create geeknative@latest my-app
 cd my-app
 make doctor
 make check
