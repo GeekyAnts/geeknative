@@ -134,8 +134,6 @@ html.js .reveal.is-in {
      word used to get cut off or covered when this box was overflow:hidden. */
   overflow: clip;
   overflow-clip-margin: 0.4em;
-  /* Keeps the following space off the last glyph. Negative tracking used to pull it onto g. */
-  padding-right: 0.08em;
 }
 @supports not (overflow-clip-margin: 0.4em) {
   .words .word {
@@ -172,7 +170,6 @@ html.js .reveal:has(> .words:only-child) {
 
 /* Scroll-scrubbed words: each fades in as --p passes its threshold --t. */
 .scrub > span {
-  padding-right: 0.08em;
   opacity: clamp(0.13, calc((var(--p) - var(--t)) * 9 + 0.13), 1);
   transition: opacity 0.2s linear;
 }
