@@ -147,6 +147,7 @@ export class GeekNativeLocation {
     this.ensure()
     if (!this.available()) throw new LocationException("provider_unavailable", "geolocation is unavailable outside a secure context")
     const requestId = crypto.randomUUID()
+    const facts = await this.deviceFacts()
     return new Promise((resolve, reject) => {
       const done = (event: EngineEvent) => {
         if (event.requestId !== requestId) return false
@@ -165,6 +166,7 @@ export class GeekNativeLocation {
         protocol: 1,
         kind: "get_current_location",
         requestId,
+        ...facts,
         options: { accuracy: options.accuracy ?? "balanced", timeoutMs: options.timeoutMs ?? 15000, maximumAgeMs: options.maximumAgeMs ?? 0 },
       }))
     })
@@ -179,6 +181,7 @@ export class GeekNativeLocation {
       protocol: 1,
       kind: "start_tracking",
       sessionId,
+      ...this.syncFacts(),
       options: { accuracy: options.accuracy ?? "balanced", distanceInterval: options.distanceInterval ?? 0, timeoutMs: 0 },
     }))
     return { remove: () => this.stop(sessionId) }
@@ -205,6 +208,25 @@ export class GeekNativeLocation {
   private freshFix(): GeoLocation | null {
     if (!this.recentFix || Date.now() - this.recentFixAt > 120_000) return null
     return this.recentFix
+  }
+
+  private syncFacts(): Record<string, unknown> {
+    return { provider: this.available() ? "available" : "unavailable" }
+  }
+
+  private async deviceFacts(): Promise<Record<string, unknown>> {
+    let permission: { status: string; canAskAgain: boolean; precise: boolean } = { status: "unknown", canAskAgain: true, precise: false }
+    const permissions = typeof navigator !== "undefined" ? navigator.permissions : undefined
+    if (permissions?.query) {
+      try {
+        const status = await permissions.query({ name: "geolocation" })
+        if (status.state === "granted") permission = { status: "granted", canAskAgain: true, precise: true }
+        else if (status.state === "denied") permission = { status: "denied", canAskAgain: false, precise: false }
+      } catch {
+        permission = { status: "unknown", canAskAgain: true, precise: false }
+      }
+    }
+    return { ...this.syncFacts(), permission }
   }
 
   private stop(sessionId: string) {

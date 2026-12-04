@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import org.json.JSONObject
 /**
  * Foreground location for the app. Create one instance, [attach] it from `Activity.onCreate`,
  * then request permission and read a position. The shared Rust engine stays behind this type.
@@ -86,7 +87,16 @@ class GeekNativeLocation internal constructor(
         fun create(context: Context): GeekNativeLocation {
             current?.takeIf { !it.disposed }?.let { return it }
             val source = AndroidLocationProvider(context, sink)
-            val client = LocationEngineClient(JnaLocationBridge(), source, DelegatingGateway { permissions ?: MissingPermissionGateway(sink) })
+            val client = LocationEngineClient(
+                JnaLocationBridge(),
+                source,
+                DelegatingGateway { permissions ?: MissingPermissionGateway(sink) },
+                device = object : DeviceReport {
+                    override fun permission() = permissions?.snapshot()
+                        ?: JSONObject().put("status", "denied").put("canAskAgain", true).put("precise", false)
+                    override fun provider() = source.providerStatus()
+                },
+            )
             sink.client = client
             client.initialize()
             return GeekNativeLocation(client) { permissions?.check() ?: LocationPermission(false, LocationPermissionAccuracy.NONE, true) }

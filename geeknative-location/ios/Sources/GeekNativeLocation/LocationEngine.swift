@@ -52,6 +52,7 @@ final class LocationEngineClient: LocationSink {
     private let bridge: LocationBridge
     private let source: LocationSource
     private let permissions: PermissionGateway
+    private let facts: @MainActor () -> [String: Any]
     private let lock = NSLock()
     private var depth = 0
     private var disposed = false
@@ -63,10 +64,11 @@ final class LocationEngineClient: LocationSink {
     private var watchListener: ((LocationResult) -> Void)?
     private var leftover: LocationException?
 
-    init(bridge: LocationBridge, source: LocationSource, permissions: PermissionGateway) {
+    init(bridge: LocationBridge, source: LocationSource, permissions: PermissionGateway, facts: @escaping @MainActor () -> [String: Any] = { [:] }) {
         self.bridge = bridge
         self.source = source
         self.permissions = permissions
+        self.facts = facts
     }
 
     func initialize() {
@@ -78,7 +80,7 @@ final class LocationEngineClient: LocationSink {
         let requestId = UUID().uuidString
         return try await withCheckedThrowingContinuation { continuation in
             permissionWaiters[requestId] = continuation
-            cycle(input("request_permission", ["requestId": requestId]))
+            cycle(stated("request_permission", ["requestId": requestId]))
         }
     }
 
@@ -96,7 +98,7 @@ final class LocationEngineClient: LocationSink {
         let requestId = UUID().uuidString
         return try await withCheckedThrowingContinuation { continuation in
             currentWaiters[requestId] = continuation
-            cycle(input("get_current_location", [
+            cycle(stated("get_current_location", [
                 "requestId": requestId,
                 "options": optionsObject(options),
             ]))
@@ -108,7 +110,7 @@ final class LocationEngineClient: LocationSink {
         let requestId = UUID().uuidString
         return try await withCheckedThrowingContinuation { continuation in
             lastKnownWaiters[requestId] = continuation
-            cycle(input("get_last_known", ["requestId": requestId]))
+            cycle(stated("get_last_known", ["requestId": requestId]))
         }
     }
 
@@ -121,7 +123,7 @@ final class LocationEngineClient: LocationSink {
         let sessionId = UUID().uuidString
         watchSession = sessionId
         watchListener = listener
-        cycle(input("start_tracking", ["sessionId": sessionId, "options": optionsObject(options)]))
+        cycle(stated("start_tracking", ["sessionId": sessionId, "options": optionsObject(options)]))
         return LocationSubscription { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -354,6 +356,12 @@ final class LocationEngineClient: LocationSink {
         if !options.distanceInterval.isFinite || options.distanceInterval < 0 {
             throw LocationException(code: .invalidConfiguration, message: "location options are invalid")
         }
+    }
+
+    private func stated(_ kind: String, _ fields: [String: Any] = [:]) -> String {
+        var object = facts()
+        for (key, value) in fields { object[key] = value }
+        return input(kind, object)
     }
 
     private func input(_ kind: String, _ fields: [String: Any] = [:]) -> String {

@@ -144,6 +144,26 @@ extension IOSLocationProvider: @MainActor CLLocationManagerDelegate {
         sink?.onPermission(requestId: requestId, status: wire, canAskAgain: permission.canAskAgain, precise: permission.accuracy == .precise)
     }
 
+    func deviceSnapshot() -> [String: Any] {
+        let status = manager.authorizationStatus
+        let permission = mapPermission(status)
+        let wire: String
+        switch status {
+        case .authorizedAlways, .authorizedWhenInUse: wire = "granted"
+        case .restricted: wire = "restricted"
+        case .notDetermined: wire = "unknown"
+        default: wire = "denied"
+        }
+        return [
+            "permission": [
+                "status": wire,
+                "canAskAgain": permission.canAskAgain,
+                "precise": permission.accuracy == .precise,
+            ],
+            "provider": CLLocationManager.locationServicesEnabled() ? "available" : "disabled",
+        ]
+    }
+
     private func mapPermission(_ status: CLAuthorizationStatus) -> LocationPermission {
         switch status {
         case .authorizedAlways, .authorizedWhenInUse:

@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import java.lang.ref.WeakReference
+import org.json.JSONObject
 
 /**
  * Permission UI stays on the Activity that registered the launcher.
@@ -18,6 +19,7 @@ internal class LocationPermissionManager private constructor(
 ) : PermissionGateway {
     private val activityRef = WeakReference(activity)
     private var requestId: String? = null
+    private var asked = false
     private val launcher = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val id = requestId ?: return@registerForActivityResult
         requestId = null
@@ -40,6 +42,7 @@ internal class LocationPermissionManager private constructor(
             return
         }
         this.requestId = requestId
+        asked = true
         launcher.launch(
             arrayOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
@@ -62,6 +65,15 @@ internal class LocationPermissionManager private constructor(
             },
             canAskAgain = canAskAgain,
         )
+    }
+
+    fun snapshot(): JSONObject {
+        val permission = check()
+        val canAskAgain = permission.granted || permission.canAskAgain || !asked
+        return JSONObject()
+            .put("status", if (permission.granted) "granted" else "denied")
+            .put("canAskAgain", canAskAgain)
+            .put("precise", permission.accuracy == LocationPermissionAccuracy.PRECISE)
     }
 
     private fun ComponentActivity.has(permission: String): Boolean =

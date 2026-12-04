@@ -14,7 +14,7 @@ public final class GeekNativeLocation {
         let sink = ForwardingSink()
         let provider = IOSLocationProvider(sink: sink)
         let permissions = CoreLocationPermissionGateway(provider: provider)
-        let client = LocationEngineClient(bridge: CLocationBridge(), source: provider, permissions: permissions)
+        let client = LocationEngineClient(bridge: CLocationBridge(), source: provider, permissions: permissions, facts: { provider.deviceSnapshot() })
         sink.client = client
         self.client = client
         self.permissionCheck = { provider.authorization() }

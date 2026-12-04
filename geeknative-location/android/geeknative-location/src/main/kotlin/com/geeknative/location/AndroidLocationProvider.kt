@@ -218,6 +218,8 @@ internal class AndroidLocationProvider(
             .maxByOrNull { it.time }
     }
 
+    internal fun providerStatus(): String = if (servicesEnabled()) "available" else "disabled"
+
     private fun lastKnown(): Location? =
         listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
             .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }

@@ -11,10 +11,23 @@ import org.json.JSONObject
  * One pass around the location engine: input, actions, native work, events, public result.
  * The Rust mutex is released before any platform call or listener runs.
  */
+internal interface DeviceReport {
+    fun permission(): JSONObject
+    fun provider(): String
+
+    companion object {
+        val EMPTY: DeviceReport = object : DeviceReport {
+            override fun permission() = JSONObject()
+            override fun provider() = ""
+        }
+    }
+}
+
 internal class LocationEngineClient(
     private val bridge: LocationBridge,
     private val source: LocationSource,
     private val permissions: PermissionGateway,
+    private val device: DeviceReport = DeviceReport.EMPTY,
 ) : LocationSink {
     private val lock = Any()
     private var depth = 0
@@ -37,7 +50,7 @@ internal class LocationEngineClient(
             fail = { error -> if (continuation.isActive) continuation.resumeWithException(error) },
         )
         continuation.invokeOnCancellation { cycle(input("cancel_request") { put("requestId", requestId) }) }
-        cycle(input("request_permission") { put("requestId", requestId) })
+        cycle(stated("request_permission") { put("requestId", requestId) })
     }
 
     fun publishPermission(permission: LocationPermission) {
@@ -57,7 +70,7 @@ internal class LocationEngineClient(
             fail = { error -> if (continuation.isActive) continuation.resumeWithException(error) },
         )
         continuation.invokeOnCancellation { cycle(input("cancel_request") { put("requestId", requestId) }) }
-        cycle(input("get_current_location") {
+        cycle(stated("get_current_location") {
             put("requestId", requestId)
             put("options", optionsJson(options))
         })
@@ -71,7 +84,7 @@ internal class LocationEngineClient(
             fail = { error -> if (continuation.isActive) continuation.resumeWithException(error) },
         )
         continuation.invokeOnCancellation { cycle(input("cancel_request") { put("requestId", requestId) }) }
-        cycle(input("get_last_known") { put("requestId", requestId) })
+        cycle(stated("get_last_known") { put("requestId", requestId) })
     }
 
     fun watch(options: LocationOptions, listener: (LocationResult) -> Unit): LocationSubscription {
@@ -83,7 +96,7 @@ internal class LocationEngineClient(
         val sessionId = newId()
         watchSession = sessionId
         watchListener = listener
-        cycle(input("start_tracking") {
+        cycle(stated("start_tracking") {
             put("sessionId", sessionId)
             put("options", optionsJson(options))
         })
@@ -308,6 +321,15 @@ internal class LocationEngineClient(
             throw LocationException(LocationErrorCode.INVALID_CONFIGURATION, "location options are invalid")
         }
     }
+
+    private fun stated(kind: String, fill: JSONObject.() -> Unit = {}): String =
+        input(kind) {
+            val permission = device.permission()
+            if (permission.length() > 0) put("permission", permission)
+            val provider = device.provider()
+            if (provider.isNotEmpty()) put("provider", provider)
+            fill()
+        }
 
     private fun input(kind: String, fill: JSONObject.() -> Unit = {}): String =
         JSONObject().apply {

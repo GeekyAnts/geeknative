@@ -88,6 +88,14 @@ struct Tracking {
     started: bool,
 }
 
+/// Device state the host read before this call. Absent fields leave the engine cache alone.
+#[derive(Clone, Debug, Default)]
+struct Facts {
+    permission: Option<Permission>,
+    can_ask_again: Option<bool>,
+    provider: Option<Provider>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Action {
@@ -167,13 +175,13 @@ impl Event {
 }
 
 #[derive(Clone, Debug)]
-pub enum Input {
+pub(crate) enum Input {
     Initialize,
-    RequestPermission { request_id: String },
-    StartTracking { session_id: String, options: Options },
+    RequestPermission { request_id: String, facts: Facts },
+    StartTracking { session_id: String, options: Options, facts: Facts },
     StopTracking { session_id: Option<String> },
-    GetCurrentLocation { request_id: String, options: Options },
-    GetLastKnown { request_id: String },
+    GetCurrentLocation { request_id: String, options: Options, facts: Facts },
+    GetLastKnown { request_id: String, facts: Facts },
     UpdateConfig { options: Options },
     CancelRequest { request_id: String },
     PermissionChanged {
@@ -213,6 +221,7 @@ pub struct Engine {
     initialized: bool,
     foreground: bool,
     permission: Permission,
+    can_ask_again: bool,
     provider: Provider,
     pending: BTreeMap<String, Pending>,
     tracking: Option<Tracking>,
@@ -226,6 +235,7 @@ impl Engine {
             initialized: false,
             foreground: true,
             permission: Permission::Unknown,
+            can_ask_again: true,
             provider: Provider::Unknown,
             pending: BTreeMap::new(),
             tracking: None,
@@ -233,7 +243,7 @@ impl Engine {
         }
     }
 
-    pub fn handle(&mut self, input: Input) -> Vec<Action> {
+    pub(crate) fn handle(&mut self, input: Input) -> Vec<Action> {
         if !self.initialized && !matches!(input, Input::Initialize | Input::Reset) {
             return vec![self.error(None, None, "internal", "location engine is not initialized", None)];
         }
@@ -244,10 +254,10 @@ impl Engine {
                 Vec::new()
             }
             Input::Reset => self.reset_state(),
-            Input::RequestPermission { request_id } => self.request_permission(request_id),
-            Input::GetCurrentLocation { request_id, options } => self.begin_fix(request_id, options, PendingKind::Current),
-            Input::GetLastKnown { request_id } => self.begin_fix(request_id, default_options(true), PendingKind::LastKnown),
-            Input::StartTracking { session_id, options } => self.start_tracking(session_id, options),
+            Input::RequestPermission { request_id, facts } => self.request_permission(request_id, facts),
+            Input::GetCurrentLocation { request_id, options, facts } => self.begin_fix(request_id, options, PendingKind::Current, facts),
+            Input::GetLastKnown { request_id, facts } => self.begin_fix(request_id, default_options(true), PendingKind::LastKnown, facts),
+            Input::StartTracking { session_id, options, facts } => self.start_tracking(session_id, options, facts),
             Input::StopTracking { session_id } => self.stop_tracking(session_id, "stopped"),
             Input::UpdateConfig { options } => self.update_config(options),
             Input::CancelRequest { request_id } => self.cancel_request(request_id),
@@ -314,6 +324,7 @@ impl Engine {
         }
         self.pending.clear();
         self.permission = Permission::Unknown;
+        self.can_ask_again = true;
         self.provider = Provider::Unknown;
         self.foreground = true;
         self.initialized = false;
@@ -321,13 +332,14 @@ impl Engine {
         actions
     }
 
-    fn request_permission(&mut self, request_id: String) -> Vec<Action> {
+    fn request_permission(&mut self, request_id: String, facts: Facts) -> Vec<Action> {
         if request_id.is_empty() {
             return vec![self.error(None, None, "invalid_configuration", "requestId is required", None)];
         }
         if self.pending.contains_key(&request_id) {
             return vec![self.error(Some(request_id), None, "invalid_configuration", "requestId is already in use", None)];
         }
+        self.apply_facts(facts);
         if let Permission::Granted { precise } = self.permission {
             return vec![self.permission_event(Some(request_id), "granted", true, precise)];
         }
@@ -352,7 +364,7 @@ impl Engine {
         }]
     }
 
-    fn begin_fix(&mut self, request_id: String, options: Options, kind: PendingKind) -> Vec<Action> {
+    fn begin_fix(&mut self, request_id: String, options: Options, kind: PendingKind, facts: Facts) -> Vec<Action> {
         if request_id.is_empty() {
             return vec![self.error(None, None, "invalid_configuration", "requestId is required", None)];
         }
@@ -362,6 +374,7 @@ impl Engine {
         if let Err(message) = validate_options(&options) {
             return vec![self.error(Some(request_id), None, "invalid_configuration", &message, None)];
         }
+        self.apply_facts(facts);
         if let Some(code) = self.provider_block() {
             return vec![self.error(Some(request_id), None, code, provider_message(code), None)];
         }
@@ -395,7 +408,7 @@ impl Engine {
         vec![action]
     }
 
-    fn start_tracking(&mut self, session_id: String, options: Options) -> Vec<Action> {
+    fn start_tracking(&mut self, session_id: String, options: Options, facts: Facts) -> Vec<Action> {
         if session_id.is_empty() {
             return vec![self.error(None, None, "invalid_configuration", "sessionId is required", None)];
         }
@@ -414,6 +427,7 @@ impl Engine {
                 Some(current.session_id.clone()),
             )];
         }
+        self.apply_facts(facts);
         if let Some(code) = self.provider_block() {
             return vec![self.error(None, Some(session_id), code, provider_message(code), None)];
         }
@@ -506,6 +520,7 @@ impl Engine {
             }
         };
         self.permission = permission;
+        self.can_ask_again = can_ask_again;
         let mut actions = vec![self.permission_event(request_id.clone(), status, can_ask_again, precise)];
         if let Some(id) = request_id.clone() {
             if self.pending.get(&id).is_some_and(|pending| pending.kind == PendingKind::Permission) {
@@ -617,9 +632,14 @@ impl Engine {
                 return Vec::new();
             }
             if let Some(code) = code {
+                self.note_failure(&code);
                 self.pending.remove(&id);
                 let message = message.unwrap_or_else(|| code.clone());
-                return vec![self.error(Some(id), None, &code, &message, None)];
+                let mut actions = vec![self.error(Some(id), None, &code, &message, None)];
+                if code == "location_services_disabled" {
+                    actions.extend(self.halt_tracking());
+                }
+                return actions;
             }
             let Some(raw) = location else {
                 self.pending.remove(&id);
@@ -649,6 +669,7 @@ impl Engine {
         }
         let session = tracking.session_id.clone();
         if let Some(code) = code {
+            self.note_failure(&code);
             let message = message.unwrap_or_else(|| code.clone());
             if code == "invalid_location" || code == "timeout" {
                 return vec![self.error(None, Some(session), &code, &message, None)];
@@ -720,6 +741,28 @@ impl Engine {
 
     fn permission_granted(&self) -> bool {
         matches!(self.permission, Permission::Granted { .. })
+    }
+
+    fn note_failure(&mut self, code: &str) {
+        if code == "permission_denied" {
+            self.permission = Permission::Denied { can_ask_again: true };
+            self.can_ask_again = true;
+        }
+        if code == "location_services_disabled" {
+            self.provider = Provider::Disabled;
+        }
+    }
+
+    fn apply_facts(&mut self, facts: Facts) {
+        if let Some(permission) = facts.permission {
+            self.permission = permission;
+        }
+        if let Some(can_ask_again) = facts.can_ask_again {
+            self.can_ask_again = can_ask_again;
+        }
+        if let Some(provider) = facts.provider {
+            self.provider = provider;
+        }
     }
 
     fn provider_block(&self) -> Option<&'static str> {
@@ -972,7 +1015,7 @@ fn as_u64(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| value.as_i64().filter(|n| *n >= 0).map(|n| n as u64))
 }
 
-pub fn parse_input(raw: &str) -> Result<Input, String> {
+pub(crate) fn parse_input(raw: &str) -> Result<Input, String> {
     let value: Value = serde_json::from_str(raw).map_err(|_| "malformed json".to_string())?;
     if let Some(protocol) = value.get("protocol").and_then(as_u64) {
         if protocol != PROTOCOL as u64 {
@@ -985,15 +1028,23 @@ pub fn parse_input(raw: &str) -> Result<Input, String> {
     match kind {
         "initialize" => Ok(Input::Initialize),
         "reset" => Ok(Input::Reset),
-        "request_permission" => Ok(Input::RequestPermission { request_id }),
+        "request_permission" => Ok(Input::RequestPermission {
+            request_id,
+            facts: parse_facts(&value)?,
+        }),
         "get_current_location" => Ok(Input::GetCurrentLocation {
             request_id,
             options: parse_options(&value, true)?,
+            facts: parse_facts(&value)?,
         }),
-        "get_last_known" => Ok(Input::GetLastKnown { request_id }),
+        "get_last_known" => Ok(Input::GetLastKnown {
+            request_id,
+            facts: parse_facts(&value)?,
+        }),
         "start_tracking" => Ok(Input::StartTracking {
             session_id: session_id.unwrap_or_default(),
             options: parse_options(&value, false)?,
+            facts: parse_facts(&value)?,
         }),
         "stop_tracking" => Ok(Input::StopTracking { session_id }),
         "update_config" => Ok(Input::UpdateConfig { options: parse_options(&value, false)? }),
@@ -1053,6 +1104,33 @@ fn parse_options(value: &Value, one_shot: bool) -> Result<Options, String> {
     }
     validate_options(&options)?;
     Ok(options)
+}
+
+fn parse_facts(value: &Value) -> Result<Facts, String> {
+    let mut facts = Facts::default();
+    if let Some(status) = value.get("provider").and_then(Value::as_str) {
+        facts.provider = Some(match status {
+            "available" => Provider::Available,
+            "disabled" => Provider::Disabled,
+            "unavailable" => Provider::Unavailable,
+            "unknown" => Provider::Unknown,
+            other => return Err(format!("unsupported provider status {other}")),
+        });
+    }
+    if let Some(permission) = value.get("permission").filter(|item| !item.is_null()) {
+        let status = permission.get("status").and_then(Value::as_str).unwrap_or("unknown");
+        let can_ask_again = permission.get("canAskAgain").and_then(Value::as_bool).unwrap_or(true);
+        let precise = permission.get("precise").and_then(Value::as_bool).unwrap_or(false);
+        facts.can_ask_again = Some(can_ask_again);
+        facts.permission = Some(match status {
+            "granted" => Permission::Granted { precise },
+            "denied" => Permission::Denied { can_ask_again },
+            "restricted" => Permission::Restricted,
+            "unknown" | "prompt" => Permission::Unknown,
+            other => return Err(format!("unsupported permission status {other}")),
+        });
+    }
+    Ok(facts)
 }
 
 fn with_engine<T>(body: impl FnOnce(&mut Engine) -> T) -> T {
@@ -1153,6 +1231,7 @@ mod tests {
         let actions = engine.handle(Input::GetCurrentLocation {
             request_id: "r1".into(),
             options: default_options(true),
+            facts: Facts::default(),
         });
         assert_eq!(codes(&actions), vec!["internal"]);
         assert!(engine.handle(Input::Initialize).is_empty());
@@ -1162,7 +1241,7 @@ mod tests {
     fn permission_request_then_grant() {
         let mut engine = Engine::new();
         engine.handle(Input::Initialize);
-        let actions = engine.handle(Input::RequestPermission { request_id: "p1".into() });
+        let actions = engine.handle(Input::RequestPermission { request_id: "p1".into(), facts: Facts::default() });
         assert_eq!(codes(&actions), vec!["requestPermission"]);
         let granted = engine.handle(Input::PermissionChanged {
             request_id: Some("p1".into()),
@@ -1182,6 +1261,7 @@ mod tests {
         engine.handle(Input::GetCurrentLocation {
             request_id: "r1".into(),
             options: default_options(true),
+            facts: Facts::default(),
         });
         let actions = engine.handle(Input::PermissionChanged {
             request_id: Some("r1".into()),
@@ -1200,6 +1280,7 @@ mod tests {
         let actions = engine.handle(Input::GetCurrentLocation {
             request_id: "r1".into(),
             options: default_options(true),
+            facts: Facts::default(),
         });
         assert_eq!(codes(&actions), vec!["provider_unavailable"]);
     }
@@ -1210,10 +1291,12 @@ mod tests {
         let first = engine.handle(Input::GetCurrentLocation {
             request_id: "a".into(),
             options: default_options(true),
+            facts: Facts::default(),
         });
         let second = engine.handle(Input::GetCurrentLocation {
             request_id: "b".into(),
             options: default_options(true),
+            facts: Facts::default(),
         });
         let Action::GetCurrentLocation { generation: first_gen, .. } = &first[0] else { panic!("first") };
         let Action::GetCurrentLocation { generation: second_gen, .. } = &second[0] else { panic!("second") };
@@ -1245,6 +1328,7 @@ mod tests {
         let actions = engine.handle(Input::GetCurrentLocation {
             request_id: "r1".into(),
             options: default_options(true),
+            facts: Facts::default(),
         });
         let Action::GetCurrentLocation { generation, .. } = actions[0] else { panic!("action") };
         let bad = engine.handle(Input::CurrentLocationResult {
@@ -1258,6 +1342,7 @@ mod tests {
         let again = engine.handle(Input::GetCurrentLocation {
             request_id: "r2".into(),
             options: default_options(true),
+            facts: Facts::default(),
         });
         let Action::GetCurrentLocation { generation, .. } = again[0] else { panic!("action") };
         let accuracy = engine.handle(Input::CurrentLocationResult {
@@ -1289,16 +1374,19 @@ mod tests {
                 time_interval_ms: 0,
                 timeout_ms: 0,
             },
+            facts: Facts::default(),
         });
         assert_eq!(codes(&start), vec!["startLocationUpdates"]);
         let repeat = engine.handle(Input::StartTracking {
             session_id: "s2".into(),
             options: default_options(false),
+            facts: Facts::default(),
         });
         assert_eq!(codes(&repeat), vec!["invalid_configuration"]);
         let same = engine.handle(Input::StartTracking {
             session_id: "s1".into(),
             options: default_options(false),
+            facts: Facts::default(),
         });
         assert!(same.is_empty());
         let stop = engine.handle(Input::StopTracking { session_id: Some("s1".into()) });
@@ -1316,6 +1404,7 @@ mod tests {
         engine.handle(Input::StartTracking {
             session_id: "s1".into(),
             options: default_options(false),
+            facts: Facts::default(),
         });
         let updated = engine.handle(Input::UpdateConfig {
             options: Options {
@@ -1334,6 +1423,7 @@ mod tests {
         let actions = engine.handle(Input::GetCurrentLocation {
             request_id: "r1".into(),
             options: default_options(true),
+            facts: Facts::default(),
         });
         let Action::GetCurrentLocation { generation, .. } = actions[0] else { panic!("action") };
         assert!(engine
@@ -1355,6 +1445,7 @@ mod tests {
         let start = engine.handle(Input::StartTracking {
             session_id: "s1".into(),
             options: default_options(false),
+            facts: Facts::default(),
         });
         let Action::StartLocationUpdates { generation, .. } = start[0] else { panic!("start") };
         assert!(engine
@@ -1374,6 +1465,7 @@ mod tests {
         let start = engine.handle(Input::StartTracking {
             session_id: "s1".into(),
             options: default_options(false),
+            facts: Facts::default(),
         });
         let Action::StartLocationUpdates { generation, .. } = start[0] else { panic!("start") };
         for index in 0..10 {
@@ -1427,6 +1519,7 @@ mod tests {
         engine.handle(Input::GetCurrentLocation {
             request_id: "r1".into(),
             options: default_options(true),
+            facts: Facts::default(),
         });
         let actions = engine.reset();
         assert!(codes(&actions).contains(&"request_cancelled".into()));
@@ -1437,11 +1530,28 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_clears_a_disabled_provider() {
+        let mut engine = engine();
+        engine.provider = Provider::Disabled;
+        let actions = engine.handle(Input::GetCurrentLocation {
+            request_id: "r1".into(),
+            options: default_options(true),
+            facts: Facts {
+                permission: Some(Permission::Granted { precise: true }),
+                can_ask_again: Some(true),
+                provider: Some(Provider::Available),
+            },
+        });
+        assert_eq!(codes(&actions), vec!["getCurrentLocation"]);
+    }
+
+    #[test]
     fn background_pauses_and_foreground_resumes() {
         let mut engine = engine();
         engine.handle(Input::StartTracking {
             session_id: "s1".into(),
             options: default_options(false),
+            facts: Facts::default(),
         });
         assert_eq!(codes(&engine.handle(Input::Background)), vec!["stopLocationUpdates"]);
         assert_eq!(codes(&engine.handle(Input::Foreground)), vec!["startLocationUpdates"]);
@@ -1472,6 +1582,7 @@ mod tests {
                 time_interval_ms: 0,
                 timeout_ms: 0,
             },
+            facts: Facts::default(),
         });
         assert_eq!(codes(&actions), vec!["invalid_configuration"]);
     }
