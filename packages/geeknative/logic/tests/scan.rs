@@ -31,4 +31,27 @@ fn rejects_unsupported_signatures() {
     assert!(error.to_string().contains("sizes") && error.to_string().contains("HashMap"), "{error}");
     let error = scan_file("pub async fn later() {}").unwrap_err();
     assert!(error.to_string().contains("async"), "{error}");
+    let error = scan_file("pub struct Note { pub id: String } impl Note { pub fn blank() -> Note { Note { id: String::new() } } }").unwrap_err();
+    assert!(error.to_string().contains("methods are not exported on a record"), "{error}");
+}
+
+#[test]
+fn scans_a_store() {
+    let abi = scan_file(
+        r#"
+        pub struct Counter { value: i32 }
+        impl Counter {
+            pub fn new(value: i32) -> Self { Self { value } }
+            pub fn state(&self) -> i32 { self.value }
+            pub fn dispatch(&mut self, value: i32) { self.value = value; }
+            fn hidden(&self) {}
+        }
+        "#,
+    )
+    .unwrap();
+    assert!(abi.structs.iter().all(|item| item.name != "Counter"));
+    let counter = abi.objects.iter().find(|item| item.name == "Counter").unwrap();
+    assert_eq!(counter.methods.len(), 3);
+    assert!(counter.methods.iter().any(|method| method.name == "new" && method.ret.is_none()));
+    assert!(counter.methods.iter().any(|method| method.name == "dispatch"));
 }

@@ -60,6 +60,14 @@ android {
     }
 }
 
+// `make check` passes the host cdylib. JNA loads that in unit tests; the app packages the Android .so.
+val uniffiLogicLibrary = providers.gradleProperty("uniffiLogicLibrary")
+tasks.withType<Test>().configureEach {
+    if (uniffiLogicLibrary.isPresent) {
+        systemProperty("uniffi.component.logic.libraryOverride", uniffiLogicLibrary.get())
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

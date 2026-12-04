@@ -2,5 +2,33 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_settingsaction_free: (a: number, b: number) => void;
+export const __wbg_settingseffect_free: (a: number, b: number) => void;
+export const __wbg_settingsstate_free: (a: number, b: number) => void;
+export const __wbg_settingsstep_free: (a: number, b: number) => void;
+export const __wbg_settingsstore_free: (a: number, b: number) => void;
+export const appearanceId: (a: number) => [number, number];
+export const appearanceIsDark: (a: number, b: number) => number;
+export const appearanceOptions: () => [number, number];
+export const selectAppearance: (a: number) => number;
+export const settingsLoad: (a: number, b: number) => number;
+export const settingsReduce: (a: number, b: number) => number;
+export const settingsaction_appearance: (a: number) => number;
+export const settingsaction_tag: (a: number) => [number, number];
+export const settingseffect_id: (a: number) => [number, number];
+export const settingseffect_tag: (a: number) => [number, number];
+export const settingsstate_appearance: (a: number) => number;
+export const settingsstate_new: (a: number) => number;
+export const settingsstep_effects: (a: number) => [number, number];
+export const settingsstep_new: (a: number, b: number, c: number) => number;
+export const settingsstep_state: (a: number) => number;
+export const settingsstore_dispatch: (a: number, b: number) => [number, number];
+export const settingsstore_new: (a: number, b: number) => number;
+export const settingsstore_state: (a: number) => number;
 export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __externref_drop_slice: (a: number, b: number) => void;
+export const __externref_table_alloc: () => number;
 export const __wbindgen_start: () => void;

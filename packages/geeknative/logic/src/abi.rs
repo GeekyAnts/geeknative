@@ -6,6 +6,8 @@ pub struct Abi {
     pub functions: Vec<Function>,
     pub structs: Vec<Struct>,
     pub enums: Vec<Enum>,
+    /// Structs with private fields. Exported as UniFFI objects and wasm classes.
+    pub objects: Vec<Object>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -45,6 +47,30 @@ pub struct Enum {
 pub struct Variant {
     pub name: String,
     pub fields: Vec<Field>,
+}
+
+/// A store: private fields, one `new(...) -> Self`, and `&self` / `&mut self` methods.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Object {
+    pub name: String,
+    pub methods: Vec<Method>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Method {
+    pub name: String,
+    pub kind: MethodKind,
+    pub args: Vec<Arg>,
+    /// Absent for a constructor, which returns the object.
+    pub ret: Option<Type>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MethodKind {
+    Constructor,
+    Ref,
+    Mut,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
