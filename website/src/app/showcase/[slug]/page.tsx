@@ -1,5 +1,4 @@
 
-import type { Metadata } from "next";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import Link from "next/link";
@@ -13,7 +12,7 @@ import {
   showcaseHref,
   type ShowcaseApp,
 } from "@/content/showcase";
-import { absoluteUrl, breadcrumbs, ogImage } from "@/lib/seo";
+import { absoluteUrl, breadcrumbs, pageMetadata } from "@/lib/seo";
 
 const PLATFORMS = ["ios", "web", "android"] as const;
 const MODES = ["light", "dark"] as const;
@@ -38,23 +37,13 @@ type Props = { params: Promise<{ slug: string }> };
 export const generateStaticParams = () =>
   showcaseApps.map((app) => ({ slug: app.slug }));
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
   const app = getShowcase(slug);
 
   if (!app) return {};
 
-  return {
-    title: app.name,
-    description: app.summary,
-    alternates: { canonical: absoluteUrl(showcaseHref(app.slug)) },
-    openGraph: {
-      title: `${app.name} · geeknative`,
-      description: app.summary,
-      url: absoluteUrl(showcaseHref(app.slug)),
-      images: [ogImage],
-    },
-  };
+  return pageMetadata({ title: app.name, description: app.summary, path: showcaseHref(app.slug) });
 }
 
 export default async function Page({ params }: Props) {

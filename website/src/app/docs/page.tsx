@@ -1,16 +1,13 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { CopyCommand } from "@/components/ui/CopyCommand";
 import { Arrow, Button, Eyebrow, Stop } from "@/components/ui/primitives";
 import { createCommand, hireUrl } from "@/content/site";
 import { sidebar } from "@/lib/docs/content";
-import { absoluteUrl } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Docs",
-  description: "How to build native iOS, Android and web apps from one spec with geeknative and your coding agent.",
-  alternates: { canonical: absoluteUrl("/docs/") },
-};
+const description = "How to build native iOS, Android and web apps from one spec with geeknative and your coding agent.";
+
+export const metadata = pageMetadata({ title: "Docs", description, path: "/docs/" });
 
 export default function DocsHome() {
   const sections = sidebar();
