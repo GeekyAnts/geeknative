@@ -35,13 +35,13 @@ struct SettingsTests {
         let viewModel = SettingsViewModel(repository: repository)
         let step = settingsReduce(state: settingsLoad(stored: nil), action: App.selectAppearance(appearance: .dark))
 
-        viewModel.selectAppearance(.dark)
+        viewModel.selectAppearance(appearance: .dark)
 
         // RootView applies the repository's appearance to every window as it changes.
         #expect(viewModel.appearance == step.state.appearance)
         switch step.effects.first {
         case let .persistAppearance(id):
-            #expect(repository.storedAppearance == id)
+            #expect(repository.stored == id)
         case nil:
             Issue.record("expected a persist effect")
         }
@@ -56,10 +56,10 @@ struct SettingsTests {
     func survivesRestart() {
         withFreshDefaults { defaults in
             let repository = UserDefaultsSettingsRepository(defaults: defaults)
-            repository.setStoredAppearance("light")
+            repository.persistAppearance(id: "light")
 
             let restarted = UserDefaultsSettingsRepository(defaults: defaults)
-            #expect(restarted.storedAppearance == "light")
+            #expect(restarted.stored == "light")
             #expect(defaults.string(forKey: SettingsStorage.appearanceKey) == "light")
             #expect(SettingsViewModel(repository: restarted).appearance == settingsLoad(stored: "light").appearance)
         }
@@ -67,7 +67,7 @@ struct SettingsTests {
 
     @Test("AC-settings-4: shows the app version and build number")
     func showsVersion() {
-        let text = SettingsViewModel(repository: InMemorySettingsRepository()).versionText
+        let text = Strings.settingsAboutVersion(version: AppIdentity.version, build: AppIdentity.build)
         #expect(text.contains(AppIdentity.version))
         #expect(text.contains(String(AppIdentity.build)))
     }

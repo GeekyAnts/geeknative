@@ -10,7 +10,7 @@ import androidx.navigation3.ui.NavDisplay
 import app.core.LocalAppContainer
 import app.features.home.HomeScreen
 import app.features.settings.SettingsScreen
-import app.features.settings.SettingsViewModel
+import app.generated.viewmodels.SettingsViewModel
 
 /** The navigation root: one back stack, starting at Home. */
 @Composable

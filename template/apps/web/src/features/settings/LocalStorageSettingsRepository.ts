@@ -1,5 +1,7 @@
-import { APPEARANCE_STORAGE_KEY } from './SettingsRepository'
-import type { SettingsRepository } from './SettingsRepository'
+import type { SettingsRepository } from '#/generated/viewmodels/settings'
+
+/** Storage key for the appearance id, shared with the iOS and Android apps. */
+export const APPEARANCE_STORAGE_KEY = 'settings.appearance'
 
 type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>
 
@@ -11,11 +13,11 @@ export class LocalStorageSettingsRepository implements SettingsRepository {
     this.storage = storage
   }
 
-  async getStoredAppearance(): Promise<string | null> {
+  async getStored(): Promise<string | null> {
     return this.storage?.getItem(APPEARANCE_STORAGE_KEY) ?? null
   }
 
-  async setStoredAppearance(id: string): Promise<void> {
+  async persistAppearance(id: string): Promise<void> {
     this.storage?.setItem(APPEARANCE_STORAGE_KEY, id)
   }
 }
