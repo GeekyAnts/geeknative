@@ -609,8 +609,8 @@ export function __wbg_then_656f253a5dd7d8ea(arg0, arg1, arg2) {
     return ret;
 }
 export function __wbindgen_generic_0000000000000001(arg0, arg1) {
-    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 82, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-    const ret = makeMutClosure(arg0, arg1, wasm_bindgen_b064bad0ee32d014___convert__closures_____invoke___wasm_bindgen_b064bad0ee32d014___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_b064bad0ee32d014___JsError___true_);
+    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 0, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+    const ret = makeMutClosure(arg0, arg1, wasm_bindgen_0000000000000000___convert__closures_____invoke___wasm_bindgen_0000000000000000___JsValue__core_000000000000000___result__Result_____wasm_bindgen_0000000000000000___JsError___true_);
     return ret;
 }
 export function __wbindgen_generic_0000000000000002(arg0, arg1) {
@@ -626,8 +626,8 @@ export function __wbindgen_init_externref_table() {
     table.set(1026, true);
     table.set(1027, false);
 }
-function wasm_bindgen_b064bad0ee32d014___convert__closures_____invoke___wasm_bindgen_b064bad0ee32d014___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_b064bad0ee32d014___JsError___true_(arg0, arg1, arg2) {
-    const ret = wasm.wasm_bindgen_b064bad0ee32d014___convert__closures_____invoke___wasm_bindgen_b064bad0ee32d014___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_b064bad0ee32d014___JsError___true_(arg0, arg1, arg2);
+function wasm_bindgen_0000000000000000___convert__closures_____invoke___wasm_bindgen_0000000000000000___JsValue__core_000000000000000___result__Result_____wasm_bindgen_0000000000000000___JsError___true_(arg0, arg1, arg2) {
+    const ret = wasm.wasm_bindgen_0000000000000000___convert__closures_____invoke___wasm_bindgen_0000000000000000___JsValue__core_000000000000000___result__Result_____wasm_bindgen_0000000000000000___JsError___true_(arg0, arg1, arg2);
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }
