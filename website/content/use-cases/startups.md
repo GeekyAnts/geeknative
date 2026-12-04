@@ -21,7 +21,7 @@ geeknative removes that choice. Your coding agent writes a SwiftUI app, a Jetpac
 Create a project and check your machine:
 
 ```sh
-npm create geeknative@latest my-app -- --name "My App" --id com.acme.myapp
+npm create geeknative@latest my-app
 cd my-app
 make doctor
 make check

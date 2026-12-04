@@ -25,7 +25,7 @@ export function Idea() {
           decorative
           text="Cross-platform apps, without cross-platform technology."
           accentFrom={3}
-          className="mt-8 max-w-[18ch] text-[clamp(2.3rem,0.9rem+4.6vw,6.2rem)] font-[740] leading-[0.97] tracking-[-0.036em] wide"
+          className="mt-8 max-w-[18ch] text-[clamp(2.3rem,0.9rem+4.6vw,6.2rem)] font-[740] leading-[1.12] tracking-[-0.036em] wide"
         />
       </div>
 

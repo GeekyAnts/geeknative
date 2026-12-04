@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DocBody } from "@/components/docs/DocBody";
@@ -6,7 +5,7 @@ import { Toc } from "@/components/docs/Toc";
 import { Arrow, Eyebrow } from "@/components/ui/primitives";
 import { JsonLd } from "@/components/articles/JsonLd";
 import { allDocs, getDoc, neighbors } from "@/lib/docs/content";
-import { absoluteUrl, breadcrumbs, ogImage, publisher } from "@/lib/seo";
+import { absoluteUrl, breadcrumbs, pageMetadata, publisher } from "@/lib/seo";
 
 export const dynamicParams = false;
 
@@ -16,16 +15,11 @@ export function generateStaticParams() {
 
 type Props = { params: Promise<{ slug: string[] }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
   const doc = allDocs().find((d) => d.slug === slug.join("/"));
   if (!doc) return {};
-  return {
-    title: doc.title,
-    description: doc.description,
-    alternates: { canonical: absoluteUrl(doc.href) },
-    openGraph: { title: `${doc.title} · geeknative`, description: doc.description, url: absoluteUrl(doc.href), images: [ogImage] },
-  };
+  return pageMetadata({ title: doc.title, description: doc.description, path: doc.href });
 }
 
 export default async function DocPage({ params }: Props) {
@@ -47,8 +41,8 @@ export default async function DocPage({ params }: Props) {
       about: { "@type": "SoftwareApplication", name: "geeknative", url: absoluteUrl("/") },
     },
     breadcrumbs([
+      { name: "Home", path: "/" },
       { name: "Docs", path: "/docs/" },
-      { name: doc.section.title, path: "/docs/" },
       { name: doc.title, path: doc.href },
     ]),
   ];

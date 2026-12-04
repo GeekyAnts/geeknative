@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -7,7 +6,7 @@ import { Nav } from "@/components/site/Nav";
 import { Arrow, Button, Eyebrow, Stop, wrap } from "@/components/ui/primitives";
 import { hireUrl } from "@/content/site";
 import { allArticles, COLLECTIONS, formatDate, getArticle, type CollectionId } from "@/lib/articles";
-import { absoluteUrl, breadcrumbs, ogImage } from "@/lib/seo";
+import { absoluteUrl, breadcrumbs, pageMetadata } from "@/lib/seo";
 import { ArticleView } from "./ArticleView";
 import { JsonLd } from "./JsonLd";
 
@@ -27,12 +26,7 @@ export function CollectionLayout({ children }: { children: ReactNode }) {
 
 export function collectionIndex(id: CollectionId) {
   const c = COLLECTIONS[id];
-  const metadata: Metadata = {
-    title: c.title,
-    description: c.description,
-    alternates: { canonical: absoluteUrl(`/${id}/`) },
-    openGraph: { title: `${c.heading} · geeknative`, description: c.description, url: absoluteUrl(`/${id}/`), images: [ogImage] },
-  };
+  const metadata = pageMetadata({ title: c.title, description: c.description, path: `/${id}/` });
 
   function Page() {
     const items = allArticles(id);
@@ -108,23 +102,17 @@ type Props = { params: Promise<{ slug: string }> };
 export function articleRoute(id: CollectionId) {
   const generateStaticParams = () => allArticles(id).map((a) => ({ slug: a.slug }));
 
-  async function generateMetadata({ params }: Props): Promise<Metadata> {
+  async function generateMetadata({ params }: Props) {
     const { slug } = await params;
     const a = allArticles(id).find((x) => x.slug === slug);
     if (!a) return {};
-    return {
+    return pageMetadata({
       title: a.title,
       description: a.description,
-      alternates: { canonical: absoluteUrl(a.href) },
-      openGraph: {
-        title: `${a.title} · geeknative`,
-        description: a.description,
-        url: absoluteUrl(a.href),
-        images: [ogImage],
-        type: "article",
-        ...(a.date ? { publishedTime: a.date } : {}),
-      },
-    };
+      path: a.href,
+      type: "article",
+      ...(id === "blog" && a.date ? { publishedTime: a.date } : {}),
+    });
   }
 
   async function Page({ params }: Props) {

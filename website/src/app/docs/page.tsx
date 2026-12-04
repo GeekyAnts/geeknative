@@ -1,21 +1,36 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import { JsonLd } from "@/components/articles/JsonLd";
 import { CopyCommand } from "@/components/ui/CopyCommand";
 import { Arrow, Button, Eyebrow, Stop } from "@/components/ui/primitives";
 import { createCommand, hireUrl } from "@/content/site";
-import { sidebar } from "@/lib/docs/content";
-import { absoluteUrl } from "@/lib/seo";
+import { allDocs, sidebar } from "@/lib/docs/content";
+import { absoluteUrl, breadcrumbs, pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Docs",
-  description: "How to build native iOS, Android and web apps from one spec with geeknative and your coding agent.",
-  alternates: { canonical: absoluteUrl("/docs/") },
-};
+const description = "How to build native iOS, Android and web apps from one spec with geeknative and your coding agent.";
+
+export const metadata = pageMetadata({ title: "Docs", description, path: "/docs/" });
 
 export default function DocsHome() {
   const sections = sidebar();
+  const docs = allDocs();
   return (
     <div className="min-w-0 pb-24 pt-10 lg:col-span-1 lg:pt-14 xl:col-span-2">
+      <JsonLd
+        data={[
+          {
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            name: "Docs",
+            description,
+            url: absoluteUrl("/docs/"),
+            hasPart: docs.map((doc) => ({ "@type": "TechArticle", headline: doc.title, url: absoluteUrl(doc.href) })),
+          },
+          breadcrumbs([
+            { name: "Home", path: "/" },
+            { name: "Docs", path: "/docs/" },
+          ]),
+        ]}
+      />
       <header className="grid grid-cols-1 gap-y-8 border-b border-line pb-12 xl:grid-cols-12 xl:gap-x-6">
         <div className="xl:col-span-8">
           <Eyebrow className="text-muted">Documentation</Eyebrow>

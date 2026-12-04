@@ -1,20 +1,14 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { JsonLd } from "@/components/articles/JsonLd";
 import { Arrow, Eyebrow, Stop } from "@/components/ui/primitives";
 import { showcaseApps, showcaseHref } from "@/content/showcase";
-import { absoluteUrl, breadcrumbs, ogImage } from "@/lib/seo";
+import { absoluteUrl, breadcrumbs, pageMetadata } from "@/lib/seo";
 
 const title = "Showcase";
 const heading = "Apps built with geeknative";
 const description = "The same product in SwiftUI, Jetpack Compose and TanStack Start, built from one spec.";
 
-export const metadata: Metadata = {
-  title,
-  description,
-  alternates: { canonical: absoluteUrl("/showcase/") },
-  openGraph: { title: `${heading} · geeknative`, description, url: absoluteUrl("/showcase/"), images: [ogImage] },
-};
+export const metadata = pageMetadata({ title, description, path: "/showcase/" });
 
 export default function Page() {
   const structured = [
