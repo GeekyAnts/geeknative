@@ -237,7 +237,33 @@ function wasmBindgenBin(root) {
 /** @param {string} rel @param {string} file @returns {SourceOutput} */
 function source(rel, file) {
   let text = readFileSync(file, 'utf8')
-  if (rel.endsWith('.swift')) text = makeSwiftNonisolated(text)
+  if (rel.endsWith('.swift')) {
+    text = makeSwiftNonisolated(text)
+    text = text.replaceAll(
+      /try! rustCall \{ (uniffi_logic_fn_free_\w+\(handle, \$0\)) \}/g,
+      'MainActor.assumeIsolated {\n            try! rustCall { $1 }\n        }',
+    )
+  }
+  if (rel.endsWith('.kt')) {
+    text = text.replace(
+      `private fun UniffiCleaner.Companion.create(): UniffiCleaner =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        AndroidSystemCleaner()
+    } else {
+        UniffiJnaCleaner()
+    }`,
+      `private fun UniffiCleaner.Companion.create(): UniffiCleaner =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        try {
+            AndroidSystemCleaner()
+        } catch (_: Throwable) {
+            UniffiJnaCleaner()
+        }
+    } else {
+        UniffiJnaCleaner()
+    }`,
+    )
+  }
   return { path: rel.split(path.sep).join('/'), content: withBanner(text) }
 }
 

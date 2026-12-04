@@ -1,23 +1,35 @@
 import Observation
 
-/// State and actions for the Settings screen.
+/// Owns the Rust Settings store, publishes its snapshot, and performs its effects.
 @Observable
 final class SettingsViewModel {
     @ObservationIgnored private let repository: any SettingsRepository
+    @ObservationIgnored private let store: SettingsStore
+    private var snapshot: SettingsState
 
     init(repository: any SettingsRepository) {
         self.repository = repository
+        let store = SettingsStore(stored: repository.storedAppearance)
+        self.store = store
+        self.snapshot = store.state()
     }
 
-    var appearance: Appearance { repository.appearance }
+    var appearance: Appearance { snapshot.appearance }
 
-    let appearanceOptions = Appearance.allCases
+    var choices: [Appearance] { appearanceOptions() }
 
     var versionText: String {
         Strings.settingsAboutVersion(version: AppIdentity.version, build: AppIdentity.build)
     }
 
     func selectAppearance(_ appearance: Appearance) {
-        repository.setAppearance(appearance)
+        let effects = store.dispatch(action: App.selectAppearance(appearance: appearance))
+        for effect in effects {
+            switch effect {
+            case let .persistAppearance(id):
+                repository.setStoredAppearance(id)
+            }
+        }
+        snapshot = store.state()
     }
 }

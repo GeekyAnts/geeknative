@@ -23,8 +23,8 @@ export function SettingsScreen() {
                   type="radio"
                   name="appearance"
                   value={option.id}
-                  checked={viewModel.appearance === option.id}
-                  onChange={() => void viewModel.selectAppearance(option.id)}
+                  checked={viewModel.appearance === option.appearance}
+                  onChange={() => void viewModel.selectAppearance(option.appearance)}
                   className="size-4 accent-primary"
                 />
                 <span className="text-body">{option.label}</span>

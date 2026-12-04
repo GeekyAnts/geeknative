@@ -33,7 +33,7 @@ Then open the folder in Claude Code, Codex, Cursor, Gemini CLI or any agent that
 
 ## How it works
 
-Screens stay native. Shared business rules live in `logic/src/lib.rs`. The geeknative-logic SDK owns the bridge, and `make gen` compiles that file into all three apps. The apps stay consistent through three layers:
+Screens stay native. Product state lives in `logic/src/lib.rs`: a pure `load` and `reduce`, and a store the view model dispatches to. The geeknative-logic SDK owns the bridge, and `make gen` compiles that file into all three apps. The apps stay consistent through three layers:
 
 1. **One source of truth, read by agents.** PRODUCT.md (what and for whom), DESIGN.md (look and feel, and what adapts per platform), and spec/features/*.md (behavior, with numbered acceptance criteria).
 2. **Contracts compiled into every app.** contracts/ holds the app identity, design tokens, copy and icon mappings. `make gen` turns them into Swift, Kotlin, Android resources, TypeScript and Tailwind theme code, so names, colors and strings can't drift.
@@ -50,7 +50,7 @@ On top of that, AGENTS.md gives the agent:
 | | iOS | Android | Web |
 |---|---|---|---|
 | UI | SwiftUI | Jetpack Compose, Material 3 | React 19, Tailwind CSS v4 |
-| State | `@Observable` view models | ViewModel + StateFlow | TanStack Query + view model hooks |
+| State | `@Observable` view models over a Rust store | ViewModel + StateFlow over a Rust store | Hooks over a Rust store, TanStack Query for stored input |
 | Navigation | NavigationStack | Navigation 3 | TanStack Router (TanStack Start) |
 | Dependencies | `AppContainer` | `AppContainer` | `AppContainer` in router context |
 | Tests | Swift Testing | JUnit + coroutines-test | Vitest |

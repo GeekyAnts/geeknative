@@ -10,7 +10,7 @@ Each app is idiomatic for its platform, but all three share one structure and on
 | Concept | iOS | Android | Web |
 |---|---|---|---|
 | Screen | `struct NotesScreen: View` | `@Composable fun NotesScreen(...)` | `NotesScreen` component, rendered by `routes/notes.tsx` |
-| State and actions | `@Observable final class NotesViewModel` | `NotesViewModel : ViewModel()` with `uiState: StateFlow<NotesUiState>` | `useNotesViewModel()` hook, using TanStack Query |
+| State and actions | `@Observable final class NotesViewModel` publishing `NotesStore.state()` | `NotesViewModel : ViewModel()` with `uiState: StateFlow<NotesUiState>` copied from `NotesStore` | `useNotesViewModel()` hook publishing `NotesStore` through `useSyncExternalStore` |
 | Data | `protocol NotesRepository` | `interface NotesRepository` | `interface NotesRepository` |
 | Dependencies | `AppContainer`, from `@Environment(AppContainer.self)` | `AppContainer`, from `LocalAppContainer.current` | `AppContainer`, from router context |
 | Navigation | A case in the `Route` enum | An object in the `Route` sealed interface | A file in `routes/` |
@@ -29,10 +29,10 @@ The starter Settings screen (appearance and app version) is built the same way o
 | Screen | `SettingsScreen.swift` | `SettingsScreen.kt` | `SettingsScreen.tsx` |
 | State | `SettingsViewModel.swift` | `SettingsViewModel.kt` | `useSettingsViewModel.ts` |
 | Data | `SettingsRepository.swift` (`UserDefaultsSettingsRepository`, `InMemorySettingsRepository`) | `SettingsRepository.kt` (`DataStoreSettingsRepository`, `InMemorySettingsRepository`) | `SettingsRepository.ts`, `LocalStorageSettingsRepository.ts`, `InMemorySettingsRepository.ts` |
-| Model | `Appearance.swift` | `Appearance.kt` | `Appearance.ts` |
+| Model | `Appearance` from `logic/src/lib.rs`, via `Logic.swift` | `Appearance` from `logic/src/lib.rs`, via `Logic.kt` | `Appearance` from `logic/src/lib.rs`, via the wasm module |
 | Tests | `AppTests/SettingsTests.swift` | `SettingsTest.kt` | `settings.test.ts` |
 
-The stored data matches too: every app stores the appearance under the key `settings.appearance`, as `system`, `light` or `dark`.
+The stored data matches too: every app stores the appearance under the key `settings.appearance`, as `system`, `light` or `dark`. `settings_load` and `settings_reduce` in `logic/src/lib.rs` decide the default, the selection, and the value to save. `SettingsStore` keeps the current snapshot. The view models call `dispatch`, copy `state()`, and perform the effects. They do not parse the stored string themselves.
 
 ## Dependencies: a hand-written AppContainer
 
