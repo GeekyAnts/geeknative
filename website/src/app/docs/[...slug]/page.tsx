@@ -41,8 +41,8 @@ export default async function DocPage({ params }: Props) {
       about: { "@type": "SoftwareApplication", name: "geeknative", url: absoluteUrl("/") },
     },
     breadcrumbs([
+      { name: "Home", path: "/" },
       { name: "Docs", path: "/docs/" },
-      { name: doc.section.title, path: "/docs/" },
       { name: doc.title, path: doc.href },
     ]),
   ];
