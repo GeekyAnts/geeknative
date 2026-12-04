@@ -22,6 +22,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.1
+          targets: wasm32-unknown-unknown
       - name: Run the CLI test suite
         run: npm test
       - name: Run the publish and showcase script tests
@@ -87,7 +88,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.1
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,wasm32-unknown-unknown
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -123,7 +124,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.1
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,wasm32-unknown-unknown
       - name: Show Xcode version
         run: xcodebuild -version
       - name: Build and run tests on a simulator
