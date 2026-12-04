@@ -752,21 +752,14 @@ impl Engine {
                     return;
                 }
             }
-            if self.events.len() >= QUEUE_CAP {
-                if let Some(index) = self.events.iter().position(Event::is_coalescable) {
-                    self.events.remove(index);
-                } else {
-                    return;
-                }
-            }
-            self.events.push_back(event);
-            return;
         }
-        if self.events.len() >= QUEUE_CAP {
+        while self.events.len() >= QUEUE_CAP {
             if let Some(index) = self.events.iter().position(Event::is_coalescable) {
                 self.events.remove(index);
+            } else if event.request_id.is_some() {
+                break;
             } else {
-                self.events.pop_front();
+                return;
             }
         }
         self.events.push_back(event);
@@ -1415,6 +1408,17 @@ mod tests {
         engine.error(None, Some("s1".into()), "location_services_disabled", "off", None);
         assert_eq!(engine.events.back().unwrap().code.as_deref(), Some("location_services_disabled"));
         assert!(engine.events.iter().any(|event| event.kind == "error"));
+    }
+
+    #[test]
+    fn request_completions_stay_when_the_queue_is_full() {
+        let mut engine = engine();
+        for index in 0..QUEUE_CAP {
+            engine.error(Some(format!("e{index}")), None, "timeout", "timed out", None);
+        }
+        engine.error(Some("extra".into()), None, "timeout", "timed out", None);
+        assert!(engine.events.iter().any(|event| event.request_id.as_deref() == Some("extra")));
+        assert!(engine.events.len() > QUEUE_CAP);
     }
 
     #[test]
