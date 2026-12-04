@@ -666,7 +666,7 @@ impl Engine {
             let Some(pending) = self.pending.get(&id) else {
                 return Vec::new();
             };
-            if pending.generation != generation || pending.phase != Phase::AwaitingFix {
+            if pending.generation != generation {
                 return Vec::new();
             }
             if let Some(code) = code {
@@ -678,6 +678,9 @@ impl Engine {
                     actions.extend(self.halt_tracking());
                 }
                 return actions;
+            }
+            if pending.phase != Phase::AwaitingFix {
+                return Vec::new();
             }
             let maximum_age_ms = pending.options.maximum_age_ms;
             let Some(raw) = location else {

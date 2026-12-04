@@ -113,12 +113,6 @@ function fromPosition(position: GeolocationPosition): GeoLocation {
   return location
 }
 
-function browserCode(error: GeolocationPositionError): LocationErrorCode {
-  if (error.code === 1) return "permission_denied"
-  if (error.code === 3) return "timeout"
-  return "location_unavailable"
-}
-
 /** Foreground location. Pass a Rust engine from `loadWasmEngine`, or a test double. */
 export class GeekNativeLocation {
   private disposed = false
@@ -150,7 +144,6 @@ export class GeekNativeLocation {
 
   async getCurrentPosition(options: LocationOptions = {}): Promise<GeoLocation> {
     this.ensure()
-    if (!this.available()) throw new LocationException("provider_unavailable", "geolocation is unavailable outside a secure context")
     const requestId = crypto.randomUUID()
     const facts = await this.deviceFacts()
     return new Promise((resolve, reject) => {
@@ -264,7 +257,7 @@ export class GeekNativeLocation {
             this.cached = fromPosition(position)
             this.cycle(JSON.stringify({ protocol: 1, kind: "permission_changed", requestId: action.requestId, status: "granted", canAskAgain: true, precise: action.precise === true }))
           },
-          (error) => this.cycle(JSON.stringify({ protocol: 1, kind: "permission_changed", requestId: action.requestId, status: browserCode(error) === "permission_denied" ? "denied" : "denied", canAskAgain: true, precise: false })),
+          (error) => this.failPermission(action, error),
           positionOptions(action),
         )
       } else if (action.op === "getCurrentLocation") {
@@ -275,14 +268,15 @@ export class GeekNativeLocation {
           continue
         }
         if (!geo || !this.available()) {
-          this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, code: "provider_unavailable", message: "geolocation is unavailable" }))
+          this.reportProvider("unavailable")
+          this.finishCurrent(action, "provider_unavailable", "geolocation is unavailable")
           continue
         }
         geo.getCurrentPosition(
           (position) => {
             this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, location: fromPosition(position) }))
           },
-          (error) => this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, code: browserCode(error), message: error.message })),
+          (error) => this.failCurrent(action, error),
           positionOptions(action),
         )
       } else if (action.op === "startLocationUpdates") {
@@ -290,13 +284,42 @@ export class GeekNativeLocation {
         this.stopWatch()
         this.watchId = geo.watchPosition(
           (position) => this.cycle(JSON.stringify({ protocol: 1, kind: "location_received", sessionId: action.sessionId, generation: action.generation ?? 0, location: fromPosition(position) })),
-          (error) => this.cycle(JSON.stringify({ protocol: 1, kind: "location_failed", sessionId: action.sessionId, generation: action.generation ?? 0, code: browserCode(error), message: error.message })),
+          (error) => this.failWatch(action, error),
           positionOptions(action),
         )
       } else if (action.op === "stopLocationUpdates") {
         this.stopWatch()
       }
     }
+  }
+
+  private reportProvider(status: string) {
+    this.cycle(JSON.stringify({ protocol: 1, kind: "provider_status_changed", status, nowMs: Date.now() }))
+  }
+
+  private finishCurrent(action: Action, code: string, message: string) {
+    this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, code, message, nowMs: Date.now() }))
+  }
+
+  private failPermission(action: Action, error: GeolocationPositionError) {
+    if (error.code === 1) {
+      this.cycle(JSON.stringify({ protocol: 1, kind: "permission_changed", requestId: action.requestId, status: "denied", canAskAgain: true, precise: false, nowMs: Date.now() }))
+      return
+    }
+    if (error.code === 2) this.reportProvider("unavailable")
+    this.finishCurrent(action, error.code === 3 ? "timeout" : "location_unavailable", error.message)
+  }
+
+  private failCurrent(action: Action, error: GeolocationPositionError) {
+    if (error.code === 2) this.reportProvider("unavailable")
+    const code = error.code === 1 ? "permission_denied" : error.code === 3 ? "timeout" : "location_unavailable"
+    this.finishCurrent(action, code, error.message)
+  }
+
+  private failWatch(action: Action, error: GeolocationPositionError) {
+    if (error.code === 2) this.reportProvider("unavailable")
+    const code = error.code === 1 ? "permission_denied" : error.code === 3 ? "timeout" : "location_unavailable"
+    this.cycle(JSON.stringify({ protocol: 1, kind: "location_failed", sessionId: action.sessionId, generation: action.generation ?? 0, code, message: error.message, nowMs: Date.now() }))
   }
 
   private dispatch(events: EngineEvent[]) {
