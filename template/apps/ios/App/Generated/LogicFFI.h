@@ -244,6 +244,112 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_HTTP_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_HTTP_METHOD0
+typedef void (*UniffiCallbackInterfacePlatformHttpMethod0)(uint64_t, RustBuffer, UniffiForeignFutureCompleteRustBuffer _Nonnull, uint64_t, UniffiForeignFutureDroppedCallbackStruct* _Nonnull
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_STORAGE_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_STORAGE_METHOD0
+typedef void (*UniffiCallbackInterfacePlatformStorageMethod0)(uint64_t, RustBuffer, UniffiForeignFutureCompleteRustBuffer _Nonnull, uint64_t, UniffiForeignFutureDroppedCallbackStruct* _Nonnull
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_STORAGE_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_STORAGE_METHOD1
+typedef void (*UniffiCallbackInterfacePlatformStorageMethod1)(uint64_t, RustBuffer, RustBuffer, UniffiForeignFutureCompleteVoid _Nonnull, uint64_t, UniffiForeignFutureDroppedCallbackStruct* _Nonnull
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_STORAGE_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_STORAGE_METHOD2
+typedef void (*UniffiCallbackInterfacePlatformStorageMethod2)(uint64_t, RustBuffer, UniffiForeignFutureCompleteVoid _Nonnull, uint64_t, UniffiForeignFutureDroppedCallbackStruct* _Nonnull
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_STORAGE_METHOD3
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_STORAGE_METHOD3
+typedef void (*UniffiCallbackInterfacePlatformStorageMethod3)(uint64_t, UniffiForeignFutureCompleteVoid _Nonnull, uint64_t, UniffiForeignFutureDroppedCallbackStruct* _Nonnull
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_HTTP
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_HTTP
+typedef struct UniffiVTableCallbackInterfacePlatformHttp {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfacePlatformHttpMethod0 _Nonnull send;
+} UniffiVTableCallbackInterfacePlatformHttp;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_STORAGE
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_STORAGE
+typedef struct UniffiVTableCallbackInterfacePlatformStorage {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfacePlatformStorageMethod0 _Nonnull get;
+    UniffiCallbackInterfacePlatformStorageMethod1 _Nonnull set;
+    UniffiCallbackInterfacePlatformStorageMethod2 _Nonnull remove;
+    UniffiCallbackInterfacePlatformStorageMethod3 _Nonnull clear;
+} UniffiVTableCallbackInterfacePlatformStorage;
+
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_PLATFORMHTTP
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_PLATFORMHTTP
+uint64_t uniffi_logic_fn_clone_platformhttp(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FREE_PLATFORMHTTP
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FREE_PLATFORMHTTP
+void uniffi_logic_fn_free_platformhttp(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_INIT_CALLBACK_VTABLE_PLATFORMHTTP
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_INIT_CALLBACK_VTABLE_PLATFORMHTTP
+void uniffi_logic_fn_init_callback_vtable_platformhttp(const UniffiVTableCallbackInterfacePlatformHttp* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMHTTP_SEND
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMHTTP_SEND
+uint64_t uniffi_logic_fn_method_platformhttp_send(uint64_t ptr, RustBuffer request
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_PLATFORMSTORAGE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_PLATFORMSTORAGE
+uint64_t uniffi_logic_fn_clone_platformstorage(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FREE_PLATFORMSTORAGE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FREE_PLATFORMSTORAGE
+void uniffi_logic_fn_free_platformstorage(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_INIT_CALLBACK_VTABLE_PLATFORMSTORAGE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_INIT_CALLBACK_VTABLE_PLATFORMSTORAGE
+void uniffi_logic_fn_init_callback_vtable_platformstorage(const UniffiVTableCallbackInterfacePlatformStorage* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMSTORAGE_GET
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMSTORAGE_GET
+uint64_t uniffi_logic_fn_method_platformstorage_get(uint64_t ptr, RustBuffer key
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMSTORAGE_SET
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMSTORAGE_SET
+uint64_t uniffi_logic_fn_method_platformstorage_set(uint64_t ptr, RustBuffer key, RustBuffer value
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMSTORAGE_REMOVE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMSTORAGE_REMOVE
+uint64_t uniffi_logic_fn_method_platformstorage_remove(uint64_t ptr, RustBuffer key
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMSTORAGE_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMSTORAGE_CLEAR
+uint64_t uniffi_logic_fn_method_platformstorage_clear(uint64_t ptr
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_SETTINGSSTORE
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_SETTINGSSTORE
 uint64_t uniffi_logic_fn_clone_settingsstore(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -285,9 +391,30 @@ RustBuffer uniffi_logic_fn_func_appearance_options(RustCallStatus *_Nonnull out_
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_CONFIGURE_LOGIC_SDK
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_CONFIGURE_LOGIC_SDK
+void uniffi_logic_fn_func_configure_logic_sdk(RustBuffer config, RustBuffer http, RustBuffer storage, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_REALTIME_HANDLE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_REALTIME_HANDLE
+RustBuffer uniffi_logic_fn_func_realtime_handle(RustBuffer event_json, int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_REALTIME_TAKE_EVENTS
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_REALTIME_TAKE_EVENTS
+RustBuffer uniffi_logic_fn_func_realtime_take_events(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SELECT_APPEARANCE
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SELECT_APPEARANCE
 RustBuffer uniffi_logic_fn_func_select_appearance(RustBuffer appearance, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SET_LOGIC_AUTH_TOKEN
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SET_LOGIC_AUTH_TOKEN
+void uniffi_logic_fn_func_set_logic_auth_token(RustBuffer token, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SETTINGS_LOAD
@@ -578,9 +705,33 @@ uint16_t uniffi_logic_checksum_func_appearance_options(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_CONFIGURE_LOGIC_SDK
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_CONFIGURE_LOGIC_SDK
+uint16_t uniffi_logic_checksum_func_configure_logic_sdk(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_REALTIME_HANDLE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_REALTIME_HANDLE
+uint16_t uniffi_logic_checksum_func_realtime_handle(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_REALTIME_TAKE_EVENTS
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_REALTIME_TAKE_EVENTS
+uint16_t uniffi_logic_checksum_func_realtime_take_events(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SELECT_APPEARANCE
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SELECT_APPEARANCE
 uint16_t uniffi_logic_checksum_func_select_appearance(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SET_LOGIC_AUTH_TOKEN
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SET_LOGIC_AUTH_TOKEN
+uint16_t uniffi_logic_checksum_func_set_logic_auth_token(void
     
 );
 #endif
@@ -593,6 +744,36 @@ uint16_t uniffi_logic_checksum_func_settings_load(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_REDUCE
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_REDUCE
 uint16_t uniffi_logic_checksum_func_settings_reduce(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMHTTP_SEND
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMHTTP_SEND
+uint16_t uniffi_logic_checksum_method_platformhttp_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMSTORAGE_GET
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMSTORAGE_GET
+uint16_t uniffi_logic_checksum_method_platformstorage_get(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMSTORAGE_SET
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMSTORAGE_SET
+uint16_t uniffi_logic_checksum_method_platformstorage_set(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMSTORAGE_REMOVE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMSTORAGE_REMOVE
+uint16_t uniffi_logic_checksum_method_platformstorage_remove(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMSTORAGE_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMSTORAGE_CLEAR
+uint16_t uniffi_logic_checksum_method_platformstorage_clear(void
     
 );
 #endif
