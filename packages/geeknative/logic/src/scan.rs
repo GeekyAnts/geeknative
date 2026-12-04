@@ -160,8 +160,10 @@ const RESERVED_BRIDGE_NAMES: &[&str] = &[
     "LogicTransportError",
     "PlatformHttp",
     "PlatformStorage",
+    "PlatformPlugin",
     "SdkError",
     "configure_logic_sdk",
+    "configure_logic_plugins",
     "set_logic_auth_token",
     "realtime_handle",
     "realtime_take_events",
@@ -384,7 +386,7 @@ fn lower_method(method: &syn::ImplItemFn, object: &str, known: Known) -> anyhow:
             }
             if rec.mutability.is_some() { MethodKind::Mut } else { MethodKind::Ref }
         }
-        Some(syn::FnArg::Typed(_)) => {
+        Some(syn::FnArg::Typed(_)) | None => {
             if method.sig.ident != "new" {
                 anyhow::bail!(
                     "{}: associated functions on a store are not exported; the constructor is new",
@@ -393,7 +395,6 @@ fn lower_method(method: &syn::ImplItemFn, object: &str, known: Known) -> anyhow:
             }
             MethodKind::Constructor
         }
-        None => anyhow::bail!("{}: a store method needs self or arguments", method.sig.ident),
     };
     let typed_inputs: Vec<&syn::FnArg> = if kind == MethodKind::Constructor {
         method.sig.inputs.iter().collect()

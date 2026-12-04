@@ -1,18 +1,16 @@
 [package]
-name = "geeknative-location-core"
+name = "geeknative-location"
 version = "0.1.0"
 edition = "2021"
-description = "Host-driven location engine for geeknative-location. No GPS, threads, or platform APIs."
+description = "Foreground location SDK crate for geeknative logic crates."
 license = "Apache-2.0"
 publish = false
 
 [lib]
 name = "geeknative_location"
-crate-type = ["rlib", "cdylib", "staticlib"]
+path = "src/lib.rs"
 
 [dependencies]
+geeknative-sdk-core = { path = "../../packages/geeknative/logic/sdk-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-wasm-bindgen = "=0.2.100"

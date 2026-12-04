@@ -19,8 +19,10 @@ export class SdkError {
     free(): void;
     [Symbol.dispose](): void;
     readonly body: string | undefined;
+    readonly code: string | undefined;
     readonly detail: string | undefined;
     readonly reason: string | undefined;
+    readonly sdk: string | undefined;
     readonly status: number | undefined;
     readonly tag: string;
     readonly url: string | undefined;

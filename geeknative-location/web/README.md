@@ -1,21 +1,19 @@
 # geeknative-location for the web
 
-Version 0.1.0. The package uses `navigator.geolocation` in a secure context (`https` or `localhost`). The Rust engine is loaded with `loadWasmEngine()` after `geeknative-location/scripts/build-native.sh wasm`.
+Pure TypeScript/ESM browser plugin (`geeknative-location`, 0.1.0) wrapping `navigator.geolocation` and `navigator.permissions` in secure contexts (`https` or `localhost`). Contains zero second WASM binaries — Rust logic links `geeknative-location` directly into your app's `logic` WASM module.
 
-```ts
-import { GeekNativeLocation, loadWasmEngine } from "geeknative-location"
+## Build & test
 
-const location = new GeekNativeLocation(await loadWasmEngine())
-if (location.available()) {
-  const fix = await location.getCurrentPosition({ accuracy: "high", timeoutMs: 10000 })
-  console.log(fix.latitude, fix.longitude)
-}
+```sh
+npm run build && npm test
 ```
 
-Browsers do not support background location. A denied permission, a timeout, and a missing secure context are separate errors. Missing altitude, speed, and heading stay absent.
+## Wire into a Web app
 
-Install from this folder after `npm run build`:
+```ts
+import { createLocationPlugin, LOCATION_SDK_ID } from 'geeknative-location'
+import { configureLiveLogicSdk, registerLogicPlugin } from '#/core/LogicSdk'
 
-```json
-{ "dependencies": { "geeknative-location": "file:../../web" } }
+registerLogicPlugin(LOCATION_SDK_ID, createLocationPlugin())
+configureLiveLogicSdk()
 ```

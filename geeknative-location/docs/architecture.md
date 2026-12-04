@@ -1,9 +1,15 @@
 # Architecture
 
-`GeekNativeLocation` on each platform creates a request id and sends JSON into `geeknative_location`. The engine returns actions such as `requestPermission`, `getCurrentLocation`, and `startLocationUpdates`. The platform runs the action with LocationManager, Core Location, or `navigator.geolocation`, then sends the result back and drains events.
+`geeknative-location` uses GeekNative's **Single Rust Binary + Pre-Built Native Plugin** architecture:
 
-Rust does not keep a thread or a timer. Timeouts are armed by the host.
-
-Latitude and longitude are required. Altitude, speed, and heading are omitted when the platform does not have them. A zero timestamp is rejected.
-
-Android and iOS ask for foreground permission. The web API only works in a secure context. None of the three track in the background.
+1. **Rust SDK crate (`core/`, `geeknative-location`):**
+   - Pure Rust crate depending only on `geeknative-sdk-core`, `serde`, and `serde_json`.
+   - Linked directly into an app's `logic` crate when `"sdks": ["location"]` is declared in `contracts/app.json`.
+   - Validates `LocationOptions` before invoking the host and validates returned `GeoLocation` fixes (finite coordinates, `[-90, 90]` / `[-180, 180]` bounds, non-negative accuracy, non-zero timestamp).
+2. **Host Plugin Bridge (`geeknative-sdk-core` + `LogicSdk`):**
+   - Crosses the single app-level UniFFI / `wasm-bindgen` boundary via `(sdk, method, payloadJson) -> envelopeJson` (`{"ok":true,"data":...}` or `{"ok":false,"code":...,"message":...}`).
+   - Because the plugin signature uses plain string closures (`(method, payloadJson) -> String`), pre-built native packages (`AAR`, Swift package, npm module) never depend on app-generated UniFFI or WASM types.
+3. **Pre-Built Native Platform Packages (`web/`, `ios/`, `android/`):**
+   - **Web:** wraps `navigator.geolocation` and `navigator.permissions` in secure contexts.
+   - **iOS:** wraps `CLLocationManager` on `@MainActor` (When In Use foreground authorization).
+   - **Android:** wraps `LocationManager` + `ActivityResultContracts.RequestMultiplePermissions` with zero Google Play Services or JNA dependencies in the library AAR.

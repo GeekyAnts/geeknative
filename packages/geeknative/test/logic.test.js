@@ -137,6 +137,37 @@ mod tests {
 
     assert.ok(existsSync(swiftDir))
     assert.ok(!existsSync(path.join(dir, 'logic', 'target')))
+
+    // Verify contracts/app.json "sdks": ["location"] links geeknative-location into logic and prunes cleanly
+    const appJsonPath = path.join(dir, 'contracts', 'app.json')
+    const originalAppJson = read(appJsonPath)
+    writeFileSync(
+      appJsonPath,
+      JSON.stringify({ ...JSON.parse(originalAppJson), sdks: ['location'] }, null, 2),
+    )
+    writeFileSync(
+      path.join(dir, 'logic', 'src', 'lib.rs'),
+      `pub async fn current_lat() -> f64 {
+    match geeknative_location::get_current_location(geeknative_location::LocationOptions::high()).await {
+        Ok(fix) => fix.latitude,
+        Err(_) => 0.0,
+    }
+}
+`,
+    )
+    gen(dir, { quiet: true })
+    assert.ok(existsSync(path.join(dir, '.geeknative', 'sdks', 'sdk-core', 'Cargo.toml')))
+    assert.ok(existsSync(path.join(dir, '.geeknative', 'sdks', 'location', 'Cargo.toml')))
+    assert.match(read(path.join(dir, 'logic', 'Cargo.toml')), /geeknative-location = \{ path = "\.\.\/\.geeknative\/sdks\/location" \}/)
+    assert.match(read(path.join(dir, 'logic', 'src', 'sdk.rs')), /pub use geeknative_sdk_core as plugin;/)
+    assert.doesNotThrow(() => gen(dir, { check: true, quiet: true }))
+
+    // Removing "sdks" prunes .geeknative/sdks and Cargo.toml path dependencies
+    writeFileSync(appJsonPath, originalAppJson)
+    writeFileSync(path.join(dir, 'logic', 'src', 'lib.rs'), 'pub fn ping() -> i32 { 1 }\n')
+    gen(dir, { quiet: true })
+    assert.ok(!existsSync(path.join(dir, '.geeknative', 'sdks', 'location', 'Cargo.toml')))
+    assert.doesNotMatch(read(path.join(dir, 'logic', 'Cargo.toml')), /\.geeknative\/sdks/)
   } finally {
     if (previous === undefined) delete process.env.CARGO_TARGET_DIR
     else process.env.CARGO_TARGET_DIR = previous

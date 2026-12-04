@@ -1,133 +1,132 @@
 import CoreLocation
 import Foundation
 
-/// Foreground fixes through CoreLocation. Background location mode stays off.
-/// A later release can set `allowsBackgroundLocationUpdates` behind the same source methods.
 @MainActor
-final class IOSLocationProvider: NSObject, LocationSource {
-    private let manager = CLLocationManager()
-    private weak var sink: LocationSink?
-    private var current: [String: UInt64] = [:]
-    private var timeouts: [String: Task<Void, Never>] = [:]
-    private var pendingPermission: String?
-    private var watchSession: String?
-    private var watchGeneration: UInt64 = 0
+protocol GeekNativeLocationDriver: AnyObject {
+    func getPermission() -> GeekNativeLocation.Permission
+    func requestPermission(precise: Bool) async throws -> GeekNativeLocation.Permission
+    func getCurrent(options: GeekNativeLocation.Options) async throws -> GeekNativeLocation.Fix
+    func getLastKnown() async throws -> GeekNativeLocation.Fix?
+}
 
-    init(sink: LocationSink) {
-        self.sink = sink
+/// Foreground fixes through CoreLocation. Background location mode stays off.
+@MainActor
+final class GeekNativeLocationIOSProvider: NSObject, GeekNativeLocationDriver {
+    private let manager = CLLocationManager()
+    private var permissionWaiters: [CheckedContinuation<GeekNativeLocation.Permission, Never>] = []
+    private var locationWaiters: [UUID: CheckedContinuation<GeekNativeLocation.Fix, Error>] = [:]
+    private var timeoutTasks: [UUID: Task<Void, Never>] = [:]
+
+    override init() {
         super.init()
         manager.delegate = self
     }
-}
 
-extension IOSLocationProvider: @MainActor CLLocationManagerDelegate {
-    func requestPermission(requestId: String) {
-        let status = manager.authorizationStatus
-        if status != .notDetermined {
-            reportAuthorization(requestId, status)
-            return
-        }
-        pendingPermission = requestId
-        manager.requestWhenInUseAuthorization()
-    }
-
-    func getCurrent(requestId: String, generation: UInt64, accuracy: String, timeoutMs: UInt64, maximumAgeMs: UInt64) {
-        guard servicesAvailable(requestId: requestId, sessionId: nil, generation: generation) else { return }
-        if let cached = manager.location, isRecent(cached, maximumAgeMs: maximumAgeMs) {
-            sink?.onCurrent(requestId: requestId, generation: generation, location: cached.fix(source: "cache"), code: nil, message: nil)
-            return
-        }
-        current[requestId] = generation
-        apply(accuracy: accuracy, distance: 0)
-        armTimeout(requestId: requestId, generation: generation, timeoutMs: timeoutMs, maximumAgeMs: maximumAgeMs)
-        manager.requestLocation()
-    }
-
-    func getLastKnown(requestId: String, generation: UInt64) {
-        guard servicesAvailable(requestId: requestId, sessionId: nil, generation: generation) else { return }
-        guard let location = manager.location else {
-            sink?.onCurrent(requestId: requestId, generation: generation, location: nil, code: "location_unavailable", message: "location is unavailable")
-            return
-        }
-        sink?.onCurrent(requestId: requestId, generation: generation, location: location.fix(source: "cache"), code: nil, message: nil)
-    }
-
-    func startUpdates(sessionId: String, generation: UInt64, accuracy: String, distanceInterval: Double, timeIntervalMs: UInt64) {
-        guard servicesAvailable(requestId: nil, sessionId: sessionId, generation: generation) else { return }
-        watchSession = sessionId
-        watchGeneration = generation
-        apply(accuracy: accuracy, distance: distanceInterval)
-        manager.pausesLocationUpdatesAutomatically = false
-        manager.startUpdatingLocation()
-        _ = timeIntervalMs
-    }
-
-    func stopUpdates(sessionId: String, generation: UInt64) {
-        if watchSession == sessionId || watchGeneration == generation {
-            manager.stopUpdatingLocation()
-            manager.pausesLocationUpdatesAutomatically = true
-            watchSession = nil
-        }
-    }
-
-    func updateConfig(sessionId: String, generation: UInt64, accuracy: String, distanceInterval: Double, timeIntervalMs: UInt64) {
-        startUpdates(sessionId: sessionId, generation: generation, accuracy: accuracy, distanceInterval: distanceInterval, timeIntervalMs: timeIntervalMs)
-    }
-
-    func close() {
-        timeouts.values.forEach { $0.cancel() }
-        timeouts.removeAll()
-        current.removeAll()
-        manager.stopUpdatingLocation()
-        watchSession = nil
-    }
-
-    func authorization() -> LocationPermission {
+    func getPermission() -> GeekNativeLocation.Permission {
         mapPermission(manager.authorizationStatus)
     }
 
+    func requestPermission(precise: Bool) async throws -> GeekNativeLocation.Permission {
+        _ = precise
+        let status = manager.authorizationStatus
+        if status != .notDetermined {
+            return mapPermission(status)
+        }
+        return await withCheckedContinuation { continuation in
+            permissionWaiters.append(continuation)
+            manager.requestWhenInUseAuthorization()
+        }
+    }
+
+    func getCurrent(options: GeekNativeLocation.Options) async throws -> GeekNativeLocation.Fix {
+        let enabled = await Task.detached { CLLocationManager.locationServicesEnabled() }.value
+        guard enabled else {
+            throw GeekNativeLocation.Exception(
+                code: .locationServicesDisabled,
+                message: "location services are disabled"
+            )
+        }
+
+        if let cached = manager.location, isRecent(cached, maximumAgeMs: options.maximumAgeMs) {
+            return cached.toGeekNativeFix(source: "cache")
+        }
+
+        apply(accuracy: options.accuracy, distance: options.distanceInterval)
+        let id = UUID()
+        return try await withCheckedThrowingContinuation { continuation in
+            locationWaiters[id] = continuation
+            if options.timeoutMs > 0 {
+                timeoutTasks[id] = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: options.timeoutMs * 1_000_000)
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        guard let self, let waiter = self.locationWaiters.removeValue(forKey: id) else { return }
+                        self.timeoutTasks.removeValue(forKey: id)
+                        if let cached = self.manager.location, self.isRecent(cached, maximumAgeMs: options.maximumAgeMs) {
+                            waiter.resume(returning: cached.toGeekNativeFix(source: "cache"))
+                        } else {
+                            waiter.resume(throwing: GeekNativeLocation.Exception(code: .timeout, message: "location request timed out"))
+                        }
+                    }
+                }
+            }
+            manager.requestLocation()
+        }
+    }
+
+    func getLastKnown() async throws -> GeekNativeLocation.Fix? {
+        let enabled = await Task.detached { CLLocationManager.locationServicesEnabled() }.value
+        guard enabled else {
+            throw GeekNativeLocation.Exception(
+                code: .locationServicesDisabled,
+                message: "location services are disabled"
+            )
+        }
+        return manager.location?.toGeekNativeFix(source: "cache")
+    }
+}
+
+extension GeekNativeLocationIOSProvider: @MainActor CLLocationManagerDelegate {
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard let requestId = pendingPermission else { return }
-        pendingPermission = nil
-        reportAuthorization(requestId, manager.authorizationStatus)
+        let status = manager.authorizationStatus
+        guard status != .notDetermined, !permissionWaiters.isEmpty else { return }
+        let permission = mapPermission(status)
+        let waiters = permissionWaiters
+        permissionWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume(returning: permission)
+        }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let location = locations.last else { return }
-        let fix = location.fix(source: "corelocation")
-        let pending = current
-        current.removeAll()
-        pending.forEach { requestId, generation in
-            timeouts[requestId]?.cancel()
-            timeouts[requestId] = nil
-            sink?.onCurrent(requestId: requestId, generation: generation, location: fix, code: nil, message: nil)
-        }
-        if let session = watchSession {
-            sink?.onUpdate(sessionId: session, generation: watchGeneration, location: fix)
+        guard let location = locations.last, !locationWaiters.isEmpty else { return }
+        let fix = location.toGeekNativeFix(source: "corelocation")
+        let waiters = locationWaiters
+        locationWaiters.removeAll()
+        for (id, waiter) in waiters {
+            timeoutTasks.removeValue(forKey: id)?.cancel()
+            waiter.resume(returning: fix)
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        guard !locationWaiters.isEmpty else { return }
         if (error as NSError).code == CLError.locationUnknown.rawValue, let cached = manager.location {
-            let pending = current
-            current.removeAll()
-            pending.forEach { requestId, generation in
-                timeouts[requestId]?.cancel()
-                timeouts[requestId] = nil
-                sink?.onCurrent(requestId: requestId, generation: generation, location: cached.fix(source: "cache"), code: nil, message: nil)
+            let fix = cached.toGeekNativeFix(source: "cache")
+            let waiters = locationWaiters
+            locationWaiters.removeAll()
+            for (id, waiter) in waiters {
+                timeoutTasks.removeValue(forKey: id)?.cancel()
+                waiter.resume(returning: fix)
             }
             return
         }
         let mapped = mapError(error)
-        let pending = current
-        current.removeAll()
-        pending.forEach { requestId, generation in
-            timeouts[requestId]?.cancel()
-            timeouts[requestId] = nil
-            sink?.onFailed(requestId: requestId, sessionId: nil, generation: generation, code: mapped.code, message: mapped.message)
-        }
-        if pending.isEmpty, let session = watchSession {
-            sink?.onFailed(requestId: nil, sessionId: session, generation: watchGeneration, code: mapped.code, message: mapped.message)
+        let waiters = locationWaiters
+        locationWaiters.removeAll()
+        for (id, waiter) in waiters {
+            timeoutTasks.removeValue(forKey: id)?.cancel()
+            waiter.resume(throwing: mapped)
         }
     }
 
@@ -136,124 +135,74 @@ extension IOSLocationProvider: @MainActor CLLocationManagerDelegate {
         return Date().timeIntervalSince(location.timestamp) * 1000 < Double(maximumAgeMs)
     }
 
-    private func reportAuthorization(_ requestId: String, _ status: CLAuthorizationStatus) {
-        let permission = mapPermission(status)
-        let wire: String
+    private func mapPermission(_ status: CLAuthorizationStatus) -> GeekNativeLocation.Permission {
         switch status {
-        case .authorizedAlways, .authorizedWhenInUse: wire = "granted"
-        case .restricted: wire = "restricted"
-        default: wire = "denied"
-        }
-        sink?.onPermission(requestId: requestId, status: wire, canAskAgain: permission.canAskAgain, precise: permission.accuracy == .precise)
-    }
-
-    func deviceSnapshot() -> [String: Any] {
-        let status = manager.authorizationStatus
-        let permission = mapPermission(status)
-        let wire: String
-        switch status {
-        case .authorizedAlways, .authorizedWhenInUse: wire = "granted"
-        case .restricted: wire = "restricted"
-        case .notDetermined: wire = "unknown"
-        default: wire = "denied"
-        }
-        return [
-            "permission": [
-                "status": wire,
-                "canAskAgain": permission.canAskAgain,
-                "precise": permission.accuracy == .precise,
-            ],
-            "provider": CLLocationManager.locationServicesEnabled() ? "available" : "disabled",
-        ]
-    }
-
-    private func mapPermission(_ status: CLAuthorizationStatus) -> LocationPermission {
-        switch status {
+        #if os(iOS)
         case .authorizedAlways, .authorizedWhenInUse:
             let precise = manager.accuracyAuthorization == .fullAccuracy
-            return LocationPermission(granted: true, accuracy: precise ? .precise : .approximate, canAskAgain: true)
+            return GeekNativeLocation.Permission(
+                status: "granted",
+                granted: true,
+                accuracy: precise ? .precise : .approximate,
+                canAskAgain: true
+            )
+        #else
+        case .authorizedAlways:
+            let precise = manager.accuracyAuthorization == .fullAccuracy
+            return GeekNativeLocation.Permission(
+                status: "granted",
+                granted: true,
+                accuracy: precise ? .precise : .approximate,
+                canAskAgain: true
+            )
+        #endif
         case .restricted:
-            return LocationPermission(granted: false, accuracy: .none, canAskAgain: false)
+            return GeekNativeLocation.Permission(status: "restricted", granted: false, accuracy: .none, canAskAgain: false)
         case .denied:
-            return LocationPermission(granted: false, accuracy: .none, canAskAgain: false)
+            return GeekNativeLocation.Permission(status: "denied", granted: false, accuracy: .none, canAskAgain: false)
         default:
-            return LocationPermission(granted: false, accuracy: .none, canAskAgain: true)
+            return GeekNativeLocation.Permission(status: "unknown", granted: false, accuracy: .none, canAskAgain: true)
         }
     }
 
-    private func servicesAvailable(requestId: String?, sessionId: String?, generation: UInt64) -> Bool {
-        guard CLLocationManager.locationServicesEnabled() else {
-            sink?.onProviderStatus("disabled")
-            fail(requestId: requestId, sessionId: sessionId, generation: generation, code: "location_services_disabled", message: "location services are disabled")
-            return false
-        }
-        sink?.onProviderStatus("available")
-        return true
-    }
-
-    private func fail(requestId: String?, sessionId: String?, generation: UInt64, code: String, message: String) {
-        if let requestId {
-            sink?.onCurrent(requestId: requestId, generation: generation, location: nil, code: code, message: message)
-        } else {
-            sink?.onFailed(requestId: nil, sessionId: sessionId, generation: generation, code: code, message: message)
-        }
-    }
-
-    private func apply(accuracy: String, distance: Double) {
+    private func apply(accuracy: GeekNativeLocation.Accuracy, distance: Double) {
         switch accuracy {
-        case "high": manager.desiredAccuracy = kCLLocationAccuracyBest
-        case "low": manager.desiredAccuracy = kCLLocationAccuracyKilometer
-        case "lowest": manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
-        default: manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        case .high: manager.desiredAccuracy = kCLLocationAccuracyBest
+        case .low: manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        case .lowest: manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        case .balanced: manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         }
         manager.distanceFilter = distance > 0 ? distance : kCLDistanceFilterNone
+        #if os(iOS)
         manager.pausesLocationUpdatesAutomatically = true
+        #endif
     }
 
-    private func armTimeout(requestId: String, generation: UInt64, timeoutMs: UInt64, maximumAgeMs: UInt64) {
-        guard timeoutMs > 0 else { return }
-        timeouts[requestId]?.cancel()
-        timeouts[requestId] = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: timeoutMs * 1_000_000)
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self, self.current[requestId] != nil else { return }
-                if let cached = self.manager.location, self.isRecent(cached, maximumAgeMs: maximumAgeMs) {
-                    self.current[requestId] = nil
-                    self.timeouts[requestId] = nil
-                    self.sink?.onCurrent(requestId: requestId, generation: generation, location: cached.fix(source: "cache"), code: nil, message: nil)
-                    return
-                }
-                self.current[requestId] = nil
-                self.sink?.onFailed(requestId: requestId, sessionId: nil, generation: generation, code: "timeout", message: "location request timed out")
-            }
-        }
-    }
-
-    private func mapError(_ error: Error) -> (code: String, message: String) {
+    private func mapError(_ error: Error) -> GeekNativeLocation.Exception {
         let code = (error as NSError).code
         switch code {
         case CLError.denied.rawValue:
-            return ("permission_denied", "location permission was denied")
+            return GeekNativeLocation.Exception(code: .permissionDenied, message: "location permission was denied")
         case CLError.locationUnknown.rawValue:
-            return ("location_unavailable", "location is unavailable")
+            return GeekNativeLocation.Exception(code: .locationUnavailable, message: "location is unavailable")
         default:
-            return ("internal", error.localizedDescription)
+            return GeekNativeLocation.Exception(code: .internal, message: error.localizedDescription)
         }
     }
 }
 
 private extension CLLocation {
-    func fix(source: String) -> GeoLocation {
-        GeoLocation(
+    nonisolated func toGeekNativeFix(source: String) -> GeekNativeLocation.Fix {
+        let tsMillis = max(1, Int64(timestamp.timeIntervalSince1970 * 1000))
+        return GeekNativeLocation.Fix(
             latitude: coordinate.latitude,
             longitude: coordinate.longitude,
-            accuracy: horizontalAccuracy,
+            accuracy: max(0, horizontalAccuracy),
             altitude: verticalAccuracy >= 0 ? altitude : nil,
             altitudeAccuracy: verticalAccuracy >= 0 ? verticalAccuracy : nil,
             speed: speed >= 0 ? speed : nil,
             heading: course >= 0 ? course : nil,
-            timestamp: UInt64(timestamp.timeIntervalSince1970 * 1000),
+            timestamp: UInt64(tsMillis),
             source: source
         )
     }

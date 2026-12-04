@@ -88,10 +88,32 @@ export function webBindings(root) {
 const WEB_RUNTIME_JS = `let customHttp = null
 let customStorage = null
 const memoryStorage = new Map()
+const plugins = new Map()
+
+export function registerWebLogicPlugin(sdk, handler) {
+  if (!handler) plugins.delete(sdk)
+  else plugins.set(sdk, handler)
+}
+
+export function registerWebLogicPluginIfAbsent(sdk, handler) {
+  if (handler && !plugins.has(sdk)) plugins.set(sdk, handler)
+}
+
+export function clearWebLogicPlugins() {
+  plugins.clear()
+}
 
 export function installWebLogicHandlers(options = {}) {
   if ('http' in options) customHttp = options.http ?? null
   if ('storage' in options) customStorage = options.storage ?? null
+  if ('plugins' in options) {
+    plugins.clear()
+    if (options.plugins) {
+      for (const [sdk, handler] of Object.entries(options.plugins)) {
+        if (handler) plugins.set(sdk, handler)
+      }
+    }
+  }
 }
 
 export function resetWebMemoryStorage() {
@@ -158,6 +180,25 @@ export async function hostStorageClear() {
   const store = activeStorage()
   if (typeof store.clear === 'function') await store.clear()
 }
+
+export async function hostPluginInvoke(sdk, method, payloadJson) {
+  const handler = plugins.get(sdk)
+  if (!handler) {
+    return JSON.stringify({
+      ok: false,
+      code: 'not_installed',
+      message: \`SDK plugin '\${sdk}' is not registered\`,
+    })
+  }
+  try {
+    const result = await handler(method, payloadJson)
+    return typeof result === 'string' ? result : JSON.stringify(result)
+  } catch (error) {
+    const code = error && typeof error === 'object' && typeof error.code === 'string' ? error.code : 'internal'
+    const message = error && typeof error === 'object' && typeof error.message === 'string' ? error.message : String(error)
+    return JSON.stringify({ ok: false, code, message })
+  }
+}
 `
 
 const WEB_RUNTIME_DTS = `export interface WebHttpHeader {
@@ -185,9 +226,16 @@ export interface WebKeyValueStorage {
   clear?(): void | Promise<void>
 }
 
+export type WebLogicPlugin = (method: string, payloadJson: string) => Promise<string> | string
+
+export function registerWebLogicPlugin(sdk: string, handler: WebLogicPlugin | null): void
+export function registerWebLogicPluginIfAbsent(sdk: string, handler: WebLogicPlugin): void
+export function clearWebLogicPlugins(): void
+
 export function installWebLogicHandlers(options?: {
   http?: ((request: WebHttpRequest) => Promise<WebHttpResponse> | WebHttpResponse) | null
   storage?: WebKeyValueStorage | null
+  plugins?: Record<string, WebLogicPlugin> | null
 }): void
 
 export function resetWebMemoryStorage(): void
@@ -196,6 +244,7 @@ export function hostStorageGet(key: string): Promise<string | null>
 export function hostStorageSet(key: string, value: string): Promise<void>
 export function hostStorageRemove(key: string): Promise<void>
 export function hostStorageClear(): Promise<void>
+export function hostPluginInvoke(sdk: string, method: string, payloadJson: string): Promise<string>
 `
 
 /**

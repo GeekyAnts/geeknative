@@ -45,10 +45,61 @@ const SOURCES = {
  */
 export function lintFindings(root, { platforms = [...PLATFORMS], specs = true } = {}) {
   const features = readFeatures(root)
+  const sdks = existsSync(path.join(root, 'contracts', 'app.json')) ? readApp(root).sdks : []
   /** @type {Finding[]} */
   const findings = []
-  for (const platform of platforms) findings.push(...lintPlatform(root, platform, features))
+  for (const platform of platforms) {
+    findings.push(...lintPlatform(root, platform, features), ...lintPlatformSdks(root, platform, sdks))
+  }
   if (specs) findings.push(...lintSpecs(root, features), ...lintChanges(root))
+  return findings
+}
+
+/**
+ * Checks platform-specific permission declarations for SDKs enabled in contracts/app.json.
+ * @param {string} root
+ * @param {Platform} platform
+ * @param {string[]} sdks
+ * @returns {Finding[]}
+ */
+function lintPlatformSdks(root, platform, sdks) {
+  if (!sdks.includes('location')) return []
+  /** @type {Finding[]} */
+  const findings = []
+  if (platform === 'android') {
+    const manifest = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'AndroidManifest.xml')
+    if (existsSync(manifest)) {
+      const text = readFileSync(manifest, 'utf8')
+      if (!/ACCESS_(FINE|COARSE)_LOCATION/.test(text)) {
+        findings.push({
+          rule: 'sdk',
+          level: 'error',
+          file: 'apps/android/app/src/main/AndroidManifest.xml',
+          line: 1,
+          message: 'contracts/app.json enables "location", so AndroidManifest.xml must declare ACCESS_COARSE_LOCATION or ACCESS_FINE_LOCATION.',
+        })
+      }
+    }
+  } else if (platform === 'ios') {
+    const configDir = path.join(root, 'apps', 'ios', 'Config')
+    const plist = path.join(root, 'apps', 'ios', 'App', 'Info.plist')
+    if (existsSync(configDir) || existsSync(plist)) {
+      const files = [
+        ...(existsSync(configDir) ? walk(configDir) : []),
+        ...(existsSync(plist) ? [plist] : []),
+      ]
+      const hasUsage = files.some((file) => /NSLocationWhenInUseUsageDescription/.test(readFileSync(file, 'utf8')))
+      if (!hasUsage) {
+        findings.push({
+          rule: 'sdk',
+          level: 'error',
+          file: existsSync(path.join(configDir, 'App.xcconfig')) ? 'apps/ios/Config/App.xcconfig' : 'apps/ios/App/Info.plist',
+          line: 1,
+          message: 'contracts/app.json enables "location", so iOS must set NSLocationWhenInUseUsageDescription (e.g. INFOPLIST_KEY_NSLocationWhenInUseUsageDescription in Config/App.xcconfig).',
+        })
+      }
+    }
+  }
   return findings
 }
 

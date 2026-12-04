@@ -1,156 +1,120 @@
 package com.geeknative.location
 
-import android.app.Activity
-import android.app.Application
 import android.content.Context
-import android.os.Bundle
 import androidx.activity.ComponentActivity
 import org.json.JSONObject
+
 /**
- * Foreground location for the app. Create one instance, [attach] it from `Activity.onCreate`,
- * then request permission and read a position. The shared Rust engine stays behind this type.
+ * Foreground location plugin for Android.
+ *
+ * 1. Call [GeekNativeLocation.attach] in `MainActivity.onCreate` before the activity starts.
+ * 2. Register [GeekNativeLocation.plugin] with `LogicSdk.registerPlugin(GeekNativeLocation.SDK_ID, ...)`.
  */
 class GeekNativeLocation internal constructor(
-    private val client: LocationEngineClient,
-    private val permissionCheck: () -> LocationPermission,
+    private val appContext: Context,
+    private val provider: LocationFixProvider,
+    private val permissions: () -> PermissionDriver,
 ) {
-    val isDisposed: Boolean get() = disposed
-    private var disposed = false
+    fun getForegroundPermission(): LocationPermission =
+        permissions().check(appContext)
 
-    suspend fun requestForegroundPermissions(): LocationPermission {
-        ensureActive()
-        return client.requestPermission()
-    }
+    suspend fun requestForegroundPermissions(precise: Boolean = true): LocationPermission =
+        permissions().request(appContext, precise)
 
-    fun getForegroundPermission(): LocationPermission {
-        ensureActive()
-        val permission = permissionCheck()
-        client.publishPermission(permission)
-        return permission
-    }
+    suspend fun getCurrentPosition(options: LocationOptions = LocationOptions()): GeoLocation =
+        provider.getCurrent(options)
 
-    suspend fun getCurrentPosition(options: LocationOptions = LocationOptions()): GeoLocation {
-        ensureActive()
-        return client.getCurrent(options)
-    }
+    suspend fun getLastKnownPosition(): GeoLocation? =
+        provider.getLastKnown()
 
-    suspend fun getLastKnownPosition(): GeoLocation? {
-        ensureActive()
-        return client.getLastKnown()
-    }
-
-    fun watchPosition(options: LocationOptions = LocationOptions(), listener: (LocationResult) -> Unit): LocationSubscription {
-        ensureActive()
-        return client.watch(options, listener)
-    }
-
-    fun updateConfig(options: LocationOptions) {
-        ensureActive()
-        client.updateConfig(options)
-    }
-
-    fun dispose() {
-        if (disposed) return
-        disposed = true
-        client.dispose()
-        if (current === this) current = null
-    }
-
-    internal fun noteForeground(foreground: Boolean) {
-        if (!disposed) client.onForeground(foreground)
-    }
-
-    private fun ensureActive() {
-        if (disposed) throw LocationException(LocationErrorCode.SDK_DISPOSED, "SDK disposed")
+    internal suspend fun invokePlugin(method: String, payloadJson: String): String {
+        return try {
+            val payload = if (payloadJson.isBlank()) JSONObject() else JSONObject(payloadJson)
+            when (method) {
+                "getPermission" -> okEnvelope(getForegroundPermission().toJson())
+                "requestPermission" -> {
+                    val precise = payload.optBoolean("precise", true)
+                    okEnvelope(requestForegroundPermissions(precise).toJson())
+                }
+                "getCurrentLocation" -> {
+                    val options = LocationOptions(
+                        accuracy = parseAccuracy(payload.optString("accuracy", "balanced")),
+                        timeoutMs = payload.optLong("timeoutMs", 15_000L),
+                        maximumAgeMs = payload.optLong("maximumAgeMs", 0L),
+                        distanceInterval = payload.optDouble("distanceInterval", 0.0),
+                    )
+                    okEnvelope(getCurrentPosition(options).toJson())
+                }
+                "getLastKnownLocation" -> {
+                    val fix = getLastKnownPosition()
+                    okEnvelope(fix?.toJson())
+                }
+                else -> errEnvelope(
+                    LocationErrorCode.INVALID_CONFIGURATION,
+                    "Unknown location plugin method '$method'",
+                )
+            }
+        } catch (error: LocationException) {
+            errEnvelope(error.code, error.message ?: "location request failed", error.detail)
+        } catch (error: Throwable) {
+            errEnvelope(LocationErrorCode.INTERNAL, error.message ?: error.toString())
+        }
     }
 
     companion object {
+        const val SDK_ID = "location"
+
+        @Volatile
+        private var attachedPermissions: LocationPermissionManager? = null
+
+        @Volatile
         private var current: GeekNativeLocation? = null
-        private var permissions: LocationPermissionManager? = null
-        private var callbacks: Application.ActivityLifecycleCallbacks? = null
-        private var startedActivities = 0
-        private val sink = AttachedSink()
 
         /**
-         * Registers the permission launcher. Call this at the top of `Activity.onCreate`,
-         * before the activity reaches the started state.
+         * Registers the ActivityResult permission launcher. Call in `Activity.onCreate`
+         * before `super.onCreate` completes the `STARTED` transition.
          */
         fun attach(activity: ComponentActivity) {
-            permissions = LocationPermissionManager.register(activity, sink)
-            if (callbacks == null) {
-                val next = LifecycleCallbacks()
-                callbacks = next
-                activity.application.registerActivityLifecycleCallbacks(next)
-            }
+            attachedPermissions = LocationPermissionManager.register(activity)
         }
 
         fun create(context: Context): GeekNativeLocation {
-            current?.takeIf { !it.disposed }?.let { return it }
-            val source = AndroidLocationProvider(context, sink)
-            val client = LocationEngineClient(
-                JnaLocationBridge(),
-                source,
-                DelegatingGateway { permissions ?: MissingPermissionGateway(sink) },
-                device = object : DeviceReport {
-                    override fun permission() = permissions?.snapshot()
-                        ?: JSONObject().put("status", "denied").put("canAskAgain", true).put("precise", false)
-                    override fun provider() = source.providerStatus()
-                },
+            current?.let { return it }
+            val app = context.applicationContext
+            val instance = GeekNativeLocation(
+                appContext = app,
+                provider = AndroidLocationProvider(app),
+                permissions = { attachedPermissions ?: FallbackPermissionDriver },
             )
-            sink.client = client
-            client.initialize()
-            return GeekNativeLocation(client) { permissions?.check() ?: LocationPermission(false, LocationPermissionAccuracy.NONE, true) }
-                .also { current = it }
+            current = instance
+            return instance
         }
 
-        private class AttachedSink : LocationSink {
-            var client: LocationEngineClient? = null
-            override fun onPermission(requestId: String, status: String, canAskAgain: Boolean, precise: Boolean) {
-                client?.onPermission(requestId, status, canAskAgain, precise)
-            }
-            override fun onProviderStatus(status: String) {
-                client?.onProviderStatus(status)
-            }
-            override fun onCurrent(requestId: String, generation: Long, location: GeoLocation?, code: String?, message: String?) {
-                client?.onCurrent(requestId, generation, location, code, message)
-            }
-            override fun onUpdate(sessionId: String, generation: Long, location: GeoLocation) {
-                client?.onUpdate(sessionId, generation, location)
-            }
-            override fun onFailed(requestId: String?, sessionId: String?, generation: Long, code: String, message: String) {
-                client?.onFailed(requestId, sessionId, generation, code, message)
-            }
-            override fun onForeground(foreground: Boolean) {
-                client?.onForeground(foreground)
-            }
+        /**
+         * Returns a host plugin handler compatible with `LogicSdk.registerPlugin("location", ...)`.
+         */
+        fun plugin(context: Context): suspend (String, String) -> String {
+            val instance = create(context)
+            return { method, payloadJson -> instance.invokePlugin(method, payloadJson) }
         }
 
-        private class DelegatingGateway(private val current: () -> PermissionGateway) : PermissionGateway {
-            override fun request(requestId: String, precise: Boolean) = current().request(requestId, precise)
-        }
+        private object FallbackPermissionDriver : PermissionDriver {
+            override fun check(context: Context): LocationPermission =
+                LocationPermissionManager.fallbackCheck(context)
 
-        private class MissingPermissionGateway(private val sink: LocationSink) : PermissionGateway {
-            override fun request(requestId: String, precise: Boolean) {
-                sink.onPermission(requestId, "denied", true, false)
+            override suspend fun request(context: Context, precise: Boolean): LocationPermission {
+                val current = check(context)
+                return if (current.granted && (!precise || current.accuracy == LocationPermissionAccuracy.PRECISE)) {
+                    current.copy(status = "granted")
+                } else {
+                    LocationPermission(
+                        status = "denied",
+                        granted = false,
+                        accuracy = LocationPermissionAccuracy.NONE,
+                        canAskAgain = true,
+                    )
+                }
             }
-        }
-
-        private class LifecycleCallbacks : Application.ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: Activity) {
-                startedActivities += 1
-                if (startedActivities == 1) current?.noteForeground(true)
-            }
-
-            override fun onActivityStopped(activity: Activity) {
-                startedActivities -= 1
-                if (startedActivities == 0) current?.noteForeground(false)
-            }
-
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-            override fun onActivityResumed(activity: Activity) = Unit
-            override fun onActivityPaused(activity: Activity) = Unit
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-            override fun onActivityDestroyed(activity: Activity) = Unit
         }
     }
 }

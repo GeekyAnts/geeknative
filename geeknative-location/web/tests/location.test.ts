@@ -1,93 +1,96 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { GeekNativeLocation, type LocationEngine } from "../src/index.ts"
+import { createLocationPlugin, GeekNativeLocation, LOCATION_SDK_ID } from "../src/index.ts"
 
-function engine(): LocationEngine & { inputs: string[] } {
-  const inputs: string[] = []
-  return {
-    inputs,
-    handle(input: string) {
-      inputs.push(input)
-      const json = JSON.parse(input) as { kind?: string; requestId?: string; sessionId?: string }
-      if (json.kind === "get_current_location") {
-        return JSON.stringify([{ op: "getCurrentLocation", requestId: json.requestId, generation: 1, accuracy: "high", timeoutMs: 1000 }])
-      }
-      if (json.kind === "start_tracking") {
-        return JSON.stringify([{ op: "startLocationUpdates", sessionId: json.sessionId, generation: 2, accuracy: "balanced", timeoutMs: 0 }])
-      }
-      if (json.kind === "stop_tracking") {
-        return JSON.stringify([{ op: "stopLocationUpdates", sessionId: json.sessionId, generation: 2 }])
-      }
-      return "[]"
+test("plugin requestPermission + getCurrentLocation reuses prompt fix and returns envelope", async () => {
+  assert.equal(LOCATION_SDK_ID, "location")
+  let calls = 0
+  const plugin = createLocationPlugin({
+    permissions: {
+      async query() {
+        return { state: calls > 0 ? "granted" : "prompt" }
+      },
     },
-    takeEvents() {
-      const last = JSON.parse(inputs.at(-1) || "{}") as { kind?: string; requestId?: string; location?: unknown; code?: string; message?: string }
-      if (last.kind === "current_location_result" && last.location) {
-        return JSON.stringify([{ kind: "location", requestId: last.requestId, location: last.location }])
-      }
-      if (last.kind === "current_location_result" && last.code) {
-        return JSON.stringify([{ kind: "error", requestId: last.requestId, code: last.code, message: last.message }])
-      }
-      if (last.kind === "location_received") {
-        return JSON.stringify([{ kind: "location", location: (last as { location: unknown }).location }])
-      }
-      return "[]"
+    geolocation: {
+      getCurrentPosition(success) {
+        calls += 1
+        success({
+          coords: {
+            latitude: 12.9716,
+            longitude: 77.5946,
+            accuracy: 6,
+            altitude: null,
+            altitudeAccuracy: null,
+            heading: null,
+            speed: null,
+          },
+          timestamp: 1_700_000_000_000,
+        } as GeolocationPosition)
+      },
     },
-    reset() { return "[]" },
-  }
-}
-
-test("current position returns the browser fix", async () => {
-  const location = new GeekNativeLocation(engine(), {
-    getCurrentPosition(success) {
-      success({ coords: { latitude: 12.9, longitude: 77.6, accuracy: 5, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: 10 } as GeolocationPosition)
-    },
-    watchPosition() { return 1 },
-    clearWatch() {},
   })
-  const fix = await location.getCurrentPosition({ accuracy: "high" })
-  assert.equal(fix.latitude, 12.9)
-  assert.equal(fix.longitude, 77.6)
-  assert.equal(fix.altitude, undefined)
+
+  const permEnvelope = JSON.parse(await plugin("requestPermission", JSON.stringify({ precise: true })))
+  assert.equal(permEnvelope.ok, true)
+  assert.equal(permEnvelope.data.granted, true)
+  assert.equal(permEnvelope.data.status, "granted")
+
+  const fixEnvelope = JSON.parse(
+    await plugin("getCurrentLocation", JSON.stringify({ accuracy: "high", timeoutMs: 15000, maximumAgeMs: 0 })),
+  )
+  assert.equal(fixEnvelope.ok, true)
+  assert.equal(fixEnvelope.data.latitude, 12.9716)
+  assert.equal(fixEnvelope.data.longitude, 77.5946)
+  assert.equal(calls, 1)
+
+  const lastKnown = JSON.parse(await plugin("getLastKnownLocation", "{}"))
+  assert.equal(lastKnown.ok, true)
+  assert.equal(lastKnown.data.latitude, 12.9716)
 })
 
-test("permission denial becomes permission_denied", async () => {
-  const location = new GeekNativeLocation(engine(), {
-    getCurrentPosition(_success, error) {
-      error?.({ code: 1, message: "denied", PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError)
+test("permission denial returns denied status on requestPermission and permission_denied on getCurrentLocation", async () => {
+  const plugin = createLocationPlugin({
+    permissions: {
+      async query() {
+        return { state: "prompt" }
+      },
     },
-    watchPosition() { return 1 },
-    clearWatch() {},
+    geolocation: {
+      getCurrentPosition(_success, error) {
+        error?.({
+          code: 1,
+          message: "User denied Geolocation",
+          PERMISSION_DENIED: 1,
+          POSITION_UNAVAILABLE: 2,
+          TIMEOUT: 3,
+        } as GeolocationPositionError)
+      },
+    },
   })
-  await assert.rejects(() => location.getCurrentPosition(), (error: unknown) => {
-    assert.equal((error as { code: string }).code, "permission_denied")
-    return true
-  })
+
+  const permEnvelope = JSON.parse(await plugin("requestPermission", JSON.stringify({ precise: true })))
+  assert.equal(permEnvelope.ok, true)
+  assert.equal(permEnvelope.data.granted, false)
+  assert.equal(permEnvelope.data.status, "denied")
+  assert.equal(permEnvelope.data.canAskAgain, false)
+
+  const fixEnvelope = JSON.parse(await plugin("getCurrentLocation", "{}"))
+  assert.equal(fixEnvelope.ok, false)
+  assert.equal(fixEnvelope.code, "permission_denied")
 })
 
-test("watch cleanup clears the browser watch", async () => {
-  let cleared = 0
-  const location = new GeekNativeLocation(engine(), {
-    getCurrentPosition() {},
-    watchPosition(success) {
-      success({ coords: { latitude: 1, longitude: 2, accuracy: 3, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: 4 } as GeolocationPosition)
-      return 7
+test("missing or insecure geolocation reports provider_unavailable", async () => {
+  const location = new GeekNativeLocation({ geolocation: null })
+  await assert.rejects(
+    () => location.getCurrentPosition(),
+    (error: unknown) => {
+      assert.equal((error as { code: string }).code, "provider_unavailable")
+      return true
     },
-    clearWatch() { cleared += 1 },
-  })
-  const seen: number[] = []
-  const subscription = location.watchPosition({}, (result) => {
-    if (result.ok) seen.push(result.location.latitude)
-  })
-  assert.deepEqual(seen, [1])
-  subscription.remove()
-  assert.equal(cleared, 1)
-})
+  )
 
-test("insecure or missing geolocation is unavailable", async () => {
-  const location = new GeekNativeLocation(engine(), null)
-  await assert.rejects(() => location.getCurrentPosition(), (error: unknown) => {
-    assert.equal((error as { code: string }).code, "provider_unavailable")
-    return true
-  })
+  const plugin = createLocationPlugin({ geolocation: null })
+  const res = JSON.parse(await plugin("getCurrentLocation", "{}"))
+  assert.equal(res.ok, false)
+  assert.equal(res.code, "provider_unavailable")
 })

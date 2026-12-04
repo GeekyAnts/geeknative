@@ -1,39 +1,27 @@
 # geeknative-location
 
-Version 0.1.0. A separate SDK for foreground location on Android, iOS, and the web.
+Version 0.1.0. Opt-in foreground location SDK for GeekNative apps on Web, iOS, and Android.
 
-The Rust engine in `core/` validates fixes, correlates request ids, and returns actions. It does not open GPS, start threads, or call browser APIs. Each platform package runs those actions.
+Your application logic stays in `logic/src/lib.rs` (calling `geeknative_location::request_permission` and `geeknative_location::get_current_location` inside `pub async fn`s and dispatching into `<Name>Store`). When `"sdks": ["location"]` is declared in `contracts/app.json`, `make gen` links the Rust crate into `logic` and generates and registers each platform's native foreground location plugin (`navigator.geolocation`, CoreLocation, and Android `LocationManager`) on `LogicSdk` automatically — no duplicate Rust binaries or second FFI/WASM engines.
 
 ```text
 geeknative-location/
-  core/        Rust crate geeknative-location-core
-  android/     Gradle library, Maven coordinate com.geeknative:geeknative-location
-  ios/         Swift package GeekNativeLocation
-  web/         npm package geeknative-location
-  examples/    apps that depend on those packages
-  scripts/     build-native.sh
+  core/                  Rust crate `geeknative-location` (linked into `logic` when `"sdks": ["location"]` is set)
+  web/                   npm package `geeknative-location` (`createLocationPlugin()`)
+  ios/                   Swift package `GeekNativeLocation` (`GeekNativeLocation.plugin()`)
+  android/               Gradle AAR `com.geeknative:geeknative-location` (`GeekNativeLocation.plugin(context)`)
+  scripts/               build-native.sh
 ```
 
-## Install
-
-| Platform | Package |
-|---|---|
-| Android | `com.geeknative:geeknative-location:0.1.0` after `publishToMavenLocal` |
-| iOS | Swift package at `geeknative-location/ios` |
-| Web | `npm install geeknative-location` from `geeknative-location/web` |
-
-Build native artifacts first:
+## Build & verify all SDK packages
 
 ```sh
-geeknative-location/scripts/build-native.sh all
+./geeknative-location/scripts/build-native.sh all
 ```
 
-Platform details are in `android/README.md`, `ios/README.md`, and `web/README.md`.
+## Quick start in a GeekNative app
 
-## Not in 0.1.0
+1. Add `"sdks": ["location"]` to `contracts/app.json`, declare foreground permissions in `apps/ios/Config/App.xcconfig` (`INFOPLIST_KEY_NSLocationWhenInUseUsageDescription`) and `apps/android/app/src/main/AndroidManifest.xml` (`ACCESS_COARSE_LOCATION` + `ACCESS_FINE_LOCATION`), and run `make gen`.
+2. Call `geeknative_location::request_permission(true).await` and `geeknative_location::get_current_location(LocationOptions::high()).await` in `logic/src/lib.rs`.
 
-Background tracking, geofencing, maps, and React Native.
-
-## Versioning
-
-`0.1.0` is recorded in `core/Cargo.toml`, the Android Gradle module, the web `package.json`, and `CHANGELOG.md`.
+See `website/content/docs/guides/location.md` for full details.

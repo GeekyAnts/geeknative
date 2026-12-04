@@ -255,3 +255,32 @@ status:
   const findings = summary(root)
   assert.ok(findings.includes('error consistency spec/features/order.md'), findings.join('\n'))
 })
+
+test('lint: declaring "location" in contracts/app.json checks Android permissions and iOS usage description', () => {
+  const root = cleanProject()
+  write(
+    root,
+    'contracts/app.json',
+    JSON.stringify({ name: 'Geo App', id: 'com.example.geo', version: '1.0.0', build: 1, sdks: ['location'] }),
+  )
+  write(root, 'apps/android/app/src/main/AndroidManifest.xml', '<manifest />')
+  write(root, 'apps/ios/Config/App.xcconfig', 'PRODUCT_NAME = App\n')
+
+  const missing = lintFindings(root).filter((f) => f.rule === 'sdk')
+  assert.equal(missing.length, 2)
+  assert.ok(missing.some((f) => f.file.includes('AndroidManifest.xml') && /ACCESS_FINE_LOCATION/.test(f.message)))
+  assert.ok(missing.some((f) => f.file.includes('App.xcconfig') && /NSLocationWhenInUseUsageDescription/.test(f.message)))
+
+  write(
+    root,
+    'apps/android/app/src/main/AndroidManifest.xml',
+    '<manifest><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /></manifest>',
+  )
+  write(
+    root,
+    'apps/ios/Config/App.xcconfig',
+    'PRODUCT_NAME = App\nINFOPLIST_KEY_NSLocationWhenInUseUsageDescription = Needed for coordinates.\n',
+  )
+  assert.deepEqual(lintFindings(root).filter((f) => f.rule === 'sdk'), [])
+})
+

@@ -1,14 +1,18 @@
 // @ts-check
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { readJson } from '../lib/fsutil.js'
 import { CliError } from '../lib/log.js'
+import { sdkDirs } from '../lib/project.js'
 import { banner, kotlinString, OUT, swiftString } from './util.js'
 
 /**
  * @typedef {'strict' | 'adapted'} ConsistencyLevel
- * @typedef {{ name: string, id: string, version: string, build: number, defaultLocale: string, consistency: ConsistencyLevel }} AppIdentity
+ * @typedef {{ name: string, id: string, version: string, build: number, defaultLocale: string, consistency: ConsistencyLevel, sdks: string[] }} AppIdentity
  * @typedef {{ path: string, content: string | Buffer }} Output
  */
+
+export const KNOWN_SDKS = ['location']
 
 /** @param {string} root @returns {AppIdentity} */
 export function readApp(root) {
@@ -42,7 +46,16 @@ export function validateApp(app) {
   if (typeof consistency !== 'string' || !['strict', 'adapted'].includes(consistency)) {
     throw new CliError(`${where} "consistency", when given, must be "strict" or "adapted".`)
   }
-  return { name: app.name.trim(), id: app.id, version: app.version, build: app.build, defaultLocale, consistency }
+  const rawSdks = app.sdks ?? []
+  if (!Array.isArray(rawSdks) || rawSdks.some((s) => typeof s !== 'string' || !KNOWN_SDKS.includes(s))) {
+    throw new CliError(`${where} "sdks", when given, must be an array of known SDK names (${KNOWN_SDKS.map((s) => `"${s}"`).join(', ')}).`)
+  }
+  const seenSdks = new Set()
+  for (const sdk of rawSdks) {
+    if (seenSdks.has(sdk)) throw new CliError(`${where} "sdks" lists "${sdk}" more than once.`)
+    seenSdks.add(sdk)
+  }
+  return { name: app.name.trim(), id: app.id, version: app.version, build: app.build, defaultLocale, consistency, sdks: [...rawSdks] }
 }
 
 /** @param {AppIdentity} app @returns {Output[]} */
@@ -106,5 +119,136 @@ export const AppIdentity = {
 } as const
 `,
     },
+    ...sdkRegistryOutputs(app.sdks, source),
+    ...app.sdks.flatMap((sdk) => sdkPluginOutputs(sdk, source)),
   ]
+}
+
+/** @param {string[]} sdks @param {string} source @returns {Output[]} */
+function sdkRegistryOutputs(sdks, source) {
+  const hasLocation = sdks.includes('location')
+
+  const swiftFlags = sdks.map((id) => `\n    static let ${id} = true`).join('')
+  const swiftBody = hasLocation
+    ? '        register(GeekNativeLocation.sdkId, GeekNativeLocation.plugin())'
+    : '        _ = register'
+
+  const kotlinImports = [
+    'import android.content.Context',
+    'import androidx.activity.ComponentActivity',
+    ...(hasLocation ? ['import app.generated.sdks.location.GeekNativeLocation'] : []),
+  ].join('\n')
+  const kotlinFlags = sdks.map((id) => `\n    const val ${id.toUpperCase()} = true`).join('')
+  const kotlinAttach = hasLocation
+    ? `    fun attach(activity: ComponentActivity) {\n        GeekNativeLocation.attach(activity)\n    }`
+    : `    @Suppress("UNUSED_PARAMETER")\n    fun attach(activity: ComponentActivity) = Unit`
+  const kotlinRegister = hasLocation
+    ? `    fun registerLivePlugins(\n        context: Context,\n        register: (String, suspend (String, String) -> String) -> Unit,\n    ) {\n        register(GeekNativeLocation.SDK_ID, GeekNativeLocation.plugin(context))\n    }`
+    : `    @Suppress("UNUSED_PARAMETER")\n    fun registerLivePlugins(\n        context: Context,\n        register: (String, suspend (String, String) -> String) -> Unit,\n    ) = Unit`
+
+  const tsImports = hasLocation
+    ? `import { createLocationPlugin, LOCATION_SDK_ID } from './sdks/location'\n\n`
+    : ''
+  const tsFlags = sdks.map((id) => `\n  ${id}: true,`).join('')
+  const tsRegister = hasLocation
+    ? `export function registerLiveSdkPlugins(\n  register: (sdk: string, plugin: (method: string, payloadJson: string) => Promise<string> | string) => void,\n): void {\n  register(LOCATION_SDK_ID, createLocationPlugin())\n}`
+    : `export function registerLiveSdkPlugins(\n  _register: (sdk: string, plugin: (method: string, payloadJson: string) => Promise<string> | string) => void,\n): void {}`
+
+  return [
+    {
+      path: `${OUT.iosGenerated}/AppSdks.swift`,
+      content: `// ${banner(source)}
+
+/// Capability SDKs enabled for this application in contracts/app.json.
+nonisolated enum AppSdks {
+    static let enabled: [String] = [${sdks.map(swiftString).join(', ')}]${swiftFlags}
+
+    static func registerLivePlugins(
+        _ register: (String, @escaping @Sendable (String, String) async -> String) -> Void
+    ) {
+${swiftBody}
+    }
+}
+`,
+    },
+    {
+      path: `${OUT.androidKotlin}/AppSdks.kt`,
+      content: `// ${banner(source)}
+package app.generated
+
+${kotlinImports}
+
+/** Capability SDKs enabled for this application in contracts/app.json. */
+object AppSdks {
+    val ENABLED: List<String> = ${sdks.length ? `listOf(${sdks.map(kotlinString).join(', ')})` : 'emptyList()'}${kotlinFlags}
+
+${kotlinAttach}
+
+${kotlinRegister}
+}
+`,
+    },
+    {
+      path: `${OUT.webGenerated}/sdks.ts`,
+      content: `// ${banner(source)}
+${tsImports}/** Capability SDKs enabled for this application in contracts/app.json. */
+export const AppSdks = {
+  enabled: [${sdks.map((s) => JSON.stringify(s)).join(', ')}] as const,${tsFlags}
+} as const
+
+${tsRegister}
+`,
+    },
+  ]
+}
+
+/**
+ * Emits the native host plugin sources for an enabled SDK into each app's generated directory.
+ * Apps that omit the SDK from `contracts/app.json` receive zero files from this function.
+ * @param {string} id
+ * @param {string} source
+ * @returns {Output[]}
+ */
+function sdkPluginOutputs(id, source) {
+  if (id !== 'location') return []
+  const dirs = sdkDirs(id)
+  const head = `// ${banner(source)}\n`
+  /** @type {Output[]} */
+  const outputs = []
+
+  // iOS: emit Swift plugin files (skipping standalone SwiftPM top-level aliases so user Rust types never collide).
+  const iosFiles = readdirSync(dirs.ios)
+    .filter((f) => f.endsWith('.swift') && f !== 'PublicAliases.swift')
+    .sort()
+  for (const file of iosFiles) {
+    const raw = readFileSync(path.join(dirs.ios, file), 'utf8')
+    outputs.push({
+      path: `${OUT.iosGenerated}/Sdks/Location/${file}`,
+      content: `${head}\n${raw}`,
+    })
+  }
+
+  // Android: emit Kotlin plugin files under package `app.generated.sdks.location`.
+  const androidFiles = readdirSync(dirs.android)
+    .filter((f) => f.endsWith('.kt'))
+    .sort()
+  for (const file of androidFiles) {
+    const raw = readFileSync(path.join(dirs.android, file), 'utf8').replace(
+      /^package com\.geeknative\.location\b/m,
+      'package app.generated.sdks.location',
+    )
+    outputs.push({
+      path: `${OUT.androidKotlin}/sdks/location/${file}`,
+      content: `${head}${raw}`,
+    })
+  }
+
+  // Web: emit TypeScript browser plugin module.
+  const webSource = readFileSync(path.join(dirs.web, 'index.ts'), 'utf8')
+  outputs.push({
+    path: `${OUT.webGenerated}/sdks/location.ts`,
+    content: `${head}\n${webSource}`,
+  })
+
+  return outputs
 }

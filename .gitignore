@@ -1,8 +1,9 @@
 node_modules/
 .DS_Store
 
-# Bundled copy of template/, created only while packing
+# Bundled copy of template/ and sdks/, created only while packing
 packages/geeknative/template/
+packages/geeknative/sdks/
 
 # Bridge generator build output
 packages/geeknative/logic/target/

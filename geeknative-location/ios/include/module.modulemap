@@ -1,4 +1,0 @@
-module GeekNativeLocationFFI {
-    header "geeknative_location.h"
-    export *
-}

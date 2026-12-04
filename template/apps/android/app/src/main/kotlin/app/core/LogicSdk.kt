@@ -7,13 +7,16 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.generated.AppConfig
+import app.generated.AppSdks
 import app.generated.LogicHttpHeader
 import app.generated.LogicHttpRequest
 import app.generated.LogicHttpResponse
 import app.generated.LogicSdkConfig
 import app.generated.LogicTransportException
 import app.generated.PlatformHttp
+import app.generated.PlatformPlugin
 import app.generated.PlatformStorage
+import app.generated.configureLogicPlugins
 import app.generated.configureLogicSdk
 import app.generated.logicSdkConfig
 import java.net.HttpURLConnection
@@ -25,21 +28,37 @@ import kotlinx.coroutines.withContext
 
 private val Context.logicDataStore by preferencesDataStore(name = "logic_storage")
 
+typealias LogicPluginHandler = suspend (method: String, payloadJson: String) -> String
+
 /**
- * Wires the shared Rust business logic crate (`logic/`) to Android HTTP (`HttpURLConnection`)
- * and async key-value storage (`DataStore<Preferences>`).
+ * Wires the shared Rust business logic crate (`logic/`) to Android HTTP (`HttpURLConnection`),
+ * async key-value storage (`DataStore<Preferences>`), and any registered platform SDK plugins.
  */
 object LogicSdk {
+    private val sharedPlugins = LogicPluginRegistry()
+
+    fun registerPlugin(sdk: String, handler: LogicPluginHandler) {
+        sharedPlugins.register(sdk, handler)
+    }
+
+    fun unregisterPlugin(sdk: String) {
+        sharedPlugins.unregister(sdk)
+    }
+
     fun configureLive(
         context: Context,
         config: LogicSdkConfig = AppConfig.logicSdkConfig(),
     ) {
         try {
+            AppSdks.registerLivePlugins(context) { sdk, handler ->
+                sharedPlugins.registerIfAbsent(sdk, handler)
+            }
             configureLogicSdk(
                 config = config,
                 http = HttpUrlPlatformHttp(),
                 storage = DataStorePlatformStorage(context.applicationContext.logicDataStore),
             )
+            configureLogicPlugins(plugin = sharedPlugins)
         } catch (_: Throwable) {
             // Host JVM unit tests or Compose previews before `make gen` fall back gracefully unless logic FFI is called directly.
         }
@@ -49,11 +68,52 @@ object LogicSdk {
         config: LogicSdkConfig = AppConfig.logicSdkConfig(),
         http: PlatformHttp? = null,
         storage: PlatformStorage = InMemoryPlatformStorage(),
+        plugins: Map<String, LogicPluginHandler> = emptyMap(),
     ) {
         try {
             configureLogicSdk(config = config, http = http, storage = storage)
+            configureLogicPlugins(plugin = if (plugins.isEmpty()) sharedPlugins else LogicPluginRegistry(plugins))
         } catch (_: Throwable) {
             // Compose layout preview JVMs without a host cdylib fall back gracefully until `make gen` runs.
+        }
+    }
+}
+
+class LogicPluginRegistry(initial: Map<String, LogicPluginHandler> = emptyMap()) : PlatformPlugin {
+    private val handlers = ConcurrentHashMap<String, LogicPluginHandler>(initial)
+
+    fun register(sdk: String, handler: LogicPluginHandler) {
+        handlers[sdk] = handler
+    }
+
+    fun registerIfAbsent(sdk: String, handler: LogicPluginHandler) {
+        handlers.putIfAbsent(sdk, handler)
+    }
+
+    fun unregister(sdk: String) {
+        handlers.remove(sdk)
+    }
+
+    override suspend fun invoke(sdk: String, method: String, payloadJson: String): String {
+        val handler = handlers[sdk]
+            ?: return "{\"ok\":false,\"code\":\"not_installed\",\"message\":\"SDK plugin '${escapeJson(sdk)}' is not registered\"}"
+        return try {
+            handler(method, payloadJson)
+        } catch (error: Throwable) {
+            "{\"ok\":false,\"code\":\"internal\",\"message\":\"${escapeJson(error.message ?: error.toString())}\"}"
+        }
+    }
+
+    private fun escapeJson(value: String): String = buildString(value.length) {
+        for (ch in value) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
         }
     }
 }

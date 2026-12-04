@@ -13,6 +13,7 @@ pub enum SdkError {
     HttpStatus { status: i32, body: String },
     Json { reason: String },
     Storage { reason: String },
+    Plugin { sdk: String, code: String, reason: String },
 }
 
 impl std::fmt::Display for SdkError {
@@ -24,6 +25,7 @@ impl std::fmt::Display for SdkError {
             Self::HttpStatus { status, body } => write!(f, "HTTP {status}: {body}"),
             Self::Json { reason } => write!(f, "JSON error: {reason}"),
             Self::Storage { reason } => write!(f, "storage error: {reason}"),
+            Self::Plugin { sdk, code, reason } => write!(f, "{sdk} [{code}]: {reason}"),
         }
     }
 }
@@ -37,6 +39,7 @@ impl SdkError {
             Self::HttpStatus { status, body } => crate::sdk::SdkError::HttpStatus { status, body },
             Self::Json { reason } => crate::sdk::SdkError::Json { reason },
             Self::Storage { reason } => crate::sdk::SdkError::Storage { reason },
+            Self::Plugin { sdk, code, reason } => crate::sdk::SdkError::Plugin { sdk, code, reason },
         }
     }
 
@@ -48,6 +51,7 @@ impl SdkError {
             crate::sdk::SdkError::HttpStatus { status, body } => Self::HttpStatus { status, body },
             crate::sdk::SdkError::Json { reason } => Self::Json { reason },
             crate::sdk::SdkError::Storage { reason } => Self::Storage { reason },
+            crate::sdk::SdkError::Plugin { sdk, code, reason } => Self::Plugin { sdk, code, reason },
         }
     }
 }
@@ -107,6 +111,12 @@ pub trait PlatformStorage: Send + Sync {
     async fn set(&self, key: String, value: String) -> Result<(), LogicTransportError>;
     async fn remove(&self, key: String) -> Result<(), LogicTransportError>;
     async fn clear(&self) -> Result<(), LogicTransportError>;
+}
+
+#[uniffi::export(with_foreign)]
+#[async_trait::async_trait]
+pub trait PlatformPlugin: Send + Sync {
+    async fn invoke(&self, sdk: String, method: String, payload_json: String) -> Result<String, LogicTransportError>;
 }
 
 struct UniffiHttpAdapter {
@@ -176,6 +186,26 @@ impl crate::sdk::HostStorage for UniffiStorageAdapter {
     }
 }
 
+struct UniffiPluginAdapter {
+    inner: std::sync::Arc<dyn PlatformPlugin>,
+}
+
+impl crate::sdk::HostPlugin for UniffiPluginAdapter {
+    fn invoke(
+        &self,
+        sdk: String,
+        method: String,
+        payload_json: String,
+    ) -> crate::sdk::BoxFuture<'_, Result<String, String>> {
+        Box::pin(async move {
+            self.inner
+                .invoke(sdk, method, payload_json)
+                .await
+                .map_err(|err| err.to_string())
+        })
+    }
+}
+
 #[uniffi::export]
 pub fn configure_logic_sdk(
     config: LogicSdkConfig,
@@ -194,6 +224,15 @@ pub fn configure_logic_sdk(
         }),
         storage.map(|inner| -> std::sync::Arc<dyn crate::sdk::HostStorage> {
             std::sync::Arc::new(UniffiStorageAdapter { inner })
+        }),
+    );
+}
+
+#[uniffi::export]
+pub fn configure_logic_plugins(plugin: Option<std::sync::Arc<dyn PlatformPlugin>>) {
+    crate::sdk::plugin::install_plugin_host(
+        plugin.map(|inner| -> std::sync::Arc<dyn crate::sdk::HostPlugin> {
+            std::sync::Arc::new(UniffiPluginAdapter { inner })
         }),
     );
 }
@@ -395,6 +434,13 @@ extern "C" {
 
     #[wasm_bindgen(catch, js_name = hostStorageClear)]
     async fn host_storage_clear() -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_name = hostPluginInvoke)]
+    async fn host_plugin_invoke(
+        sdk: String,
+        method: String,
+        payload_json: String,
+    ) -> Result<JsValue, JsValue>;
 }
 
 struct WasmSendFuture<F>(F);
@@ -477,6 +523,25 @@ impl crate::sdk::HostStorage for WasmStorageAdapter {
     }
 }
 
+struct WasmPluginAdapter;
+
+impl crate::sdk::HostPlugin for WasmPluginAdapter {
+    fn invoke(
+        &self,
+        sdk: String,
+        method: String,
+        payload_json: String,
+    ) -> crate::sdk::BoxFuture<'_, Result<String, String>> {
+        Box::pin(WasmSendFuture(async move {
+            let val = host_plugin_invoke(sdk, method, payload_json)
+                .await
+                .map_err(js_err_string)?;
+            val.as_string()
+                .ok_or_else(|| "hostPluginInvoke did not return a JSON string".to_string())
+        }))
+    }
+}
+
 #[derive(Clone)]
 #[wasm_bindgen]
 pub struct LogicSdkConfig {
@@ -516,6 +581,7 @@ pub fn configure_logic_sdk(config: LogicSdkConfig) {
         Some(std::sync::Arc::new(WasmHttpAdapter)),
         Some(std::sync::Arc::new(WasmStorageAdapter)),
     );
+    crate::sdk::plugin::install_plugin_host(Some(std::sync::Arc::new(WasmPluginAdapter)));
 }
 
 #[wasm_bindgen(js_name = setLogicAuthToken)]
@@ -542,6 +608,8 @@ pub struct SdkError {
     reason: Option<String>,
     status: Option<i32>,
     body: Option<String>,
+    sdk: Option<String>,
+    code: Option<String>,
 }
 
 #[wasm_bindgen]
@@ -575,6 +643,16 @@ impl SdkError {
     pub fn body(&self) -> Option<String> {
         self.body.clone()
     }
+
+    #[wasm_bindgen(getter)]
+    pub fn sdk(&self) -> Option<String> {
+        self.sdk.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn code(&self) -> Option<String> {
+        self.code.clone()
+    }
 }
 
 impl SdkError {
@@ -599,6 +677,11 @@ impl SdkError {
             "Storage" => crate::sdk::SdkError::Storage {
                 reason: self.reason.unwrap_or_default(),
             },
+            "Plugin" => crate::sdk::SdkError::Plugin {
+                sdk: self.sdk.unwrap_or_default(),
+                code: self.code.unwrap_or_default(),
+                reason: self.reason.unwrap_or_default(),
+            },
             other => panic!("unknown SdkError variant {other}"),
         }
     }
@@ -612,6 +695,8 @@ impl SdkError {
                 reason: None,
                 status: None,
                 body: None,
+                sdk: None,
+                code: None,
             },
             crate::sdk::SdkError::BadUrl { url } => Self {
                 tag: "BadUrl".into(),
@@ -620,6 +705,8 @@ impl SdkError {
                 reason: None,
                 status: None,
                 body: None,
+                sdk: None,
+                code: None,
             },
             crate::sdk::SdkError::Transport { reason } => Self {
                 tag: "Transport".into(),
@@ -628,6 +715,8 @@ impl SdkError {
                 reason: Some(reason),
                 status: None,
                 body: None,
+                sdk: None,
+                code: None,
             },
             crate::sdk::SdkError::HttpStatus { status, body } => Self {
                 tag: "HttpStatus".into(),
@@ -636,6 +725,8 @@ impl SdkError {
                 reason: None,
                 status: Some(status),
                 body: Some(body),
+                sdk: None,
+                code: None,
             },
             crate::sdk::SdkError::Json { reason } => Self {
                 tag: "Json".into(),
@@ -644,6 +735,8 @@ impl SdkError {
                 reason: Some(reason),
                 status: None,
                 body: None,
+                sdk: None,
+                code: None,
             },
             crate::sdk::SdkError::Storage { reason } => Self {
                 tag: "Storage".into(),
@@ -652,6 +745,18 @@ impl SdkError {
                 reason: Some(reason),
                 status: None,
                 body: None,
+                sdk: None,
+                code: None,
+            },
+            crate::sdk::SdkError::Plugin { sdk, code, reason } => Self {
+                tag: "Plugin".into(),
+                detail: None,
+                url: None,
+                reason: Some(reason),
+                status: None,
+                body: None,
+                sdk: Some(sdk),
+                code: Some(code),
             },
         }
     }
@@ -662,6 +767,12 @@ impl SdkError {
                 "HTTP {}: {}",
                 self.status.unwrap_or_default(),
                 self.body.as_deref().unwrap_or_default()
+            ),
+            "Plugin" => format!(
+                "{} [{}]: {}",
+                self.sdk.as_deref().unwrap_or_default(),
+                self.code.as_deref().unwrap_or_default(),
+                self.reason.as_deref().unwrap_or_default()
             ),
             _ => format!("SdkError::{}", self.tag),
         };
@@ -682,6 +793,12 @@ impl SdkError {
         }
         if let Some(val) = self.body {
             let _ = js_sys::Reflect::set(&err, &JsValue::from_str("body"), &JsValue::from(val));
+        }
+        if let Some(val) = self.sdk {
+            let _ = js_sys::Reflect::set(&err, &JsValue::from_str("sdk"), &JsValue::from(val));
+        }
+        if let Some(val) = self.code {
+            let _ = js_sys::Reflect::set(&err, &JsValue::from_str("code"), &JsValue::from(val));
         }
         err.into()
     }

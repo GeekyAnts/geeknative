@@ -155,6 +155,21 @@ const cases = [
     (c) => editJson(path.join(c, 'app.json'), (a) => (a.consistency = 'flexible')),
     /"consistency", when given, must be "strict" or "adapted"/,
   ],
+  [
+    'a non-array sdks field',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.sdks = 'location')),
+    /"sdks", when given, must be an array of known SDK names/,
+  ],
+  [
+    'an unknown SDK identifier',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.sdks = ['bluetooth'])),
+    /"sdks", when given, must be an array of known SDK names/,
+  ],
+  [
+    'a duplicate SDK identifier',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.sdks = ['location', 'location'])),
+    /"sdks" lists "location" more than once/,
+  ],
   // contracts/config.json
   [
     'a missing config.json',

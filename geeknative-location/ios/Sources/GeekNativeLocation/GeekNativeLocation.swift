@@ -1,127 +1,103 @@
 import Foundation
-import UIKit
 
-/// Foreground location for the app. Request permission, then read a position.
-/// The shared Rust engine stays behind this type.
+/// Foreground location plugin for iOS.
+/// Register `GeekNativeLocation.plugin()` with `LogicSdk.registerPlugin(GeekNativeLocation.sdkId, handler: ...)`.
 @MainActor
 public final class GeekNativeLocation {
-    private let client: LocationEngineClient
-    private let permissionCheck: () -> LocationPermission
-    private var disposed = false
-    private var observers: [NSObjectProtocol] = []
+    public nonisolated static let sdkId = "location"
+    public nonisolated static let version = "0.1.0"
+    private static var sharedInstance: GeekNativeLocation?
+
+    private let driver: any GeekNativeLocationDriver
 
     public init() {
-        let sink = ForwardingSink()
-        let provider = IOSLocationProvider(sink: sink)
-        let permissions = CoreLocationPermissionGateway(provider: provider)
-        let client = LocationEngineClient(bridge: CLocationBridge(), source: provider, permissions: permissions, facts: { provider.deviceSnapshot() })
-        sink.client = client
-        self.client = client
-        self.permissionCheck = { provider.authorization() }
-        client.initialize()
-        observers.append(NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak client] _ in
-            Task { @MainActor in client?.onForeground(false) }
-        })
-        observers.append(NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak client] _ in
-            Task { @MainActor in client?.onForeground(true) }
-        })
+        self.driver = GeekNativeLocationIOSProvider()
     }
 
-    init(client: LocationEngineClient, permissionCheck: @escaping () -> LocationPermission) {
-        self.client = client
-        self.permissionCheck = permissionCheck
+    init(driver: any GeekNativeLocationDriver) {
+        self.driver = driver
     }
 
-    public func requestForegroundPermissions() async throws -> LocationPermission {
-        try ensureActive()
-        return try await client.requestPermission()
+    public func getForegroundPermission() -> Permission {
+        driver.getPermission()
     }
 
-    public func getForegroundPermission() -> LocationPermission {
-        let permission = permissionCheck()
-        client.publish(permission: permission)
-        return permission
+    public func requestForegroundPermissions(precise: Bool = true) async throws -> Permission {
+        try await driver.requestPermission(precise: precise)
     }
 
-    public func getCurrentPosition(options: LocationOptions = LocationOptions()) async throws -> GeoLocation {
-        try ensureActive()
-        return try await client.getCurrent(options: options)
+    public func getCurrentPosition(options: Options = Options()) async throws -> Fix {
+        try await driver.getCurrent(options: options)
     }
 
-    public func getLastKnownPosition() async throws -> GeoLocation? {
-        try ensureActive()
-        return try await client.getLastKnown()
+    public func getLastKnownPosition() async throws -> Fix? {
+        try await driver.getLastKnown()
     }
 
-    public func watchPosition(options: LocationOptions = LocationOptions(), listener: @escaping (LocationResult) -> Void) throws -> LocationSubscription {
-        try ensureActive()
-        return try client.watch(options: options, listener: listener)
-    }
-
-    public func updateConfig(options: LocationOptions) throws {
-        try ensureActive()
-        try client.updateConfig(options: options)
-    }
-
-    public func dispose() {
-        guard !disposed else { return }
-        disposed = true
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers.removeAll()
-        client.dispose()
-    }
-
-    private func ensureActive() throws {
-        if disposed { throw LocationException(code: .sdkDisposed, message: "SDK disposed") }
-    }
-}
-
-@MainActor
-private final class ForwardingSink: LocationSink {
-    weak var client: LocationEngineClient?
-    func onPermission(requestId: String, status: String, canAskAgain: Bool, precise: Bool) {
-        client?.onPermission(requestId: requestId, status: status, canAskAgain: canAskAgain, precise: precise)
-    }
-    func onProviderStatus(_ status: String) { client?.onProviderStatus(status) }
-    func onCurrent(requestId: String, generation: UInt64, location: GeoLocation?, code: String?, message: String?) {
-        client?.onCurrent(requestId: requestId, generation: generation, location: location, code: code, message: message)
-    }
-    func onUpdate(sessionId: String, generation: UInt64, location: GeoLocation) {
-        client?.onUpdate(sessionId: sessionId, generation: generation, location: location)
-    }
-    func onFailed(requestId: String?, sessionId: String?, generation: UInt64, code: String, message: String) {
-        client?.onFailed(requestId: requestId, sessionId: sessionId, generation: generation, code: code, message: message)
-    }
-    func onForeground(_ foreground: Bool) { client?.onForeground(foreground) }
-}
-
-@MainActor
-private final class CoreLocationPermissionGateway: PermissionGateway {
-    private let provider: IOSLocationProvider
-    init(provider: IOSLocationProvider) { self.provider = provider }
-    func request(requestId: String, precise: Bool) {
-        provider.requestPermission(requestId: requestId)
-    }
-}
-
-enum LocationExamples {
-    @MainActor
-    static func printCurrent() async throws {
-        let location = GeekNativeLocation()
-        let permission = try await location.requestForegroundPermissions()
-        if permission.granted {
-            let current = try await location.getCurrentPosition(options: LocationOptions(accuracy: .high))
-            print(current.latitude)
-        }
-        let subscription = try location.watchPosition(options: LocationOptions(accuracy: .balanced, distanceInterval: 10)) { result in
-            switch result {
-            case .success(let fix):
-                print(fix.latitude)
-            case .failure(let error):
-                print(error.code.rawValue)
+    func invokePlugin(method: String, payloadJson: String) async -> String {
+        do {
+            let payload: [String: Any]
+            if payloadJson.isEmpty {
+                payload = [:]
+            } else if let data = payloadJson.data(using: .utf8),
+                      let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            {
+                payload = parsed
+            } else {
+                payload = [:]
             }
+
+            switch method {
+            case "getPermission":
+                return Self.okEnvelope(getForegroundPermission().toWireDictionary())
+            case "requestPermission":
+                let precise = (payload["precise"] as? Bool) ?? true
+                let permission = try await requestForegroundPermissions(precise: precise)
+                return Self.okEnvelope(permission.toWireDictionary())
+            case "getCurrentLocation":
+                let rawAccuracy = (payload["accuracy"] as? String) ?? "balanced"
+                let accuracy = Accuracy(rawValue: rawAccuracy) ?? .balanced
+                let timeoutMs = (payload["timeoutMs"] as? NSNumber)?.uint64Value ?? 15_000
+                let maximumAgeMs = (payload["maximumAgeMs"] as? NSNumber)?.uint64Value ?? 0
+                let distanceInterval = (payload["distanceInterval"] as? NSNumber)?.doubleValue ?? 0
+                let fix = try await getCurrentPosition(
+                    options: Options(
+                        accuracy: accuracy,
+                        distanceInterval: distanceInterval,
+                        timeoutMs: timeoutMs,
+                        maximumAgeMs: maximumAgeMs
+                    )
+                )
+                return Self.okEnvelope(fix.toWireDictionary())
+            case "getLastKnownLocation":
+                let fix = try await getLastKnownPosition()
+                return Self.okEnvelope(fix?.toWireDictionary())
+            default:
+                return Self.errEnvelope(
+                    code: .invalidConfiguration,
+                    message: "Unknown location plugin method '\(method)'"
+                )
+            }
+        } catch let error as Exception {
+            return Self.errEnvelope(code: error.code, message: error.message, detail: error.detail)
+        } catch {
+            return Self.errEnvelope(code: .internal, message: error.localizedDescription)
         }
-        subscription.remove()
-        location.dispose()
+    }
+
+    @MainActor
+    private static func shared() -> GeekNativeLocation {
+        if let existing = sharedInstance { return existing }
+        let created = GeekNativeLocation()
+        sharedInstance = created
+        return created
+    }
+
+    /// Host plugin handler compatible with `LogicSdk.registerPlugin("location", handler: ...)`.
+    public nonisolated static func plugin() -> @Sendable (String, String) async -> String {
+        { method, payloadJson in
+            let sdk = await MainActor.run { GeekNativeLocation.shared() }
+            return await sdk.invokePlugin(method: method, payloadJson: payloadJson)
+        }
     }
 }

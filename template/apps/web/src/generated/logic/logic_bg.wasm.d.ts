@@ -17,8 +17,10 @@ export const logicsdkconfig_new: (a: number, b: number, c: number, d: number, e:
 export const realtimeHandle: (a: number, b: number, c: number) => [number, number];
 export const realtimeTakeEvents: () => [number, number];
 export const sdkerror_body: (a: number) => [number, number];
+export const sdkerror_code: (a: number) => [number, number];
 export const sdkerror_detail: (a: number) => [number, number];
 export const sdkerror_reason: (a: number) => [number, number];
+export const sdkerror_sdk: (a: number) => [number, number];
 export const sdkerror_status: (a: number) => number;
 export const sdkerror_tag: (a: number) => [number, number];
 export const sdkerror_url: (a: number) => [number, number];

@@ -44,6 +44,7 @@ Same names and responsibilities as the iOS and Android apps.
 | Icons | `<AppIcons.settings className="size-icon-md" />` (generated) |
 | Config | `AppConfig.apiBaseUrl`, `environment` from `#/generated/config` (generated from contracts/config.json) |
 | HTTP API | Local repositories are the live backend until a server exists. When an OpenAPI document is dropped in, `geeknative import-api` writes the call in `logic/src/api`. After `make gen`, call the exported function from the generated logic module (`getStory`), and only after `apiBaseUrl` is set. |
+| Capability SDKs | Enabled in `contracts/app.json` `sdks` (such as `"location"`). `make gen` generates and registers the browser plugin via `generated/sdks.ts` (`configureLiveLogicSdk`); do not call `navigator.geolocation` or add npm packages in feature code. Call the exported async Rust function from `#/generated/logic/logic` inside `use<Name>ViewModel` and dispatch its returned action into `<Name>Store`. Mock in tests with `registerLogicPlugin('location', async (method, payload) => ...)` from `#/core/LogicSdk`. |
 | Secrets | `AppSecrets.mapsApiKey` from `#/generated/secrets.server` (server functions and API routes only) |
 | Test IDs | `data-testid="notes.addButton"` |
 

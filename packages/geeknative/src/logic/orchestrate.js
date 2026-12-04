@@ -1,11 +1,12 @@
 // @ts-check
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { readApp } from '../codegen/app.js'
 import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
-import { prepareGlue, readLogicSdk, sdkManifest } from './sdk.js'
+import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.js'
 
 /**
  * Builds the shared crate and returns binding sources for gen to write or compare.
@@ -34,6 +35,8 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   const cargoFile = path.join(root, 'logic', 'Cargo.toml')
   const lockFile = path.join(root, 'logic', 'Cargo.lock')
   const sdk = sdkManifest()
+  const sdks = existsSync(path.join(root, 'contracts', 'app.json')) ? readApp(root).sdks : []
+  const vendoredSdks = sdkCrateSources(sdks)
   const projectSdk = readLogicSdk(existsSync(cargoFile) ? readFileSync(cargoFile, 'utf8') : '')
   if (check && projectSdk !== sdk.version) {
     throw new CliError(
@@ -47,15 +50,25 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     [configFile, existsSync(configFile) ? readFileSync(configFile) : null],
     [cargoFile, existsSync(cargoFile) ? readFileSync(cargoFile) : null],
     [lockFile, existsSync(lockFile) ? readFileSync(lockFile) : null],
+    ...vendoredSdks.map((item) => {
+      const full = path.join(root, item.path)
+      return /** @type {[string, Buffer | null]} */ ([full, existsSync(full) ? readFileSync(full) : null])
+    }),
   ]) : null
   try {
     retireGeneratedApi(root)
-    prepareGlue(root)
+    for (const item of vendoredSdks) {
+      const full = path.join(root, item.path)
+      mkdirSync(path.dirname(full), { recursive: true })
+      writeFileSync(full, item.content)
+    }
+    prepareGlue(root, sdks)
     const bridge = [
       { path: 'logic/src/sdk.rs', content: readFileSync(sdkFile, 'utf8') },
       { path: 'logic/src/glue.rs', content: readFileSync(glueFile, 'utf8') },
       { path: 'logic/uniffi.toml', content: readFileSync(configFile, 'utf8') },
       { path: 'logic/Cargo.toml', content: readFileSync(cargoFile, 'utf8') },
+      ...vendoredSdks,
     ]
     /** @type {{ path: string, content: string }[]} */
     let sources = []

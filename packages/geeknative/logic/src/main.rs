@@ -27,6 +27,7 @@ fn run() -> anyhow::Result<()> {
             let mut serde = None;
             let mut serde_json = None;
             let mut async_trait = None;
+            let mut sdks: Vec<String> = Vec::new();
             while let Some(arg) = args.next() {
                 match arg.as_str() {
                     "--logic-dir" => logic_dir = args.next().map(PathBuf::from),
@@ -38,12 +39,17 @@ fn run() -> anyhow::Result<()> {
                     "--serde" => serde = args.next(),
                     "--serde-json" => serde_json = args.next(),
                     "--async-trait" => async_trait = args.next(),
+                    "--sdk" => {
+                        if let Some(id) = args.next() {
+                            sdks.push(id);
+                        }
+                    }
                     other => anyhow::bail!("unknown argument {other}"),
                 }
             }
             let logic_dir = logic_dir.ok_or_else(|| {
                 anyhow::anyhow!(
-                    "usage: geeknative-logic prepare --logic-dir <dir> --sdk-version <version> --uniffi <pin> --wasm-bindgen <pin> --wasm-bindgen-futures <pin> --js-sys <pin> --serde <pin> --serde-json <pin> --async-trait <pin>"
+                    "usage: geeknative-logic prepare --logic-dir <dir> --sdk-version <version> --uniffi <pin> --wasm-bindgen <pin> --wasm-bindgen-futures <pin> --js-sys <pin> --serde <pin> --serde-json <pin> --async-trait <pin> [--sdk <id>...]"
                 )
             })?;
             let sdk = SdkStamp {
@@ -60,6 +66,7 @@ fn run() -> anyhow::Result<()> {
                     .ok_or_else(|| anyhow::anyhow!("prepare requires --serde-json"))?,
                 async_trait: &async_trait
                     .ok_or_else(|| anyhow::anyhow!("prepare requires --async-trait"))?,
+                sdks: &sdks,
             };
             let abi = scan_crate(&logic_dir.join("src"))?;
             write_glue(&logic_dir, &abi, &sdk)

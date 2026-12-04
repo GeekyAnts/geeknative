@@ -44,6 +44,7 @@ Same names and responsibilities as the Android and web apps.
 | Icons | `Image(AppIcon.settings)` (generated template images in Icons.xcassets; color with `.foregroundStyle`) |
 | Config | `AppConfig.apiBaseUrl`, `AppEnvironment.current` (generated from contracts/config.json) |
 | HTTP API | Local repositories are the live backend until a server exists. When an OpenAPI document is dropped in, `geeknative import-api` writes the call in `logic/src/api`. After `make gen`, call the exported function in `Logic.swift` (`getStory`), and only after `apiBaseUrl` is set. |
+| Capability SDKs | Enabled in `contracts/app.json` `sdks` (such as `"location"`). `make gen` generates and registers the native iOS plugin via `AppSdks` (`LogicSdk.configureLive`); do not import `CoreLocation` or add Swift packages in feature code. Call the exported async Rust function from `<Name>ViewModel` and dispatch its returned action into `<Name>Store`. Mock in `AppTests` with `LogicSdk.registerPlugin("location") { method, payload in ... }`, and in `AppUITests` with `app.launchEnvironment["GEEKNATIVE_MOCK_PLUGIN_LOCATION"] = #"{"requestPermission":{"ok":true,"data":{"status":"granted","granted":true,"precise":true,"canAskAgain":true}},"getCurrentLocation":{"ok":true,"data":{"latitude":12.9716,"longitude":77.5946,"accuracy":5,"timestamp":1700000000000}}}"#`. |
 | Secrets | `AppSecrets.mapsApiKey` (generated from .env, git-ignored; never commit values) |
 | Test IDs | `.accessibilityIdentifier("notes.addButton")` |
 

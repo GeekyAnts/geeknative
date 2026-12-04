@@ -3,18 +3,13 @@ import PackageDescription
 
 let package = Package(
     name: "GeekNativeLocation",
-    platforms: [.iOS(.v17)],
+    platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "GeekNativeLocation", targets: ["GeekNativeLocation"]),
     ],
     targets: [
         .target(
-            name: "GeekNativeLocation",
-            dependencies: ["GeekNativeLocationFFI"]
-        ),
-        .binaryTarget(
-            name: "GeekNativeLocationFFI",
-            path: "GeekNativeLocationFFI.xcframework"
+            name: "GeekNativeLocation"
         ),
         .testTarget(
             name: "GeekNativeLocationTests",

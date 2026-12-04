@@ -1,28 +1,21 @@
 # geeknative-location for iOS
 
-Swift package. Version 0.1.0. Core Location stays in this package. The Rust engine is the `GeekNativeLocationFFI` XCFramework.
+Pure Swift package (`GeekNativeLocation`, iOS 17+) wrapping CoreLocation foreground (`WhenInUse`) authorization and one-shot GPS fixes. Contains zero duplicate Rust static archives — Rust logic links `geeknative-location` directly into your app's `logic` crate.
 
-## Install
-
-In Xcode: File, Add Package Dependencies, and choose this directory (`geeknative-location/ios`). Or in `Package.swift`:
-
-```swift
-.package(path: "../ios")
-```
-
-Build the framework first, from the repository root:
+## Test package
 
 ```sh
-geeknative-location/scripts/build-native.sh ios
+./geeknative-location/scripts/build-native.sh ios
 ```
 
-Add `NSLocationWhenInUseUsageDescription` to the app. Do not enable background location mode for 0.1.0.
+## Wire into an iOS app
 
-```swift
-let location = GeekNativeLocation()
-let permission = try await location.requestForegroundPermissions()
-if permission.granted {
-    let fix = try await location.getCurrentPosition(options: LocationOptions(accuracy: .high))
-    print(fix.latitude, fix.longitude)
-}
-```
+1. Add `geeknative-location/ios` as a Swift package dependency of your `App` target.
+2. Set `INFOPLIST_KEY_NSLocationWhenInUseUsageDescription` in `Config/App.xcconfig`.
+3. Register the plugin in `AppContainer.live()`:
+   ```swift
+   import GeekNativeLocation
+
+   LogicSdk.registerPlugin(GeekNativeLocation.sdkId, handler: GeekNativeLocation.plugin())
+   LogicSdk.configureLive()
+   ```

@@ -1,113 +1,87 @@
 ---
 title: Location
-description: Foreground location on Android and iOS through geeknative-location and the shared Rust engine.
+description: Shared foreground location in Rust logic across Web, iOS, and Android through geeknative-location.
 ---
 
-`geeknative-location` 0.1.0 reads the device position while the app is in the foreground. Android uses `LocationManager`. iOS uses Core Location. Both send the result through the same Rust engine (`sdk::location`), which decides what to ask for next. Your code calls Kotlin or Swift. It does not call the Rust functions or read the JSON protocol.
+`geeknative-location` lets your shared Rust application crate (`logic/src/lib.rs`) request foreground location permission, validate GPS fixes, and update your `<Name>Store` across Web, iOS, and Android — without bundling location code in apps that don't declare it.
 
-The first release does not track in the background. There is no foreground service, no `ACCESS_BACKGROUND_LOCATION`, and no iOS background location mode.
+Apps ship **one** Rust binary (`logic`). When you opt into `"sdks": ["location"]` in `contracts/app.json`, `make gen` links the `geeknative-location` Rust crate into `logic` and generates and registers each platform's native foreground location plugin (`Generated/Sdks/Location/` on iOS, `generated/sdks/location/` on Android, `generated/sdks/location.ts` on Web) automatically.
 
-## Install
+The 0.1.0 release covers foreground location only (no background tracking, geofencing, or maps).
 
-The SDK is `geeknative-location`, in the repository folder of that name. It is not part of the app template. Android is the Gradle library `com.geeknative:geeknative-location`. iOS is the Swift package in `geeknative-location/ios`. Web is the npm package `geeknative-location`.
+## 1. Enable `"location"` and declare platform permissions
 
-The public types are `GeekNativeLocation`, `LocationOptions`, `LocationResult`, and `LocationSubscription`. Application code does not call the Rust functions.
+Add `"sdks": ["location"]` to `contracts/app.json`:
 
-## Android
+```json
+{
+  "name": "My App",
+  "id": "com.example.myapp",
+  "version": "1.0.0",
+  "build": 1,
+  "defaultLocale": "en",
+  "consistency": "adapted",
+  "sdks": ["location"]
+}
+```
 
-Declare the foreground permissions in `AndroidManifest.xml`:
+Declare foreground permissions on iOS (`apps/ios/Config/App.xcconfig`) and Android (`apps/android/app/src/main/AndroidManifest.xml`):
+
+```
+INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = This app uses your location while open.
+```
 
 ```xml
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 ```
 
-Register the permission launcher at the start of `Activity.onCreate`, before the activity is started:
+Then run `make gen`. `make gen`:
+- Materializes `.geeknative/sdks/location` and adds `geeknative-location` to `logic/Cargo.toml`.
+- Generates the native iOS, Android, and Web location plugins and wires them into `AppSdks` (`LogicSdk.configureLive` / `MainActivity` / `configureLiveLogicSdk`) with zero Xcode, Gradle, or npm dependency edits.
+- Checks the iOS usage string and Android manifest permissions during `make check`.
 
-```kotlin
-override fun onCreate(savedInstanceState: Bundle?) {
-    super.onCreate(savedInstanceState)
-    GeekNativeLocation.attach(this)
-}
-```
+## 2. Write shared location logic in `logic/src/lib.rs`
 
-`GeekNativeLocation.create(context)` returns the process-wide instance. Call `attach` again from the new activity after a configuration change so the permission dialog still has a host.
+Call `geeknative_location::request_permission` and `geeknative_location::get_current_location` inside a `pub async fn` and return an action for your store's reducer:
 
-```kotlin
-val location = GeekNativeLocation.create(context)
-val permission = location.requestForegroundPermissions()
-if (permission.granted) {
-    val current = location.getCurrentPosition(LocationOptions(accuracy = LocationAccuracy.HIGH))
-    println(current.latitude)
-}
-val subscription = location.watchPosition(
-    LocationOptions(accuracy = LocationAccuracy.BALANCED, distanceInterval = 10.0),
-) { result ->
-    when (result) {
-        is LocationResult.Success -> println(result.location.latitude)
-        is LocationResult.Error -> println(result.error.code)
+```rust
+pub async fn capture_current_location() -> LocationAction {
+    let permission = match geeknative_location::request_permission(true).await {
+        Ok(permission) => permission,
+        Err(error) => return LocationAction::CaptureFailed { message: error.message },
+    };
+
+    if !permission.granted {
+        return LocationAction::PermissionDenied;
+    }
+
+    match geeknative_location::get_current_location(geeknative_location::LocationOptions::high()).await {
+        Ok(fix) => LocationAction::Captured {
+            latitude: fix.latitude,
+            longitude: fix.longitude,
+            accuracy_meters: fix.accuracy,
+        },
+        Err(error) => LocationAction::CaptureFailed { message: error.message },
     }
 }
-subscription.remove()
-location.dispose()
 ```
 
-`getLastKnownPosition()` returns the cached fix, or `null` when the platform has none. A precise (`HIGH`) request needs fine location. Balanced, low, and lowest can work with approximate location.
+## 3. Call from each ViewModel and test deterministically
 
-## iOS
+Each platform's `<Name>ViewModel` (`use<Name>ViewModel` on Web) calls the generated `captureCurrentLocation()` binding and dispatches the returned `LocationAction` into `LocationStore`.
 
-Add a When In Use purpose string to the app:
+For deterministic tests without prompting the OS:
+- **Rust (`cargo test`)**: `sdk::plugin::install_mock_plugin("location", |method, _payload| ...)`
+- **Web (`vitest`)**: `registerLogicPlugin('location', async (method, payload) => ...)`
+- **iOS (`AppTests`) / Android (`Robolectric`)**: `LogicSdk.registerPlugin("location") { method, payload in ... }`
+- **iOS (`AppUITests`)**: set `app.launchEnvironment["GEEKNATIVE_MOCK_PLUGIN_LOCATION"]` to a JSON object mapping plugin methods (`requestPermission`, `getCurrentLocation`) to `{ "ok": true, "data": ... }` envelopes.
 
-```
-INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = This app uses your location while you are using it.
-```
+## Rust API summary
 
-Without that key, the permission request fails at runtime. Do not add `UIBackgroundModes` `location` for this release.
-
-```swift
-let location = GeekNativeLocation()
-let permission = try await location.requestForegroundPermissions()
-if permission.granted {
-    let current = try await location.getCurrentPosition(options: LocationOptions(accuracy: .high))
-    print(current.latitude)
-}
-let subscription = try location.watchPosition(
-    options: LocationOptions(accuracy: .balanced, distanceInterval: 10)
-) { result in
-    switch result {
-    case .success(let fix):
-        print(fix.latitude)
-    case .failure(let error):
-        print(error.code)
-    }
-}
-subscription.remove()
-location.dispose()
-```
-
-## Options
-
-| Field | Meaning |
-|---|---|
-| `accuracy` | `high`, `balanced`, `low`, or `lowest` |
-| `distanceInterval` | Minimum movement, in meters, before another watch event |
-| `timeIntervalMs` | Android update interval. iOS uses distance filtering |
-| `timeoutMs` | How long a one-shot request may wait. The default is 15 seconds |
-
-Missing altitude, speed, and heading stay absent. They are not reported as zero.
-
-## Errors
-
-`LocationErrorCode` is the same on both platforms: permission denied, permission restricted, location services disabled, provider unavailable, timeout, location unavailable, invalid configuration, invalid location, request cancelled, SDK disposed, and internal. Platform messages stay on `detail` when the system provides one.
-
-A second `watchPosition` while one subscription is active throws `invalidConfiguration`. Call `remove()` before starting another. `remove()` and `dispose()` are safe to call twice.
-
-## What the engine does
-
-The SDK gives each one-shot request an id and each watch a session id. Rust returns actions (`requestPermission`, `getCurrentLocation`, `getLastKnownLocation`, `startLocationUpdates`, `stopLocationUpdates`, `updateLocationConfig`). The platform runs those actions, sends the outcome back, and drains `locationTakeEvents`. Results resume the original suspend function, async function, or subscription. A callback whose generation does not match the current request is ignored.
-
-Going to the background stops foreground updates and keeps the session. Returning to the foreground starts them again when permission and the provider still allow it.
-
-## Later: background tracking
-
-The engine and the native source interfaces are the extension points. Android would add a foreground service and `ACCESS_BACKGROUND_LOCATION`. iOS would add the location background mode and `allowsBackgroundLocationUpdates`. Neither is enabled now.
+| Function | Returns | Description |
+|---|---|---|
+| `get_permission()` | `Result<LocationPermission, LocationError>` | Reads current foreground permission state without prompting |
+| `request_permission(precise: bool)` | `Result<LocationPermission, LocationError>` | Prompts for foreground location permission when needed |
+| `get_current_location(options: LocationOptions)` | `Result<GeoLocation, LocationError>` | Validates options, requests one GPS fix, and validates coordinates |
+| `get_last_known_location()` | `Result<Option<GeoLocation>, LocationError>` | Reads cached platform location if available |

@@ -1,8 +1,10 @@
 {
   "name": "geeknative-location",
   "version": "0.1.0",
-  "description": "Foreground location for the browser. Geolocation stays in JavaScript. The Rust engine decides the next action.",
+  "description": "Pre-built Web geolocation plugin for geeknative-location.",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

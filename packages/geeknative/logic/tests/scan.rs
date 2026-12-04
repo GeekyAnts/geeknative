@@ -109,6 +109,7 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
         serde: "1",
         serde_json: "1",
         async_trait: "0.1",
+        sdks: &[],
     };
     write_glue(&root, &abi, &sdk).unwrap();
     let glue = fs::read_to_string(src.join("glue.rs")).unwrap();
@@ -167,3 +168,16 @@ fn rejects_unsupported_signatures_and_duplicates() {
         .unwrap_err();
     assert!(dup.to_string().contains("duplicate exported function `ping`"), "{dup}");
 }
+
+#[test]
+fn scans_zero_argument_store_constructor() {
+    let abi = scan_file(
+        "pub struct CounterStore { count: i32 }\nimpl CounterStore {\n    pub fn new() -> Self { Self { count: 0 } }\n    pub fn state(&self) -> i32 { self.count }\n}\n",
+    )
+    .unwrap();
+    assert_eq!(abi.objects.len(), 1);
+    assert_eq!(abi.objects[0].methods.len(), 2);
+    assert_eq!(abi.objects[0].methods[0].name, "new");
+    assert!(abi.objects[0].methods[0].args.is_empty());
+}
+

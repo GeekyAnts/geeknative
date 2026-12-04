@@ -1,7 +1,13 @@
 core/target/
+ios/.build/
 android/.gradle/
 android/build/
 android/**/build/
 examples/**/node_modules/
 examples/**/build/
+examples/**/.gradle/
+examples/**/.kotlin/
+examples/**/.build/
+examples/**/Generated/Rust/
+examples/**/jniLibs/
 web/node_modules/

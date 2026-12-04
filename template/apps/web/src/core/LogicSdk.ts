@@ -1,12 +1,23 @@
 import { logicSdkConfigValues } from '#/generated/config'
 import { configureLogicSdk, LogicSdkConfig, realtimeHandle, realtimeTakeEvents } from '#/generated/logic/logic'
 import {
+  clearWebLogicPlugins,
   installWebLogicHandlers,
+  registerWebLogicPlugin,
+  registerWebLogicPluginIfAbsent,
   resetWebMemoryStorage,
   type WebHttpRequest,
   type WebHttpResponse,
   type WebKeyValueStorage,
+  type WebLogicPlugin,
 } from '#/generated/logic/runtime'
+import { registerLiveSdkPlugins } from '#/generated/sdks'
+
+export {
+  clearWebLogicPlugins as clearLogicPlugins,
+  registerWebLogicPlugin as registerLogicPlugin,
+  type WebLogicPlugin as LogicPlugin,
+}
 
 export interface ConfigureWebLogicOptions {
   environment?: string
@@ -15,6 +26,8 @@ export interface ConfigureWebLogicOptions {
   realtimeEnabled?: boolean
   http?: ((request: WebHttpRequest) => Promise<WebHttpResponse> | WebHttpResponse) | null
   storage?: WebKeyValueStorage | null
+  plugins?: Record<string, WebLogicPlugin> | null
+  livePlugins?: boolean
 }
 
 /**
@@ -24,7 +37,11 @@ export function configureLiveLogicSdk(overrides: ConfigureWebLogicOptions = {}):
   installWebLogicHandlers({
     http: overrides.http ?? null,
     storage: overrides.storage ?? null,
+    ...(overrides.plugins !== undefined ? { plugins: overrides.plugins } : {}),
   })
+  if (overrides.livePlugins !== false && overrides.plugins === undefined) {
+    registerLiveSdkPlugins((sdk, plugin) => registerWebLogicPluginIfAbsent(sdk, plugin))
+  }
   configureLogicSdk(
     new LogicSdkConfig(
       overrides.environment ?? logicSdkConfigValues.environment,
@@ -56,6 +73,7 @@ export function configureTestLogicSdk(overrides: ConfigureWebLogicOptions = {}):
   configureLiveLogicSdk({
     ...overrides,
     storage: memoryStorage,
+    livePlugins: overrides.livePlugins ?? false,
   })
 }
 

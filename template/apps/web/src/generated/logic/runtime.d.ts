@@ -24,9 +24,16 @@ export interface WebKeyValueStorage {
   clear?(): void | Promise<void>
 }
 
+export type WebLogicPlugin = (method: string, payloadJson: string) => Promise<string> | string
+
+export function registerWebLogicPlugin(sdk: string, handler: WebLogicPlugin | null): void
+export function registerWebLogicPluginIfAbsent(sdk: string, handler: WebLogicPlugin): void
+export function clearWebLogicPlugins(): void
+
 export function installWebLogicHandlers(options?: {
   http?: ((request: WebHttpRequest) => Promise<WebHttpResponse> | WebHttpResponse) | null
   storage?: WebKeyValueStorage | null
+  plugins?: Record<string, WebLogicPlugin> | null
 }): void
 
 export function resetWebMemoryStorage(): void
@@ -35,3 +42,4 @@ export function hostStorageGet(key: string): Promise<string | null>
 export function hostStorageSet(key: string, value: string): Promise<void>
 export function hostStorageRemove(key: string): Promise<void>
 export function hostStorageClear(): Promise<void>
+export function hostPluginInvoke(sdk: string, method: string, payloadJson: string): Promise<string>

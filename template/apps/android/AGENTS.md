@@ -48,6 +48,7 @@ Same names and responsibilities as the iOS and web apps.
 | Icons | `Icon(AppIcons.settings, contentDescription = ...)` (generated vector drawables; never `Icons.Filled.*`) |
 | Config | `AppConfig.apiBaseUrl`, `AppEnvironment.current` (generated from contracts/config.json) |
 | HTTP API | Local repositories are the live backend until a server exists. When an OpenAPI document is dropped in, `geeknative import-api` writes the call in `logic/src/api`. After `make gen`, call the exported function in `Logic.kt` (`getStory`), and only after `apiBaseUrl` is set. |
+| Capability SDKs | Enabled in `contracts/app.json` `sdks` (such as `"location"`). `make gen` generates and attaches/registers the native Android plugin via `AppSdks` (`MainActivity` + `LogicSdk.configureLive`); do not call `LocationManager` or add Gradle dependencies in feature code. Ensure required `<uses-permission>` entries are in `AndroidManifest.xml`. Call the exported `suspend` Rust function in `Logic.kt` from `<Name>ViewModel` and dispatch its returned action into `<Name>Store`. Mock in tests with `LogicSdk.registerPlugin("location") { method, payload -> ... }`. |
 | Secrets | `AppSecrets.mapsApiKey` (generated from .env, git-ignored; never commit values) |
 | Test IDs | `Modifier.testTag("notes.addButton")` |
 

@@ -17,12 +17,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.core.LocalAppContainer
 import app.core.designsystem.AppTheme
 import app.core.navigation.AppNavigation
+import app.generated.AppSdks
 import app.generated.Appearance
 import app.generated.appearanceIsDark
 import app.generated.settingsLoad
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppSdks.attach(this)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as App).container

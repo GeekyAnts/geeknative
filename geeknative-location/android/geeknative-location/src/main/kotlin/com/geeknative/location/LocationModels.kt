@@ -1,8 +1,8 @@
 package com.geeknative.location
 
-import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONObject
 
-/** geeknative-location 0.1.0. Foreground location only. */
+/** geeknative-location 0.1.0. Foreground location plugin for Android. */
 const val GEEKNATIVE_LOCATION_VERSION = "0.1.0"
 
 enum class LocationAccuracy {
@@ -12,18 +12,19 @@ enum class LocationAccuracy {
     LOWEST,
 }
 
-enum class LocationErrorCode {
-    PERMISSION_DENIED,
-    PERMISSION_RESTRICTED,
-    LOCATION_SERVICES_DISABLED,
-    PROVIDER_UNAVAILABLE,
-    TIMEOUT,
-    LOCATION_UNAVAILABLE,
-    INVALID_CONFIGURATION,
-    INVALID_LOCATION,
-    REQUEST_CANCELLED,
-    SDK_DISPOSED,
-    INTERNAL,
+enum class LocationErrorCode(val wire: String) {
+    NOT_INSTALLED("not_installed"),
+    PERMISSION_DENIED("permission_denied"),
+    PERMISSION_RESTRICTED("permission_restricted"),
+    LOCATION_SERVICES_DISABLED("location_services_disabled"),
+    PROVIDER_UNAVAILABLE("provider_unavailable"),
+    TIMEOUT("timeout"),
+    LOCATION_UNAVAILABLE("location_unavailable"),
+    INVALID_CONFIGURATION("invalid_configuration"),
+    INVALID_LOCATION("invalid_location"),
+    REQUEST_CANCELLED("request_cancelled"),
+    SDK_DISPOSED("sdk_disposed"),
+    INTERNAL("internal"),
 }
 
 class LocationException(
@@ -39,15 +40,21 @@ enum class LocationPermissionAccuracy {
 }
 
 data class LocationPermission(
+    val status: String,
     val granted: Boolean,
     val accuracy: LocationPermissionAccuracy,
     val canAskAgain: Boolean,
-)
+) {
+    internal fun toJson(): JSONObject = JSONObject()
+        .put("status", status)
+        .put("granted", granted)
+        .put("precise", accuracy == LocationPermissionAccuracy.PRECISE)
+        .put("canAskAgain", canAskAgain)
+}
 
 data class LocationOptions(
     val accuracy: LocationAccuracy = LocationAccuracy.BALANCED,
     val distanceInterval: Double = 0.0,
-    val timeIntervalMs: Long = 0,
     val timeoutMs: Long = 15_000,
     val maximumAgeMs: Long = 0,
 )
@@ -62,52 +69,37 @@ data class GeoLocation(
     val heading: Double? = null,
     val timestamp: Long,
     val source: String? = null,
-)
-
-sealed class LocationResult {
-    data class Success(val location: GeoLocation) : LocationResult()
-    data class Error(val error: LocationException) : LocationResult()
-}
-
-class LocationSubscription internal constructor(private val onRemove: () -> Unit) {
-    private val removed = AtomicBoolean(false)
-
-    fun remove() {
-        if (removed.compareAndSet(false, true)) onRemove()
+) {
+    internal fun toJson(): JSONObject {
+        val obj = JSONObject()
+            .put("latitude", latitude)
+            .put("longitude", longitude)
+            .put("accuracy", accuracy)
+            .put("timestamp", timestamp)
+        altitude?.let { obj.put("altitude", it) }
+        altitudeAccuracy?.let { obj.put("altitudeAccuracy", it) }
+        speed?.let { obj.put("speed", it) }
+        heading?.let { obj.put("heading", it) }
+        source?.let { obj.put("source", it) }
+        return obj
     }
 }
 
-internal fun LocationAccuracy.wire(): String = when (this) {
-    LocationAccuracy.HIGH -> "high"
-    LocationAccuracy.BALANCED -> "balanced"
-    LocationAccuracy.LOW -> "low"
-    LocationAccuracy.LOWEST -> "lowest"
+internal fun parseAccuracy(raw: String?): LocationAccuracy = when (raw) {
+    "high" -> LocationAccuracy.HIGH
+    "low" -> LocationAccuracy.LOW
+    "lowest" -> LocationAccuracy.LOWEST
+    else -> LocationAccuracy.BALANCED
 }
 
-internal fun locationError(code: String, message: String, detail: String?): LocationException {
-    val mapped = when (code) {
-        "permission_denied" -> LocationErrorCode.PERMISSION_DENIED
-        "permission_restricted" -> LocationErrorCode.PERMISSION_RESTRICTED
-        "location_services_disabled" -> LocationErrorCode.LOCATION_SERVICES_DISABLED
-        "provider_unavailable" -> LocationErrorCode.PROVIDER_UNAVAILABLE
-        "timeout" -> LocationErrorCode.TIMEOUT
-        "location_unavailable" -> LocationErrorCode.LOCATION_UNAVAILABLE
-        "invalid_configuration" -> LocationErrorCode.INVALID_CONFIGURATION
-        "invalid_location" -> LocationErrorCode.INVALID_LOCATION
-        "request_cancelled" -> LocationErrorCode.REQUEST_CANCELLED
-        "sdk_disposed" -> LocationErrorCode.SDK_DISPOSED
-        else -> LocationErrorCode.INTERNAL
-    }
-    return LocationException(mapped, message, detail)
-}
+internal fun okEnvelope(data: Any?): String =
+    JSONObject().put("ok", true).put("data", data ?: JSONObject.NULL).toString()
 
-internal fun isTerminal(code: LocationErrorCode): Boolean = when (code) {
-    LocationErrorCode.PERMISSION_DENIED,
-    LocationErrorCode.PERMISSION_RESTRICTED,
-    LocationErrorCode.LOCATION_SERVICES_DISABLED,
-    LocationErrorCode.PROVIDER_UNAVAILABLE,
-    LocationErrorCode.SDK_DISPOSED,
-    LocationErrorCode.REQUEST_CANCELLED,
-    -> true
-    else -> false
+internal fun errEnvelope(code: LocationErrorCode, message: String, detail: String? = null): String {
+    val obj = JSONObject()
+        .put("ok", false)
+        .put("code", code.wire)
+        .put("message", message)
+    if (detail != null) obj.put("detail", detail)
+    return obj.toString()
 }

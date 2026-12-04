@@ -44,6 +44,69 @@ export function templateDir() {
 }
 
 /**
+ * Source directories (Rust crate + Web/iOS/Android host plugins) for an optional capability SDK.
+ * @param {string} id
+ * @returns {{ rust: string, web: string, ios: string, android: string }}
+ */
+export function sdkDirs(id) {
+  const bundled = path.join(PACKAGE_DIR, 'sdks', id)
+  if (existsSync(bundled)) {
+    const core = path.join(bundled, 'core')
+    return {
+      rust: existsSync(core) ? core : bundled,
+      web: path.join(bundled, 'web'),
+      ios: path.join(bundled, 'ios'),
+      android: path.join(bundled, 'android'),
+    }
+  }
+  const repoRoot = path.resolve(PACKAGE_DIR, `../../geeknative-${id}`)
+  if (existsSync(repoRoot)) {
+    return {
+      rust: path.join(repoRoot, 'core'),
+      web: path.join(repoRoot, 'web', 'src'),
+      ios: path.join(repoRoot, 'ios', 'Sources', 'GeekNativeLocation'),
+      android: path.join(repoRoot, 'android', 'geeknative-location', 'src', 'main', 'kotlin', 'com', 'geeknative', 'location'),
+    }
+  }
+  throw new CliError(`Could not find sources for SDK "${id}".`)
+}
+
+/**
+ * Rust source crate for an optional capability SDK (e.g. `location`).
+ * @param {string} id
+ */
+export function sdkCrateDir(id) {
+  return sdkDirs(id).rust
+}
+
+/**
+ * Copies optional capability SDK sources (Rust + Web/iOS/Android host plugins) from `repo` into `destSdksDir`.
+ * @param {string} repo
+ * @param {string} destSdksDir
+ */
+export function bundleRepoSdks(repo, destSdksDir) {
+  const locationRoot = path.join(repo, 'geeknative-location')
+  if (!existsSync(locationRoot)) return
+  const out = path.join(destSdksDir, 'location')
+  const pairs = [
+    [path.join(locationRoot, 'core'), path.join(out, 'core')],
+    [path.join(locationRoot, 'web', 'src'), path.join(out, 'web')],
+    [path.join(locationRoot, 'ios', 'Sources', 'GeekNativeLocation'), path.join(out, 'ios')],
+    [
+      path.join(locationRoot, 'android', 'geeknative-location', 'src', 'main', 'kotlin', 'com', 'geeknative', 'location'),
+      path.join(out, 'android'),
+    ],
+  ]
+  for (const [srcDir, destDir] of pairs) {
+    if (!existsSync(srcDir)) continue
+    cpSync(srcDir, destDir, {
+      recursive: true,
+      filter: (src) => !src.split(path.sep).includes('target') && path.basename(src) !== 'Cargo.lock',
+    })
+  }
+}
+
+/**
  * Packs this checkout's CLI and template into `destDir` as an npm tarball, named after the
  * version and the commit it was packed from (with "-dirty" for uncommitted changes), so a
  * project can depend on a fixed snapshot instead of whatever branch the checkout has open.
@@ -66,6 +129,7 @@ export function packCheckout(destDir) {
       }
     }
     copyTemplate(REPO_TEMPLATE_DIR, path.join(stage, 'template'), { keepGitignoreNames: true })
+    bundleRepoSdks(repo, path.join(stage, 'sdks'))
 
     const commit = capture('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo })
     const branch = capture('git', ['branch', '--show-current'], { cwd: repo }) || null

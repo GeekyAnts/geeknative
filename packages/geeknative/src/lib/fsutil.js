@@ -84,7 +84,16 @@ export function walk(dir) {
 export function copyTemplate(from, to, { keepGitignoreNames = false } = {}) {
   for (const file of walk(from)) {
     const relative = path.relative(from, file)
-    if (relative.startsWith(`.geeknative${path.sep}logs${path.sep}`)) continue
+    const posix = relative.split(path.sep).join('/')
+    if (
+      posix.startsWith('.geeknative/logs/') ||
+      posix.startsWith('.geeknative/sdks/') ||
+      posix.startsWith('apps/ios/App/Generated/Rust/') ||
+      posix.startsWith('apps/android/app/src/main/jniLibs/') ||
+      (posix.startsWith('apps/web/src/generated/logic/') && posix.endsWith('.wasm'))
+    ) {
+      continue
+    }
     const renamed = keepGitignoreNames ? relative : relative.replace(/(^|[\\/])_gitignore$/, '$1.gitignore')
     const target = path.join(to, renamed)
     mkdirSync(path.dirname(target), { recursive: true })
