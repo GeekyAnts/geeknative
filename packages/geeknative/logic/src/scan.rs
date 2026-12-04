@@ -609,6 +609,7 @@ fn lower_type(ty: &SynType, known: Known) -> anyhow::Result<Type> {
             anyhow::bail!("only &str is supported, not {}", quote_type(ty));
         }
         SynType::Path(path) => lower_path(path, known),
+        SynType::Tuple(tuple) if tuple.elems.is_empty() => Ok(Type::Unit),
         other => anyhow::bail!("{} cannot cross the SDK boundary", quote_type(other)),
     }
 }

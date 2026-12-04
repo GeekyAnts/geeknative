@@ -1,6 +1,6 @@
 // @ts-check
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { CliError } from '../lib/log.js'
@@ -59,6 +59,10 @@ export function webBindings(root) {
       throw new CliError(`logic: wasm-bindgen failed.\n${tail(result)}`)
     }
     const wasmOut = listFiles(dir).find((file) => file.endsWith('.wasm'))
+    const glueFiles = listFiles(dir)
+      .filter((file) => file.endsWith('.js') || file.endsWith('.d.ts'))
+      .sort()
+    stabilizeWasmGlue(glueFiles, wasmOut)
     /** @type {string[]} */
     const binaries = []
     if (wasmOut) {
@@ -68,9 +72,7 @@ export function webBindings(root) {
       copyFileSync(wasmOut, dest)
       binaries.push(rel)
     }
-    const generatedSources = listFiles(dir)
-      .filter((file) => file.endsWith('.js') || file.endsWith('.d.ts'))
-      .sort()
+    const generatedSources = glueFiles
       .map((file) => source(`${WEB_GLUE_DIR}/${path.basename(file)}`, file))
     generatedSources.push(
       { path: `${WEB_GLUE_DIR}/runtime.js`, content: withBanner(WEB_RUNTIME_JS) },
@@ -232,6 +234,46 @@ function wasmBindgenBin(root) {
   )
   if (result.status !== 0) throw new CliError(`logic: could not install wasm-bindgen-cli ${WASM_BINDGEN_VERSION}.\n${tail(result)}`)
   return bin
+}
+
+/**
+ * Cargo's `-C metadata` includes the host, so a wasm32 build names the
+ * closure shim differently on macOS and Linux (`wasm_bindgen_<hash>`,
+ * `core_<hash>`, and the `shim_idx` comment). The wasm export and the
+ * committed glue must use one stable spelling or `gen --check` fails on
+ * the other host. The replacement is the same length, so the wasm stays valid.
+ * @param {string[]} glueFiles
+ * @param {string | undefined} wasmFile
+ */
+function stabilizeWasmGlue(glueFiles, wasmFile) {
+  /** @type {Map<string, string>} */
+  const replacements = new Map()
+  for (const file of glueFiles) {
+    const text = readFileSync(file, 'utf8')
+    for (const match of text.matchAll(/wasm_bindgen_[0-9a-f]{16}/g)) {
+      replacements.set(match[0], 'wasm_bindgen_0000000000000000')
+    }
+    for (const match of text.matchAll(/core_[0-9a-f]{12,16}/g)) {
+      replacements.set(match[0], `core_${'0'.repeat(match[0].length - 'core_'.length)}`)
+    }
+  }
+  const stabilize = (text) => {
+    let next = text
+    for (const [from, to] of replacements) next = next.replaceAll(from, to)
+    return next.replaceAll(/shim_idx: \d+/g, 'shim_idx: 0')
+  }
+  for (const file of glueFiles) {
+    const text = readFileSync(file, 'utf8')
+    const next = stabilize(text)
+    if (next !== text) writeFileSync(file, next)
+  }
+  if (wasmFile && replacements.size > 0) {
+    const bytes = readFileSync(wasmFile)
+    let text = bytes.toString('latin1')
+    for (const [from, to] of replacements) text = text.replaceAll(from, to)
+    const next = Buffer.from(text, 'latin1')
+    if (!next.equals(bytes)) writeFileSync(wasmFile, next)
+  }
 }
 
 /** @param {string} rel @param {string} file @returns {SourceOutput} */

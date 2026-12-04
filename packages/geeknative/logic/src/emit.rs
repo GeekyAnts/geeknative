@@ -1011,6 +1011,7 @@ fn rust_ty(ty: &Type) -> String {
         Type::I32 => "i32".into(),
         Type::I64 => "i64".into(),
         Type::F64 => "f64".into(),
+        Type::Unit => "()".into(),
         Type::String | Type::Str => "String".into(),
         Type::Option { inner } => format!("Option<{}>", rust_ty(inner)),
         Type::Vec { inner } => format!("Vec<{}>", rust_ty(inner)),
@@ -1040,7 +1041,7 @@ fn call_arg(name: &str, ty: &Type) -> String {
 
 fn expr_into(expr: &str, ty: &Type) -> String {
     match ty {
-        Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::String | Type::Str => expr.into(),
+        Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::Unit | Type::String | Type::Str => expr.into(),
         Type::Option { inner } => format!("{expr}.map(|value| {})", expr_into("value", inner)),
         Type::Vec { inner } => format!(
             "{expr}.into_iter().map(|value| {}).collect()",
@@ -1056,7 +1057,7 @@ fn expr_into(expr: &str, ty: &Type) -> String {
 
 fn expr_from(expr: &str, ty: &Type) -> String {
     match ty {
-        Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::String | Type::Str => expr.into(),
+        Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::Unit | Type::String | Type::Str => expr.into(),
         Type::Option { inner } => format!("{expr}.map(|value| {})", expr_from("value", inner)),
         Type::Vec { inner } => format!(
             "{expr}.into_iter().map(|value| {}).collect()",

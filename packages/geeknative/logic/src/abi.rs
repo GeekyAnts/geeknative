@@ -88,6 +88,8 @@ pub enum Type {
     I32,
     I64,
     F64,
+    /// `()`, including the success type of `Result<(), SdkError>`.
+    Unit,
     String,
     /// `&str` argument. Callers pass an owned string across the boundary.
     Str,

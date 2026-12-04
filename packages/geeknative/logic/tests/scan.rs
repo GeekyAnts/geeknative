@@ -143,6 +143,17 @@ fn allows_returning_built_in_sdk_error_without_custom_enum() {
 }
 
 #[test]
+fn allows_a_unit_success_type() {
+    let abi = scan_file(
+        "use crate::sdk::SdkError;\npub async fn delete_item(id: String) -> Result<(), SdkError> { Ok(()) }\n",
+    )
+    .unwrap();
+    assert_eq!(abi.functions[0].name, "delete_item");
+    let ret = format!("{:?}", abi.functions[0].ret);
+    assert!(ret.contains("Unit"), "{ret}");
+}
+
+#[test]
 fn rejects_unsupported_signatures_and_duplicates() {
     let error =
         scan_file("use std::collections::HashMap; pub fn sizes(map: HashMap<String, i32>) {}")

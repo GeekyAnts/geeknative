@@ -261,7 +261,7 @@ HTTP calls are Rust, not a contract. Drop an OpenAPI 3.1 document and run `geekn
 
 With no path, `import-api` reads `openapi.json` or `contracts/openapi.json`. A directory of task files (`paths` and `components.schemas` only, one file per task) imports the same way. There is no `contracts/api/` for `make gen` to read. A project that still has files generated from that folder should run `make gen`: those files are removed. Run `import-api` again to replace the Rust modules.
 
-`sdk::http` owns the URL encoding, the bearer token, and the status check. A function takes `get`, `post`, `put`, `patch`, or `delete`, fills `{name}` with `path_param`, adds `query` or `query_opt`, and finishes with `send_json` or `send_empty`. Arguments and fields that cross the bridge are `bool`, `i32`, `i64`, `f64`, `String`, `&str`, `Option`, `Vec`, or a `pub` struct or enum in `logic/src`. Return `Result<T, crate::sdk::SdkError>`.
+`sdk::http` owns the URL encoding, the bearer token, and the status check. A function takes `get`, `post`, `put`, `patch`, or `delete`, fills `{name}` with `path_param`, adds `query` or `query_opt`, and finishes with `send_json` or `send_empty`. Arguments and fields that cross the bridge are `bool`, `i32`, `i64`, `f64`, `String`, `&str`, `Option`, `Vec`, or a `pub` struct or enum in `logic/src`. Return `Result<T, crate::sdk::SdkError>`. `T` may be `()` when the call finishes with `send_empty`.
 
 ```rust
 pub async fn get_item(id: String) -> Result<Item, crate::sdk::SdkError> {
