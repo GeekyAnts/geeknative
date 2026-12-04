@@ -104,7 +104,7 @@ private final class ScriptedBridge: LocationBridge, @unchecked Sendable {
 private final class FakeSource: LocationSource {
     var calls: [String] = []
     weak var sink: LocationSink?
-    func getCurrent(requestId: String, generation: UInt64, accuracy: String, timeoutMs: UInt64) {
+    func getCurrent(requestId: String, generation: UInt64, accuracy: String, timeoutMs: UInt64, maximumAgeMs: UInt64) {
         calls.append("getCurrent")
         sink?.onCurrent(requestId: requestId, generation: generation, location: GeoLocation(latitude: 12.9, longitude: 77.6, accuracy: 5, timestamp: 10), code: nil, message: nil)
     }

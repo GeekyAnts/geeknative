@@ -21,6 +21,7 @@ pub struct Options {
     pub distance_interval: f64,
     pub time_interval_ms: u64,
     pub timeout_ms: u64,
+    pub maximum_age_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -86,6 +87,7 @@ struct Tracking {
     options: Options,
     phase: Phase,
     started: bool,
+    last: Option<LocationFix>,
 }
 
 /// Device state the host read before this call. Absent fields leave the engine cache alone.
@@ -94,6 +96,7 @@ struct Facts {
     permission: Option<Permission>,
     can_ask_again: Option<bool>,
     provider: Option<Provider>,
+    now_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -105,6 +108,7 @@ pub enum Action {
         generation: u64,
         accuracy: String,
         timeout_ms: u64,
+        maximum_age_ms: u64,
     },
     GetLastKnownLocation { request_id: String, generation: u64 },
     StartLocationUpdates {
@@ -196,6 +200,7 @@ pub(crate) enum Input {
         session_id: Option<String>,
         generation: u64,
         location: Value,
+        now_ms: u64,
     },
     LocationFailed {
         request_id: Option<String>,
@@ -203,6 +208,7 @@ pub(crate) enum Input {
         generation: u64,
         code: String,
         message: String,
+        now_ms: u64,
     },
     CurrentLocationResult {
         request_id: String,
@@ -210,6 +216,7 @@ pub(crate) enum Input {
         location: Option<Value>,
         code: Option<String>,
         message: Option<String>,
+        now_ms: u64,
     },
     Background,
     Foreground,
@@ -223,6 +230,7 @@ pub struct Engine {
     permission: Permission,
     can_ask_again: bool,
     provider: Provider,
+    now_ms: u64,
     pending: BTreeMap<String, Pending>,
     tracking: Option<Tracking>,
     events: VecDeque<Event>,
@@ -237,6 +245,7 @@ impl Engine {
             permission: Permission::Unknown,
             can_ask_again: true,
             provider: Provider::Unknown,
+            now_ms: 0,
             pending: BTreeMap::new(),
             tracking: None,
             events: VecDeque::new(),
@@ -244,6 +253,11 @@ impl Engine {
     }
 
     pub(crate) fn handle(&mut self, input: Input) -> Vec<Action> {
+        if let Some(now) = input.now_ms() {
+            if now > 0 {
+                self.now_ms = now;
+            }
+        }
         if !self.initialized && !matches!(input, Input::Initialize | Input::Reset) {
             return vec![self.error(None, None, "internal", "location engine is not initialized", None)];
         }
@@ -256,7 +270,11 @@ impl Engine {
             Input::Reset => self.reset_state(),
             Input::RequestPermission { request_id, facts } => self.request_permission(request_id, facts),
             Input::GetCurrentLocation { request_id, options, facts } => self.begin_fix(request_id, options, PendingKind::Current, facts),
-            Input::GetLastKnown { request_id, facts } => self.begin_fix(request_id, default_options(true), PendingKind::LastKnown, facts),
+            Input::GetLastKnown { request_id, facts } => {
+                let mut options = default_options(true);
+                options.maximum_age_ms = u64::MAX;
+                self.begin_fix(request_id, options, PendingKind::LastKnown, facts)
+            }
             Input::StartTracking { session_id, options, facts } => self.start_tracking(session_id, options, facts),
             Input::StopTracking { session_id } => self.stop_tracking(session_id, "stopped"),
             Input::UpdateConfig { options } => self.update_config(options),
@@ -273,6 +291,7 @@ impl Engine {
                 session_id,
                 generation,
                 location,
+                now_ms: _,
             } => self.location_arrived(request_id, session_id, generation, Some(location), None, None),
             Input::LocationFailed {
                 request_id,
@@ -280,6 +299,7 @@ impl Engine {
                 generation,
                 code,
                 message,
+                now_ms: _,
             } => self.location_arrived(request_id, session_id, generation, None, Some(code), Some(message)),
             Input::CurrentLocationResult {
                 request_id,
@@ -287,6 +307,7 @@ impl Engine {
                 location,
                 code,
                 message,
+                now_ms: _,
             } => self.location_arrived(Some(request_id), None, generation, location, code, message),
             Input::Background => self.background(),
             Input::Foreground => self.foreground(),
@@ -450,6 +471,7 @@ impl Engine {
             options: options.clone(),
             phase: if allowed { Phase::AwaitingFix } else { Phase::AwaitingPermission },
             started: allowed && self.foreground,
+            last: None,
         };
         let mut actions = Vec::new();
         if !allowed {
@@ -657,13 +679,18 @@ impl Engine {
                 }
                 return actions;
             }
+            let maximum_age_ms = pending.options.maximum_age_ms;
             let Some(raw) = location else {
                 self.pending.remove(&id);
                 return vec![self.error(Some(id), None, "location_unavailable", "location is unavailable", None)];
             };
             match parse_fix(&raw) {
-            Ok(fix) => {
-                self.pending.remove(&id);
+                Ok(fix) => {
+                    if self.stale(fix.timestamp, maximum_age_ms) {
+                        self.pending.remove(&id);
+                        return vec![self.error(Some(id), None, "location_unavailable", "location is unavailable", None)];
+                    }
+                    self.pending.remove(&id);
                 self.push_event(location_event(Some(id.clone()), None, &fix));
                 return vec![Action::EmitLocationResult {
                         request_id: Some(id),
@@ -684,6 +711,10 @@ impl Engine {
             return Vec::new();
         }
         let session = tracking.session_id.clone();
+        let maximum_age_ms = tracking.options.maximum_age_ms;
+        let distance_interval = tracking.options.distance_interval;
+        let time_interval_ms = tracking.options.time_interval_ms;
+        let previous = tracking.last.clone();
         if let Some(code) = code {
             self.note_failure(&code);
             let message = message.unwrap_or_else(|| code.clone());
@@ -699,6 +730,19 @@ impl Engine {
         };
         match parse_fix(&raw) {
             Ok(fix) => {
+                if self.stale(fix.timestamp, maximum_age_ms) {
+                    return Vec::new();
+                }
+                if let Some(previous) = previous {
+                    let too_close = distance_interval > 0.0 && meters_between(&previous, &fix) < distance_interval;
+                    let too_soon = time_interval_ms > 0 && fix.timestamp.saturating_sub(previous.timestamp) < time_interval_ms;
+                    if too_close || too_soon {
+                        return Vec::new();
+                    }
+                }
+                if let Some(tracking) = self.tracking.as_mut() {
+                    tracking.last = Some(fix.clone());
+                }
                 self.push_event(location_event(None, Some(session.clone()), &fix));
                 vec![Action::EmitLocationResult {
                     request_id: None,
@@ -763,6 +807,7 @@ impl Engine {
                 generation: pending.generation,
                 accuracy: pending.options.accuracy.clone(),
                 timeout_ms: pending.options.timeout_ms,
+                maximum_age_ms: pending.options.maximum_age_ms,
             },
         }
     }
@@ -797,6 +842,13 @@ impl Engine {
         None
     }
 
+    fn stale(&self, timestamp: u64, maximum_age_ms: u64) -> bool {
+        if maximum_age_ms == 0 || maximum_age_ms == u64::MAX || self.now_ms == 0 {
+            return false;
+        }
+        timestamp < self.now_ms.saturating_sub(maximum_age_ms)
+    }
+
     fn note_failure(&mut self, code: &str) {
         if code == "permission_denied" {
             self.permission = Permission::Denied { can_ask_again: true };
@@ -816,6 +868,9 @@ impl Engine {
         }
         if let Some(provider) = facts.provider {
             self.provider = provider;
+        }
+        if facts.now_ms > 0 {
+            self.now_ms = facts.now_ms;
         }
     }
 
@@ -993,6 +1048,7 @@ fn default_options(one_shot: bool) -> Options {
         distance_interval: 0.0,
         time_interval_ms: 0,
         timeout_ms: if one_shot { 15_000 } else { 0 },
+        maximum_age_ms: 0,
     }
 }
 
@@ -1117,6 +1173,7 @@ pub(crate) fn parse_input(raw: &str) -> Result<Input, String> {
             session_id,
             generation: value.get("generation").and_then(as_u64).unwrap_or(0),
             location: value.get("location").cloned().unwrap_or(Value::Null),
+            now_ms: value.get("nowMs").and_then(as_u64).unwrap_or(0),
         }),
         "location_failed" => Ok(Input::LocationFailed {
             request_id: if request_id.is_empty() { None } else { Some(request_id) },
@@ -1124,6 +1181,7 @@ pub(crate) fn parse_input(raw: &str) -> Result<Input, String> {
             generation: value.get("generation").and_then(as_u64).unwrap_or(0),
             code: value.get("code").and_then(Value::as_str).unwrap_or("location_unavailable").to_string(),
             message: value.get("message").and_then(Value::as_str).unwrap_or("location failed").to_string(),
+            now_ms: value.get("nowMs").and_then(as_u64).unwrap_or(0),
         }),
         "current_location_result" => Ok(Input::CurrentLocationResult {
             request_id,
@@ -1134,6 +1192,7 @@ pub(crate) fn parse_input(raw: &str) -> Result<Input, String> {
             },
             code: value.get("code").and_then(Value::as_str).map(str::to_string),
             message: value.get("message").and_then(Value::as_str).map(str::to_string),
+            now_ms: value.get("nowMs").and_then(as_u64).unwrap_or(0),
         }),
         "background" => Ok(Input::Background),
         "foreground" => Ok(Input::Foreground),
@@ -1156,12 +1215,15 @@ fn parse_options(value: &Value, one_shot: bool) -> Result<Options, String> {
     if let Some(timeout) = source.get("timeoutMs").and_then(as_u64) {
         options.timeout_ms = timeout;
     }
+    if let Some(age) = source.get("maximumAgeMs").and_then(as_u64) {
+        options.maximum_age_ms = age;
+    }
     validate_options(&options)?;
     Ok(options)
 }
 
 fn parse_facts(value: &Value) -> Result<Facts, String> {
-    let mut facts = Facts::default();
+    let mut facts = Facts { now_ms: value.get("nowMs").and_then(as_u64).unwrap_or(0), ..Facts::default() };
     if let Some(status) = value.get("provider").and_then(Value::as_str) {
         facts.provider = Some(match status {
             "available" => Provider::Available,
@@ -1185,6 +1247,31 @@ fn parse_facts(value: &Value) -> Result<Facts, String> {
         });
     }
     Ok(facts)
+}
+
+impl Input {
+    fn now_ms(&self) -> Option<u64> {
+        match self {
+            Input::RequestPermission { facts, .. }
+            | Input::StartTracking { facts, .. }
+            | Input::GetCurrentLocation { facts, .. }
+            | Input::GetLastKnown { facts, .. } => Some(facts.now_ms),
+            Input::LocationReceived { now_ms, .. }
+            | Input::LocationFailed { now_ms, .. }
+            | Input::CurrentLocationResult { now_ms, .. } => Some(*now_ms),
+            _ => None,
+        }
+    }
+}
+
+fn meters_between(left: &LocationFix, right: &LocationFix) -> f64 {
+    let earth = 6_371_000.0;
+    let lat1 = left.latitude.to_radians();
+    let lat2 = right.latitude.to_radians();
+    let d_lat = (right.latitude - left.latitude).to_radians();
+    let d_lon = (right.longitude - left.longitude).to_radians();
+    let h = (d_lat / 2.0).sin().powi(2) + lat1.cos() * lat2.cos() * (d_lon / 2.0).sin().powi(2);
+    2.0 * earth * h.sqrt().asin()
 }
 
 fn with_engine<T>(body: impl FnOnce(&mut Engine) -> T) -> T {
@@ -1360,6 +1447,7 @@ mod tests {
             location: Some(fix(2.0)),
             code: None,
             message: None,
+            now_ms: 0,
         });
         engine.handle(Input::CurrentLocationResult {
             request_id: "a".into(),
@@ -1367,6 +1455,7 @@ mod tests {
             location: Some(fix(1.0)),
             code: None,
             message: None,
+            now_ms: 0,
         });
         let events = engine.take_events();
         let locations: Vec<_> = events.iter().filter(|event| event.kind == "location").collect();
@@ -1391,6 +1480,7 @@ mod tests {
             location: Some(json!({"latitude": 95.0, "longitude": 0.0, "accuracy": 1.0, "timestamp": 10})),
             code: None,
             message: None,
+            now_ms: 0,
         });
         assert_eq!(codes(&bad), vec!["invalid_location"]);
         let again = engine.handle(Input::GetCurrentLocation {
@@ -1405,6 +1495,7 @@ mod tests {
             location: Some(json!({"latitude": 1.0, "longitude": 1.0, "accuracy": -1.0, "timestamp": 10})),
             code: None,
             message: None,
+            now_ms: 0,
         });
         assert_eq!(codes(&accuracy), vec!["invalid_location"]);
     }
@@ -1427,6 +1518,7 @@ mod tests {
                 distance_interval: 10.0,
                 time_interval_ms: 0,
                 timeout_ms: 0,
+            maximum_age_ms: 0,
             },
             facts: Facts::default(),
         });
@@ -1466,6 +1558,7 @@ mod tests {
                 distance_interval: 25.0,
                 time_interval_ms: 1000,
                 timeout_ms: 0,
+            maximum_age_ms: 0,
             },
         });
         assert_eq!(codes(&updated), vec!["updateLocationConfig"]);
@@ -1487,6 +1580,7 @@ mod tests {
                 location: Some(fix(1.0)),
                 code: None,
                 message: None,
+            now_ms: 0,
             })
             .is_empty());
         assert!(engine.pending.contains_key("r1"));
@@ -1508,6 +1602,7 @@ mod tests {
                 session_id: Some("other".into()),
                 generation,
                 location: fix(1.0),
+                now_ms: 0,
             })
             .is_empty());
         assert!(engine.take_events().is_empty());
@@ -1528,6 +1623,7 @@ mod tests {
                 session_id: Some("s1".into()),
                 generation,
                 location: fix(index as f64),
+                now_ms: 0,
             });
         }
         let updates: Vec<_> = engine.take_events();
@@ -1542,6 +1638,7 @@ mod tests {
             session_id: Some("s1".into()),
             generation,
             location: fix(4.0),
+            now_ms: 0,
         });
         let full = engine.take_events();
         assert!(full.iter().all(|event| event.kind == "error"));
@@ -1611,6 +1708,7 @@ mod tests {
                 permission: Some(Permission::Granted { precise: true }),
                 can_ask_again: Some(true),
                 provider: Some(Provider::Available),
+                now_ms: 0,
             },
         });
         assert_eq!(codes(&actions), vec!["getCurrentLocation"]);
@@ -1652,6 +1750,7 @@ mod tests {
                 distance_interval: -1.0,
                 time_interval_ms: 0,
                 timeout_ms: 0,
+            maximum_age_ms: 0,
             },
             facts: Facts::default(),
         });
@@ -1668,6 +1767,7 @@ mod tests {
             distance_interval: 0.0,
             time_interval_ms: 0,
             timeout_ms: 1000,
+            maximum_age_ms: 0,
         };
         let actions = engine.handle(Input::GetCurrentLocation {
             request_id: "r1".into(),
@@ -1684,5 +1784,27 @@ mod tests {
         });
         assert_eq!(codes(&refused), vec!["permission_denied"]);
         assert!(matches!(engine.permission, Permission::Granted { precise: false }));
+    }
+
+    #[test]
+    fn a_fix_older_than_the_maximum_age_is_unavailable() {
+        let mut engine = engine();
+        let mut options = default_options(true);
+        options.maximum_age_ms = 1_000;
+        let actions = engine.handle(Input::GetCurrentLocation {
+            request_id: "r1".into(),
+            options,
+            facts: Facts { now_ms: 1_700_000_010_000, ..Facts::default() },
+        });
+        let Action::GetCurrentLocation { generation, .. } = actions[0] else { panic!("action") };
+        let stale = engine.handle(Input::CurrentLocationResult {
+            request_id: "r1".into(),
+            generation,
+            location: Some(fix(1.0)),
+            code: None,
+            message: None,
+            now_ms: 1_700_000_010_000,
+        });
+        assert_eq!(codes(&stale), vec!["location_unavailable"]);
     }
 }

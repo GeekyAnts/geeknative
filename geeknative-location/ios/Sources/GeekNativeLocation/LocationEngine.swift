@@ -23,7 +23,7 @@ struct CLocationBridge: LocationBridge {
 
 @MainActor
 protocol LocationSource: AnyObject {
-    func getCurrent(requestId: String, generation: UInt64, accuracy: String, timeoutMs: UInt64)
+    func getCurrent(requestId: String, generation: UInt64, accuracy: String, timeoutMs: UInt64, maximumAgeMs: UInt64)
     func getLastKnown(requestId: String, generation: UInt64)
     func startUpdates(sessionId: String, generation: UInt64, accuracy: String, distanceInterval: Double, timeIntervalMs: UInt64)
     func stopUpdates(sessionId: String, generation: UInt64)
@@ -229,7 +229,8 @@ final class LocationEngineClient: LocationSink {
                     requestId: action["requestId"] as? String ?? "",
                     generation: number(action["generation"]),
                     accuracy: action["accuracy"] as? String ?? "balanced",
-                    timeoutMs: number(action["timeoutMs"])
+                    timeoutMs: number(action["timeoutMs"]),
+                    maximumAgeMs: number(action["maximumAgeMs"])
                 )
             case "getLastKnownLocation":
                 source.getLastKnown(requestId: action["requestId"] as? String ?? "", generation: number(action["generation"]))
@@ -378,6 +379,7 @@ final class LocationEngineClient: LocationSink {
             "distanceInterval": options.distanceInterval,
             "timeIntervalMs": options.timeIntervalMs,
             "timeoutMs": options.timeoutMs,
+            "maximumAgeMs": options.maximumAgeMs,
         ]
     }
 

@@ -48,17 +48,20 @@ public struct LocationOptions: Sendable {
     public var distanceInterval: Double
     public var timeIntervalMs: UInt64
     public var timeoutMs: UInt64
+    public var maximumAgeMs: UInt64
 
     public init(
         accuracy: LocationAccuracy = .balanced,
         distanceInterval: Double = 0,
         timeIntervalMs: UInt64 = 0,
-        timeoutMs: UInt64 = 15_000
+        timeoutMs: UInt64 = 15_000,
+        maximumAgeMs: UInt64 = 0
     ) {
         self.accuracy = accuracy
         self.distanceInterval = distanceInterval
         self.timeIntervalMs = timeIntervalMs
         self.timeoutMs = timeoutMs
+        self.maximumAgeMs = maximumAgeMs
     }
 }
 

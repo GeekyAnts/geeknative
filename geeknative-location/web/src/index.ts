@@ -68,6 +68,7 @@ type Action = {
   generation?: number
   accuracy?: string
   timeoutMs?: number
+  maximumAgeMs?: number
   precise?: boolean
 }
 
@@ -92,8 +93,8 @@ const terminal = new Set<LocationErrorCode>([
 ])
 
 function positionOptions(action: Action): PositionOptions {
-  const high = action.accuracy === "high"
-  return { enableHighAccuracy: high, timeout: action.timeoutMs || 15000, maximumAge: 0 }
+  const high = action.accuracy === "high" || action.precise === true
+  return { enableHighAccuracy: high, timeout: action.timeoutMs || 15000, maximumAge: action.maximumAgeMs ?? 0 }
 }
 
 function fromPosition(position: GeolocationPosition): GeoLocation {
@@ -124,8 +125,6 @@ export class GeekNativeLocation {
   private depth = 0
   private watchId: number | null = null
   private cached: GeoLocation | null = null
-  private recentFix: GeoLocation | null = null
-  private recentFixAt = 0
   private readonly onVisibility = () => {
     const hidden = typeof document !== "undefined" && document.visibilityState === "hidden"
     this.cycle(JSON.stringify({ protocol: 1, kind: hidden ? "background" : "foreground" }))
@@ -200,22 +199,10 @@ export class GeekNativeLocation {
     this.listener = null
     this.cached = null
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisibility)
-    this.recentFix = null
-    this.recentFixAt = 0
     this.cycle(JSON.stringify({ protocol: 1, kind: "reset" }))
   }
 
   private pending = new Map<string, (event: EngineEvent) => boolean>()
-
-  private remember(location: GeoLocation) {
-    this.recentFix = location
-    this.recentFixAt = Date.now()
-  }
-
-  private freshFix(): GeoLocation | null {
-    if (!this.recentFix || Date.now() - this.recentFixAt > 120_000) return null
-    return this.recentFix
-  }
 
   private syncFacts(): Record<string, unknown> {
     return { provider: this.available() ? "available" : "unavailable" }
@@ -281,11 +268,10 @@ export class GeekNativeLocation {
           positionOptions(action),
         )
       } else if (action.op === "getCurrentLocation") {
-        const remembered = this.cached ?? this.freshFix()
-        this.cached = null
-        if (remembered) {
-          this.remember(remembered)
-          this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, location: remembered }))
+        if (this.cached) {
+          const location = this.cached
+          this.cached = null
+          this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, location }))
           continue
         }
         if (!geo || !this.available()) {
@@ -294,9 +280,7 @@ export class GeekNativeLocation {
         }
         geo.getCurrentPosition(
           (position) => {
-            const location = fromPosition(position)
-            this.remember(location)
-            this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, location }))
+            this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, location: fromPosition(position) }))
           },
           (error) => this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, code: browserCode(error), message: error.message })),
           positionOptions(action),

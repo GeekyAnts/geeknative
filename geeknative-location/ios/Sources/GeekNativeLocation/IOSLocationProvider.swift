@@ -31,15 +31,15 @@ extension IOSLocationProvider: @MainActor CLLocationManagerDelegate {
         manager.requestWhenInUseAuthorization()
     }
 
-    func getCurrent(requestId: String, generation: UInt64, accuracy: String, timeoutMs: UInt64) {
+    func getCurrent(requestId: String, generation: UInt64, accuracy: String, timeoutMs: UInt64, maximumAgeMs: UInt64) {
         guard servicesAvailable(requestId: requestId, sessionId: nil, generation: generation) else { return }
-        if let cached = manager.location, isRecent(cached) {
+        if let cached = manager.location, isRecent(cached, maximumAgeMs: maximumAgeMs) {
             sink?.onCurrent(requestId: requestId, generation: generation, location: cached.fix(source: "cache"), code: nil, message: nil)
             return
         }
         current[requestId] = generation
         apply(accuracy: accuracy, distance: 0)
-        armTimeout(requestId: requestId, sessionId: nil, generation: generation, timeoutMs: timeoutMs)
+        armTimeout(requestId: requestId, generation: generation, timeoutMs: timeoutMs, maximumAgeMs: maximumAgeMs)
         manager.requestLocation()
     }
 
@@ -131,8 +131,9 @@ extension IOSLocationProvider: @MainActor CLLocationManagerDelegate {
         }
     }
 
-    private func isRecent(_ location: CLLocation) -> Bool {
-        Date().timeIntervalSince(location.timestamp) < 120
+    private func isRecent(_ location: CLLocation, maximumAgeMs: UInt64) -> Bool {
+        guard maximumAgeMs > 0 else { return false }
+        return Date().timeIntervalSince(location.timestamp) * 1000 < Double(maximumAgeMs)
     }
 
     private func reportAuthorization(_ requestId: String, _ status: CLAuthorizationStatus) {
@@ -209,7 +210,7 @@ extension IOSLocationProvider: @MainActor CLLocationManagerDelegate {
         manager.pausesLocationUpdatesAutomatically = true
     }
 
-    private func armTimeout(requestId: String, sessionId: String?, generation: UInt64, timeoutMs: UInt64) {
+    private func armTimeout(requestId: String, generation: UInt64, timeoutMs: UInt64, maximumAgeMs: UInt64) {
         guard timeoutMs > 0 else { return }
         timeouts[requestId]?.cancel()
         timeouts[requestId] = Task { [weak self] in
@@ -217,14 +218,14 @@ extension IOSLocationProvider: @MainActor CLLocationManagerDelegate {
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 guard let self, self.current[requestId] != nil else { return }
-                if let cached = self.manager.location {
+                if let cached = self.manager.location, self.isRecent(cached, maximumAgeMs: maximumAgeMs) {
                     self.current[requestId] = nil
                     self.timeouts[requestId] = nil
                     self.sink?.onCurrent(requestId: requestId, generation: generation, location: cached.fix(source: "cache"), code: nil, message: nil)
                     return
                 }
                 self.current[requestId] = nil
-                self.sink?.onFailed(requestId: requestId, sessionId: sessionId, generation: generation, code: "timeout", message: "location request timed out")
+                self.sink?.onFailed(requestId: requestId, sessionId: nil, generation: generation, code: "timeout", message: "location request timed out")
             }
         }
     }

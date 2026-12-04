@@ -175,7 +175,7 @@ private class ScriptedBridge(
 private class FakeSource : LocationSource {
     val calls = mutableListOf<String>()
     var sink: LocationSink? = null
-    override fun getCurrent(requestId: String, generation: Long, accuracy: String, timeoutMs: Long) {
+    override fun getCurrent(requestId: String, generation: Long, accuracy: String, timeoutMs: Long, maximumAgeMs: Long) {
         calls += "getCurrent"
         sink?.onCurrent(
             requestId,

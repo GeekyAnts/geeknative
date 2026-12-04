@@ -5,7 +5,7 @@ package com.geeknative.location
  * Callbacks must carry the request id and generation the action supplied.
  */
 internal interface LocationSource {
-    fun getCurrent(requestId: String, generation: Long, accuracy: String, timeoutMs: Long)
+    fun getCurrent(requestId: String, generation: Long, accuracy: String, timeoutMs: Long, maximumAgeMs: Long)
     fun getLastKnown(requestId: String, generation: Long)
     fun startUpdates(sessionId: String, generation: Long, accuracy: String, distanceInterval: Double, timeIntervalMs: Long)
     fun stopUpdates(sessionId: String, generation: Long)

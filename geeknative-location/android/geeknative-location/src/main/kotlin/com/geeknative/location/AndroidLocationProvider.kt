@@ -31,9 +31,9 @@ internal class AndroidLocationProvider(
     private var lastDelivered: Location? = null
 
     @SuppressLint("MissingPermission")
-    override fun getCurrent(requestId: String, generation: Long, accuracy: String, timeoutMs: Long) {
+    override fun getCurrent(requestId: String, generation: Long, accuracy: String, timeoutMs: Long, maximumAgeMs: Long) {
         onMain {
-            val cached = recentFix(timeoutMs)
+            val cached = recentFix(maximumAgeMs)
             if (cached != null) {
                 sink.onCurrent(requestId, generation, cached.toFix("cache"), null, null)
                 return@onMain
@@ -45,7 +45,7 @@ internal class AndroidLocationProvider(
             }
             val signal = if (Build.VERSION.SDK_INT >= 30) CancellationSignal() else null
             current[requestId] = signal
-            armTimeout(requestId, null, generation, timeoutMs)
+            armTimeout(requestId, generation, timeoutMs, maximumAgeMs)
             val listeners = mutableListOf<LocationListener>()
             oneShotListeners[requestId] = listeners
             try {
@@ -173,18 +173,17 @@ internal class AndroidLocationProvider(
         }
     }
 
-    private fun armTimeout(requestId: String, sessionId: String?, generation: Long, timeoutMs: Long) {
+    private fun armTimeout(requestId: String, generation: Long, timeoutMs: Long, maximumAgeMs: Long) {
         if (timeoutMs <= 0) return
         val task = Runnable {
             if (!current.containsKey(requestId)) return@Runnable
-            val cached = lastKnown() ?: lastDelivered
-            if (cached != null) {
-                finishCurrent(requestId, generation, cached)
-            } else {
+            val cached = recentFix(maximumAgeMs)
+            if (cached != null) finishCurrent(requestId, generation, cached)
+            else {
                 current.remove(requestId)?.cancel()
                 timeouts.remove(requestId)
                 removeOneShot(requestId)
-                sink.onFailed(requestId, sessionId, generation, "timeout", "location request timed out")
+                sink.onFailed(requestId, null, generation, "timeout", "location request timed out")
             }
         }
         timeouts[requestId] = task
@@ -211,10 +210,10 @@ internal class AndroidLocationProvider(
         return order.filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
     }
 
-    private fun recentFix(timeoutMs: Long): Location? {
-        val maxAge = if (timeoutMs > 0) maxOf(timeoutMs, RECENT_FIX_MS) else RECENT_FIX_MS
+    private fun recentFix(maximumAgeMs: Long): Location? {
+        if (maximumAgeMs <= 0) return null
         return listOfNotNull(lastKnown(), lastDelivered)
-            .filter { it.time > 0 && System.currentTimeMillis() - it.time in 0..maxAge }
+            .filter { it.time > 0 && System.currentTimeMillis() - it.time in 0..maximumAgeMs }
             .maxByOrNull { it.time }
     }
 
@@ -248,7 +247,6 @@ internal class AndroidLocationProvider(
     }
 
     private companion object {
-        const val RECENT_FIX_MS = 120_000L
         val directExecutor = Executor { it.run() }
     }
 }

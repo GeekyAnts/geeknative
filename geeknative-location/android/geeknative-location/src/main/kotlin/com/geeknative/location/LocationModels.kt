@@ -49,6 +49,7 @@ data class LocationOptions(
     val distanceInterval: Double = 0.0,
     val timeIntervalMs: Long = 0,
     val timeoutMs: Long = 15_000,
+    val maximumAgeMs: Long = 0,
 )
 
 data class GeoLocation(

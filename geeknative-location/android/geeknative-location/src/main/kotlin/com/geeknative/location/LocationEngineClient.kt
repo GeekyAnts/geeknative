@@ -211,6 +211,7 @@ internal class LocationEngineClient(
                     action.long("generation"),
                     action.text("accuracy").ifEmpty { "balanced" },
                     action.long("timeoutMs"),
+                    action.long("maximumAgeMs"),
                 )
                 "getLastKnownLocation" -> source.getLastKnown(action.text("requestId"), action.long("generation"))
                 "startLocationUpdates" -> source.startUpdates(
@@ -343,6 +344,7 @@ internal class LocationEngineClient(
         .put("distanceInterval", options.distanceInterval)
         .put("timeIntervalMs", options.timeIntervalMs)
         .put("timeoutMs", options.timeoutMs)
+        .put("maximumAgeMs", options.maximumAgeMs)
 
     private fun locationJson(location: GeoLocation): JSONObject {
         val json = JSONObject()
