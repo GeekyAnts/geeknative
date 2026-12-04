@@ -378,23 +378,20 @@ impl Engine {
         if let Some(code) = self.provider_block() {
             return vec![self.error(Some(request_id), None, code, provider_message(code), None)];
         }
-        if !self.permission_granted() {
-            if let Permission::Restricted = self.permission {
-                return vec![self.error(Some(request_id), None, "permission_restricted", "location permission is restricted", None)];
-            }
-            if let Permission::Denied { can_ask_again: false } = self.permission {
-                return vec![self.error(Some(request_id), None, "permission_denied", "location permission was denied", None)];
+        if !self.permission_allows(&options.accuracy) {
+            if let Some(action) = self.permission_refusal(Some(request_id.clone()), None, &options.accuracy) {
+                return vec![action];
             }
             let pending = Pending {
                 kind,
-                options,
+                options: options.clone(),
                 generation: self.bump(),
                 phase: Phase::AwaitingPermission,
             };
             self.pending.insert(request_id.clone(), pending);
             return vec![Action::RequestPermission {
                 request_id,
-                precise: true,
+                precise: options.accuracy == "high",
             }];
         }
         let pending = Pending {
@@ -431,23 +428,22 @@ impl Engine {
         if let Some(code) = self.provider_block() {
             return vec![self.error(None, Some(session_id), code, provider_message(code), None)];
         }
-        if let Permission::Restricted = self.permission {
-            return vec![self.error(None, Some(session_id), "permission_restricted", "location permission is restricted", None)];
-        }
-        if let Permission::Denied { can_ask_again: false } = self.permission {
-            return vec![self.error(None, Some(session_id), "permission_denied", "location permission was denied", None)];
+        if !self.permission_allows(&options.accuracy) {
+            if let Some(action) = self.permission_refusal(None, Some(session_id.clone()), &options.accuracy) {
+                return vec![action];
+            }
         }
         let generation = self.bump();
-        let granted = self.permission_granted();
+        let allowed = self.permission_allows(&options.accuracy);
         let tracking = Tracking {
             session_id: session_id.clone(),
             generation,
             options: options.clone(),
-            phase: if granted { Phase::AwaitingFix } else { Phase::AwaitingPermission },
-            started: granted && self.foreground,
+            phase: if allowed { Phase::AwaitingFix } else { Phase::AwaitingPermission },
+            started: allowed && self.foreground,
         };
         let mut actions = Vec::new();
-        if !granted {
+        if !allowed {
             actions.push(Action::RequestPermission {
                 request_id: session_id.clone(),
                 precise: options.accuracy == "high",
@@ -563,6 +559,17 @@ impl Engine {
         for id in ready {
             if let Some(code) = self.provider_block() {
                 actions.push(self.error(Some(id), None, code, provider_message(code), None));
+                continue;
+            }
+            let accuracy = self.pending.get(&id).map(|pending| pending.options.accuracy.clone()).unwrap_or_default();
+            if !self.permission_allows(&accuracy) {
+                actions.push(self.error(
+                    Some(id),
+                    None,
+                    "permission_denied",
+                    "location permission was denied",
+                    Some("precise location is required".into()),
+                ));
                 continue;
             }
             if let Some(pending) = self.pending.get_mut(&id) {
@@ -741,6 +748,32 @@ impl Engine {
 
     fn permission_granted(&self) -> bool {
         matches!(self.permission, Permission::Granted { .. })
+    }
+
+    fn permission_allows(&self, accuracy: &str) -> bool {
+        match self.permission {
+            Permission::Granted { precise } => accuracy != "high" || precise,
+            _ => false,
+        }
+    }
+
+    fn permission_refusal(&mut self, request_id: Option<String>, session_id: Option<String>, accuracy: &str) -> Option<Action> {
+        if let Permission::Restricted = self.permission {
+            return Some(self.error(request_id, session_id, "permission_restricted", "location permission is restricted", None));
+        }
+        if matches!(self.permission, Permission::Denied { can_ask_again: false }) {
+            return Some(self.error(request_id, session_id, "permission_denied", "location permission was denied", None));
+        }
+        if accuracy == "high" && matches!(self.permission, Permission::Granted { precise: false }) && !self.can_ask_again {
+            return Some(self.error(
+                request_id,
+                session_id,
+                "permission_denied",
+                "location permission was denied",
+                Some("precise location is required".into()),
+            ));
+        }
+        None
     }
 
     fn note_failure(&mut self, code: &str) {
@@ -1585,5 +1618,33 @@ mod tests {
             facts: Facts::default(),
         });
         assert_eq!(codes(&actions), vec!["invalid_configuration"]);
+    }
+
+    #[test]
+    fn approximate_high_asks_and_a_permanent_refusal_keeps_the_grant() {
+        let mut engine = engine();
+        engine.permission = Permission::Granted { precise: false };
+        engine.can_ask_again = true;
+        let high = Options {
+            accuracy: "high".into(),
+            distance_interval: 0.0,
+            time_interval_ms: 0,
+            timeout_ms: 1000,
+        };
+        let actions = engine.handle(Input::GetCurrentLocation {
+            request_id: "r1".into(),
+            options: high.clone(),
+            facts: Facts::default(),
+        });
+        let Action::RequestPermission { precise, .. } = &actions[0] else { panic!("ask") };
+        assert!(*precise);
+        engine.can_ask_again = false;
+        let refused = engine.handle(Input::GetCurrentLocation {
+            request_id: "r2".into(),
+            options: high,
+            facts: Facts::default(),
+        });
+        assert_eq!(codes(&refused), vec!["permission_denied"]);
+        assert!(matches!(engine.permission, Permission::Granted { precise: false }));
     }
 }

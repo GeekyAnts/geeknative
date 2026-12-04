@@ -68,6 +68,7 @@ type Action = {
   generation?: number
   accuracy?: string
   timeoutMs?: number
+  precise?: boolean
 }
 
 type EngineEvent = {
@@ -268,7 +269,7 @@ export class GeekNativeLocation {
         geo.getCurrentPosition(
           (position) => {
             this.cached = fromPosition(position)
-            this.cycle(JSON.stringify({ protocol: 1, kind: "permission_changed", requestId: action.requestId, status: "granted", canAskAgain: true, precise: action.accuracy === "high" }))
+            this.cycle(JSON.stringify({ protocol: 1, kind: "permission_changed", requestId: action.requestId, status: "granted", canAskAgain: true, precise: action.precise === true }))
           },
           (error) => this.cycle(JSON.stringify({ protocol: 1, kind: "permission_changed", requestId: action.requestId, status: browserCode(error) === "permission_denied" ? "denied" : "denied", canAskAgain: true, precise: false })),
           positionOptions(action),

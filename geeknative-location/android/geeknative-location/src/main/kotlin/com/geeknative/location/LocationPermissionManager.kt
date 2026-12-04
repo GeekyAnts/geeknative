@@ -23,9 +23,9 @@ internal class LocationPermissionManager private constructor(
     private val launcher = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val id = requestId ?: return@registerForActivityResult
         requestId = null
-        val fine = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        val coarse = result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         val host = activityRef.get()
+        val fine = result[Manifest.permission.ACCESS_FINE_LOCATION] == true || host?.has(Manifest.permission.ACCESS_FINE_LOCATION) == true
+        val coarse = result[Manifest.permission.ACCESS_COARSE_LOCATION] == true || host?.has(Manifest.permission.ACCESS_COARSE_LOCATION) == true
         val canAskAgain = fine || coarse || host == null || host.shouldShow(Manifest.permission.ACCESS_FINE_LOCATION) || host.shouldShow(Manifest.permission.ACCESS_COARSE_LOCATION)
         sink.onPermission(
             requestId = id,
@@ -44,10 +44,11 @@ internal class LocationPermissionManager private constructor(
         this.requestId = requestId
         asked = true
         launcher.launch(
-            arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION,
-            ),
+            if (precise) {
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+            } else {
+                arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION)
+            },
         )
     }
 
