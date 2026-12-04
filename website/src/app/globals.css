@@ -77,6 +77,14 @@
     background: var(--color-brand);
     color: #fff;
   }
+  /* The Start band is already brand red, so the default highlight and focus ring disappear on it. */
+  .bg-brand ::selection {
+    background: #fff;
+    color: var(--color-brand);
+  }
+  .bg-brand :focus-visible {
+    outline-color: #fff;
+  }
   code,
   kbd,
   pre {
