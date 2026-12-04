@@ -1078,7 +1078,11 @@ private class UniffiJnaCleanable(
 
 private fun UniffiCleaner.Companion.create(): UniffiCleaner =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        AndroidSystemCleaner()
+        try {
+            AndroidSystemCleaner()
+        } catch (_: Throwable) {
+            UniffiJnaCleaner()
+        }
     } else {
         UniffiJnaCleaner()
     }

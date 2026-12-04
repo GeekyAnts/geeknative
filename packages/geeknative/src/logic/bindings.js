@@ -129,6 +129,28 @@ function source(rel, file) {
       'MainActor.assumeIsolated {\n            try! rustCall { $1 }\n        }',
     )
   }
+  // Robolectric reports API 34+ but does not expose android.system.SystemCleaner.
+  // A real device still uses it. Construction throws, and the JNA cleaner takes over.
+  if (rel.endsWith('.kt')) {
+    text = text.replace(
+      `private fun UniffiCleaner.Companion.create(): UniffiCleaner =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        AndroidSystemCleaner()
+    } else {
+        UniffiJnaCleaner()
+    }`,
+      `private fun UniffiCleaner.Companion.create(): UniffiCleaner =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        try {
+            AndroidSystemCleaner()
+        } catch (_: Throwable) {
+            UniffiJnaCleaner()
+        }
+    } else {
+        UniffiJnaCleaner()
+    }`,
+    )
+  }
   return { path: rel.split(path.sep).join('/'), content: withBanner(text) }
 }
 
