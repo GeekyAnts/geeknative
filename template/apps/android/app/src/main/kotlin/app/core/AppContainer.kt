@@ -15,12 +15,19 @@ private val Context.settingsDataStore by preferencesDataStore(name = "settings")
  */
 class AppContainer(val settingsRepository: SettingsRepository) {
     companion object {
-        fun live(context: Context) = AppContainer(
-            settingsRepository = DataStoreSettingsRepository(context.applicationContext.settingsDataStore),
-        )
+        fun live(context: Context): AppContainer {
+            LogicSdk.configureLive(context)
+            LogicRealtime.start()
+            return AppContainer(
+                settingsRepository = DataStoreSettingsRepository(context.applicationContext.settingsDataStore),
+            )
+        }
 
         /** In-memory dependencies, for previews and tests. */
-        fun preview() = AppContainer(settingsRepository = InMemorySettingsRepository())
+        fun preview(): AppContainer {
+            LogicSdk.configurePreview()
+            return AppContainer(settingsRepository = InMemorySettingsRepository())
+        }
     }
 }
 

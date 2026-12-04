@@ -9,6 +9,7 @@ The `geeknative` CLI is a dev dependency of every project. Inside a project you 
 geeknative <command>
 
   create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --consistency <strict|adapted> --no-install --no-git
+  import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document
   gen                  Regenerate platform code from contracts/
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
   check [targets]      Verify contracts, then build and test. Targets: all (default), contracts, ios, android, web
@@ -59,6 +60,16 @@ npx geeknative gen        # or: make gen
 Validates every contract, writes the generated files that changed, and deletes generated files that are no longer produced (for example, after removing a locale). It lists the files it changed. Invalid contracts fail with a message naming the file and field. See [Contracts](/docs/reference/contracts/).
 
 When the project has `logic/src/lib.rs`, `make gen` also publishes that public API to Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). `make gen ios` or `make gen android` also compiles that platform's native library. A gen that names only iOS or Android leaves the previous web glue in place.
+
+## import-api
+
+```sh
+npx geeknative import-api openapi.json          # or: make import-api SPEC=openapi.json
+npx geeknative import-api ./api-slices/         # a directory of task files
+npx geeknative import-api                       # reads openapi.json, then contracts/openapi.json
+```
+
+Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `logic/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `stories.rs`). A schema used by more than one module goes in `common.rs`. Each operation becomes a `pub async fn` that calls `sdk::http`. The command adds `pub mod api;` to `logic/src/lib.rs` when it is missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `apiBaseUrl` in `contracts/config.json` before a repository calls the function. The project needs a `logic/` crate. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
 
 Files built from `.env` (`AppSecrets.swift` and `AppSecrets.kt`) are always written, even by `check`, and are never compared, because they are not committed. If `.env` lacks a declared key, `gen` prints a warning.
 
@@ -266,6 +277,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make` or `make help` | Lists the targets |
 | `make doctor` | `geeknative doctor` (`FIX=1` adds `--fix`) |
 | `make gen` | `geeknative gen` |
+| `make import-api SPEC=openapi.json` | `geeknative import-api openapi.json` |
 | `make font FAMILY="Open Sans"` | `geeknative font "Open Sans"` |
 | `make check` | `geeknative check all` |
 | `make check-contracts` | `geeknative check contracts` |

@@ -3,6 +3,7 @@ import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/rea
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AppContainer } from '#/core/AppContainer'
+import { configureTestLogicSdk } from '#/core/LogicSdk'
 import { InMemorySettingsRepository } from '#/features/settings/InMemorySettingsRepository'
 import { routeTree } from '#/routeTree.gen'
 
@@ -11,6 +12,7 @@ import { routeTree } from '#/routeTree.gen'
  * here, so every test that renders the app gets a complete container.
  */
 export function testContainer(overrides: Partial<AppContainer> = {}): AppContainer {
+  configureTestLogicSdk()
   return { settingsRepository: new InMemorySettingsRepository(), ...overrides }
 }
 

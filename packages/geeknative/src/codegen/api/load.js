@@ -1,5 +1,5 @@
 // @ts-check
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { readJson } from '../../lib/fsutil.js'
 import { CliError } from '../../lib/log.js'
@@ -119,4 +119,74 @@ export function mergeApiSlices(slices, info) {
     pathOwners: pathOwner,
     schemaOwners: schemaOwner,
   }
+}
+
+const SCHEMA_REF = /#\/components\/schemas\/([A-Za-z][A-Za-z0-9]*)/g
+
+/**
+ * The first URL segment is the Rust module: `/stories/{id}` belongs to `stories`.
+ * A schema used by one module stays there. A schema used by more than one, or by none, goes in `common`.
+ * @param {any} raw
+ * @returns {{ paths: Record<string, string>, schemas: Record<string, string> }}
+ */
+export function ownersFromDocument(raw) {
+  /** @type {Record<string, string>} */
+  const paths = {}
+  /** @type {Map<string, Set<string>>} */
+  const usedBy = new Map()
+  for (const [pathKey, item] of Object.entries(raw?.paths ?? {})) {
+    const segment = String(pathKey).split('/').filter(Boolean)[0] ?? 'api'
+    const task = segment.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'api'
+    paths[pathKey] = `${task}.json`
+    for (const match of JSON.stringify(item).matchAll(SCHEMA_REF)) {
+      const users = usedBy.get(match[1]) ?? new Set()
+      users.add(task)
+      usedBy.set(match[1], users)
+    }
+  }
+  /** @type {Record<string, string>} */
+  const schemas = {}
+  for (const name of Object.keys(raw?.components?.schemas ?? {})) {
+    const users = usedBy.get(name)
+    const task = users && users.size === 1 ? [...users][0] : 'common'
+    schemas[name] = `${task}.json`
+  }
+  return { paths, schemas }
+}
+
+/**
+ * Reads one dropped OpenAPI 3.1 document, or a directory of task slices (`paths` and `components` only).
+ * @param {string} specPath
+ * @param {{ title: string, version: string }} info
+ * @returns {ApiContract}
+ */
+export function readDroppedApi(specPath, info) {
+  if (statSync(specPath).isDirectory()) {
+    const names = readdirSync(specPath).filter((name) => name.endsWith('.json')).sort()
+    if (!names.length) throw new CliError(`${specPath} has no .json files to import.`)
+    if (names.length === 1) {
+      const only = readJson(path.join(specPath, names[0]), names[0])
+      if (only && typeof only === 'object' && typeof only.openapi === 'string') {
+        return readDroppedApi(path.join(specPath, names[0]), info)
+      }
+    }
+    const slices = names.map((name) => {
+      if (name === 'api.json' || !TASK_FILE.test(name)) {
+        throw new CliError(`${name} must be named after the task, like posts.json, or common.json for shared schemas.`)
+      }
+      assertTaskName(taskName(name), name)
+      return { file: name, raw: readJson(path.join(specPath, name), name) }
+    })
+    const merged = mergeApiSlices(slices, info)
+    return validateApi(merged.document, { paths: merged.pathOwners, schemas: merged.schemaOwners })
+  }
+  const raw = readJson(specPath, specPath)
+  if (raw && typeof raw === 'object' && typeof raw.openapi === 'string') {
+    if (!raw.info) raw.info = { title: info.title, version: info.version }
+    return validateApi(raw, ownersFromDocument(raw))
+  }
+  const file = path.basename(specPath)
+  if (!file.endsWith('.json')) throw new CliError(`${file} must be an OpenAPI 3.1 .json document.`)
+  const merged = mergeApiSlices([{ file, raw }], info)
+  return validateApi(merged.document, { paths: merged.pathOwners, schemas: merged.schemaOwners })
 }

@@ -1,10 +1,13 @@
-use geeknative_logic::scan_file;
+use std::fs;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use geeknative_logic::{scan_crate, scan_file, write_glue, SdkStamp};
 
 const SAMPLE: &str = r#"
 pub struct Greeting { pub name: String, pub enthusiastic: bool }
 pub enum Tone { Plain, Loud }
 pub enum Detail { None, Note { text: String } }
-pub enum LogicError { Empty }
+pub enum LogicError { Empty, Http { status: i32, body: String } }
 pub fn format_greeting(name: &str) -> String { name.into() }
 pub fn greet(greeting: Greeting) -> String { greeting.name }
 pub fn labels(names: Vec<String>) -> Vec<String> { names }
@@ -12,46 +15,155 @@ pub fn optional_name(name: Option<String>) -> String { name.unwrap_or_default() 
 pub fn tone_label(tone: Tone) -> String { String::new() }
 pub fn detail_text(detail: Detail) -> String { String::new() }
 pub fn require_name(name: &str) -> Result<String, LogicError> { Ok(name.into()) }
+pub async fn fetch_greeting(name: &str) -> Result<Greeting, LogicError> {
+    Ok(Greeting { name: name.into(), enthusiastic: true })
+}
 fn helper() {}
 pub(crate) fn hidden() {}
 "#;
 
 #[test]
-fn scans_the_public_root_api() {
+fn scans_the_public_root_api_including_async() {
     let abi = scan_file(SAMPLE).unwrap();
-    assert_eq!(abi.functions.len(), 7);
-    assert!(abi.functions.iter().all(|func| func.name != "helper" && func.name != "hidden"));
-    assert!(abi.enums.iter().find(|enm| enm.name == "LogicError").unwrap().error);
-    assert!(!abi.enums.iter().find(|enm| enm.name == "Tone").unwrap().error);
+    assert_eq!(abi.functions.len(), 8);
+    assert!(abi
+        .functions
+        .iter()
+        .all(|func| func.name != "helper" && func.name != "hidden"));
+    let async_fn = abi
+        .functions
+        .iter()
+        .find(|func| func.name == "fetch_greeting")
+        .unwrap();
+    assert!(async_fn.is_async);
+    let sync_fn = abi
+        .functions
+        .iter()
+        .find(|func| func.name == "format_greeting")
+        .unwrap();
+    assert!(!sync_fn.is_async);
+    assert!(
+        abi.enums
+            .iter()
+            .find(|enm| enm.name == "LogicError")
+            .unwrap()
+            .error
+    );
+    assert!(
+        !abi.enums
+            .iter()
+            .find(|enm| enm.name == "Tone")
+            .unwrap()
+            .error
+    );
 }
 
 #[test]
-fn rejects_unsupported_signatures() {
-    let error = scan_file("use std::collections::HashMap; pub fn sizes(map: HashMap<String, i32>) {}").unwrap_err();
-    assert!(error.to_string().contains("sizes") && error.to_string().contains("HashMap"), "{error}");
-    let error = scan_file("pub async fn later() {}").unwrap_err();
-    assert!(error.to_string().contains("async"), "{error}");
-    let error = scan_file("pub struct Note { pub id: String } impl Note { pub fn blank() -> Note { Note { id: String::new() } } }").unwrap_err();
-    assert!(error.to_string().contains("methods are not exported on a record"), "{error}");
-}
-
-#[test]
-fn scans_a_store() {
-    let abi = scan_file(
-        r#"
-        pub struct Counter { value: i32 }
-        impl Counter {
-            pub fn new(value: i32) -> Self { Self { value } }
-            pub fn state(&self) -> i32 { self.value }
-            pub fn dispatch(&mut self, value: i32) { self.value = value; }
-            fn hidden(&self) {}
-        }
-        "#,
+fn scans_multi_file_public_submodules_and_emits_paths() {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("geeknative-scan-test-{stamp}"));
+    let src = root.join("src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname = \"logic\"\nversion = \"0.1.0\"\n\n[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]\nuniffi = \"=0.33.0\"\n\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\nwasm-bindgen = \"=0.2.130\"\n",
     )
     .unwrap();
-    assert!(abi.structs.iter().all(|item| item.name != "Counter"));
-    let counter = abi.objects.iter().find(|item| item.name == "Counter").unwrap();
-    assert_eq!(counter.methods.len(), 3);
-    assert!(counter.methods.iter().any(|method| method.name == "new" && method.ret.is_none()));
-    assert!(counter.methods.iter().any(|method| method.name == "dispatch"));
+    fs::write(
+        src.join("lib.rs"),
+        "pub mod common;\npub mod posts;\nmod internal;\n",
+    )
+    .unwrap();
+    fs::write(
+        src.join("common.rs"),
+        "pub enum ApiError { NotFound, Http { status: i32, reason: String } }\n",
+    )
+    .unwrap();
+    fs::write(
+        src.join("posts.rs"),
+        "use crate::common::ApiError;\npub struct Post { pub id: String, pub title: String }\npub async fn list_posts() -> Result<Vec<Post>, ApiError> { Ok(vec![]) }\n",
+    )
+    .unwrap();
+    fs::write(src.join("internal.rs"), "pub fn secret_helper() -> i32 { 42 }\n").unwrap();
+
+    let abi = scan_crate(&src).unwrap();
+    assert_eq!(abi.structs.len(), 1);
+    assert_eq!(abi.structs[0].name, "Post");
+    assert_eq!(abi.structs[0].module_path, vec!["posts"]);
+    assert_eq!(abi.enums.len(), 1);
+    assert_eq!(abi.enums[0].name, "ApiError");
+    assert!(abi.enums[0].error);
+    assert_eq!(abi.functions.len(), 1);
+    assert_eq!(abi.functions[0].name, "list_posts");
+    assert!(abi.functions[0].is_async);
+
+    let sdk = SdkStamp {
+        version: "0.1.0",
+        uniffi: "=0.33.0",
+        wasm_bindgen: "=0.2.130",
+        wasm_bindgen_futures: "=0.4.80",
+        js_sys: "=0.3.107",
+        serde: "1",
+        serde_json: "1",
+        async_trait: "0.1",
+    };
+    write_glue(&root, &abi, &sdk).unwrap();
+    let glue = fs::read_to_string(src.join("glue.rs")).unwrap();
+    assert!(glue.contains("pub async fn list_posts()"));
+    assert!(glue.contains("crate::posts::list_posts().await"));
+    assert!(glue.contains("crate::posts::Post"));
+    assert!(glue.contains("crate::common::ApiError"));
+    assert!(glue.contains("into_js_error"));
+    assert!(glue.contains("pub trait PlatformHttp"));
+    assert!(glue.contains("pub trait PlatformStorage"));
+    assert!(glue.contains("pub fn configure_logic_sdk"));
+
+    let sdk_rs = fs::read_to_string(src.join("sdk.rs")).unwrap();
+    assert!(sdk_rs.contains("pub mod http"));
+    assert!(sdk_rs.contains("pub mod storage"));
+    assert!(sdk_rs.contains("pub mod testing"));
+    let lib_rs = fs::read_to_string(src.join("lib.rs")).unwrap();
+    assert!(lib_rs.contains("pub mod sdk;"));
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn allows_returning_built_in_sdk_error_without_custom_enum() {
+    let abi = scan_file(
+        "use crate::sdk::SdkError;\npub async fn load_profile(id: &str) -> Result<String, SdkError> { Ok(id.into()) }\n",
+    )
+    .unwrap();
+    assert_eq!(abi.functions.len(), 1);
+    assert_eq!(abi.functions[0].name, "load_profile");
+    assert!(abi.functions[0].is_async);
+}
+
+#[test]
+fn allows_a_unit_success_type() {
+    let abi = scan_file(
+        "use crate::sdk::SdkError;\npub async fn delete_item(id: String) -> Result<(), SdkError> { Ok(()) }\n",
+    )
+    .unwrap();
+    assert_eq!(abi.functions[0].name, "delete_item");
+    let ret = format!("{:?}", abi.functions[0].ret);
+    assert!(ret.contains("Unit"), "{ret}");
+}
+
+#[test]
+fn rejects_unsupported_signatures_and_duplicates() {
+    let error =
+        scan_file("use std::collections::HashMap; pub fn sizes(map: HashMap<String, i32>) {}")
+            .unwrap_err();
+    assert!(
+        error.to_string().contains("sizes") && error.to_string().contains("HashMap"),
+        "{error}"
+    );
+
+    let dup = scan_file("pub mod a { pub fn ping() {} } pub mod b { pub fn ping() {} }")
+        .unwrap_err();
+    assert!(dup.to_string().contains("duplicate exported function `ping`"), "{dup}");
 }

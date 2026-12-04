@@ -3,7 +3,7 @@ title: How it works
 description: The three layers that keep three codebases consistent, the loop every change follows, and what "done" means.
 ---
 
-Screens, navigation chrome, and storage stay in each app. Product state lives in `logic/src/lib.rs` as a pure `load` and `reduce`, plus a store that keeps the current snapshot. Each view model owns that store, copies `state()` into the screen after `dispatch`, and performs the effects. It does not decide the transitions. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into Swift, Kotlin, and WebAssembly. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
+Screens and navigation stay in each app. Product state lives in `logic/src/lib.rs` as a pure `load` and `reduce`, plus a store that keeps the current snapshot. Each view model owns that store, copies `state()` into the screen after `dispatch`, and performs the effects. That crate also owns HTTP (`sdk::http`), key-value storage (`sdk::storage`), and the realtime socket protocol (`sdk::ws`). Each app only supplies the pipe. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into Swift, Kotlin, and WebAssembly. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
 
 {{architecture}}
 
@@ -29,7 +29,7 @@ These are written for agents and people alike. When an implementation reveals so
 | Colors, spacing, radii, icon sizes and type | `contracts/tokens.json` |
 | The typeface, with its font files | `contracts/tokens.json` `font` and `contracts/fonts/` |
 | Backend URLs and other per-environment settings | `contracts/config.json` |
-| Domain models and HTTP operations (OpenAPI 3.1 subset) | `contracts/api/<task>.json`, one file per task (optional until a hosted backend is planned) |
+| HTTP calls | `logic/src/api/<segment>.rs`, written by `geeknative import-api` from an OpenAPI document. Functions call `sdk::http`. The server address is `apiBaseUrl` in `contracts/config.json` |
 | All user-facing text | `contracts/strings/<locale>.json` |
 | Icons (Lucide names, or your own SVGs) | `contracts/icons.json` and `contracts/icons/` |
 | Product state (`<Name>State`, `<Name>Action`, `<Name>Effect`, `<name>_load`, `<name>_reduce`) and other shared rules | `logic/src/lib.rs` |

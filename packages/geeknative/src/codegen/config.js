@@ -184,14 +184,15 @@ export function resolveSecrets(config, env) {
 /**
  * @param {Config} config
  * @param {Record<string, string>} [secretValues] by secret name, from resolveSecrets
+ * @param {{ includeLogic?: boolean }} [options]
  * @returns {Output[]}
  */
-export function configOutputs(config, secretValues = {}) {
+export function configOutputs(config, secretValues = {}, { includeLogic = false } = {}) {
   /** @type {Output[]} */
   const outputs = [
-    { path: `${OUT.iosGenerated}/AppConfig.swift`, content: swift(config) },
-    { path: `${OUT.androidKotlin}/AppConfig.kt`, content: kotlin(config) },
-    { path: `${OUT.webGenerated}/config.ts`, content: typescript(config) },
+    { path: `${OUT.iosGenerated}/AppConfig.swift`, content: swift(config, includeLogic) },
+    { path: `${OUT.androidKotlin}/AppConfig.kt`, content: kotlin(config, includeLogic) },
+    { path: `${OUT.webGenerated}/config.ts`, content: typescript(config, includeLogic) },
   ]
   if (!Object.keys(config.secrets).length) return outputs // nothing declared, so no secret files at all
   return [
@@ -209,7 +210,55 @@ export function configOutputs(config, secretValues = {}) {
 export const ENV_EXAMPLE = '.env.example'
 
 /** @param {Config} config */
-function swift(config) {
+function swiftLogicConfigExprs(config) {
+  const api = config.values.apiBaseUrl
+    ? config.values.apiBaseUrl.type === 'url'
+      ? 'apiBaseUrl.absoluteString'
+      : config.values.apiBaseUrl.type === 'string'
+        ? 'apiBaseUrl'
+        : 'nil'
+    : 'nil'
+  const ws = config.values.wsUrl
+    ? config.values.wsUrl.type === 'url'
+      ? 'wsUrl.absoluteString'
+      : config.values.wsUrl.type === 'string'
+        ? 'wsUrl'
+        : 'nil'
+    : 'nil'
+  const rt = config.values.realtimeEnabled?.type === 'boolean' ? 'realtimeEnabled' : 'false'
+  return { api, ws, rt }
+}
+
+/** @param {Config} config */
+function kotlinLogicConfigExprs(config) {
+  const api =
+    config.values.apiBaseUrl && (config.values.apiBaseUrl.type === 'url' || config.values.apiBaseUrl.type === 'string')
+      ? 'apiBaseUrl'
+      : 'null'
+  const ws =
+    config.values.wsUrl && (config.values.wsUrl.type === 'url' || config.values.wsUrl.type === 'string')
+      ? 'wsUrl'
+      : 'null'
+  const rt = config.values.realtimeEnabled?.type === 'boolean' ? 'realtimeEnabled' : 'false'
+  return { api, ws, rt }
+}
+
+/** @param {Config} config */
+function tsLogicConfigExprs(config) {
+  const api =
+    config.values.apiBaseUrl && (config.values.apiBaseUrl.type === 'url' || config.values.apiBaseUrl.type === 'string')
+      ? 'AppConfig.apiBaseUrl'
+      : 'null'
+  const ws =
+    config.values.wsUrl && (config.values.wsUrl.type === 'url' || config.values.wsUrl.type === 'string')
+      ? 'AppConfig.wsUrl'
+      : 'null'
+  const rt = config.values.realtimeEnabled?.type === 'boolean' ? 'AppConfig.realtimeEnabled' : 'false'
+  return { api, ws, rt }
+}
+
+/** @param {Config} config @param {boolean} includeLogic */
+function swift(config, includeLogic) {
   const cases = config.environments.map((env) => `    case ${env}`).join('\n')
   const conditions = config.environments
     .map((env, i) => `        #${i === 0 ? 'if' : 'elseif'} APP_ENV_${env}\n        return .${env}`)
@@ -222,6 +271,10 @@ function swift(config) {
     const doc = v.description ? `    /// ${docText(v.description)}\n` : ''
     return `${doc}    static let ${name}: ${swiftTypes[v.type]} = {\n        switch AppEnvironment.current {\n${rows}\n        }\n    }()`
   })
+  const { api, ws, rt } = swiftLogicConfigExprs(config)
+  const logicExt = includeLogic
+    ? `\nextension AppConfig {\n    /// Configuration passed to the shared Rust crate (\`logic/\`) at app launch.\n    nonisolated static var logicSdkConfig: LogicSdkConfig {\n        LogicSdkConfig(\n            environment: AppEnvironment.current.rawValue,\n            apiBaseUrl: ${api},\n            wsUrl: ${ws},\n            realtimeEnabled: ${rt}\n        )\n    }\n}\n`
+    : ''
   return `// ${banner(SOURCE)}
 import Foundation
 
@@ -241,11 +294,11 @@ ${conditions}
 
 /// Settings that differ per environment, shared with the Android and web apps.
 nonisolated enum AppConfig {${members.length ? `\n${members.join('\n\n')}\n` : ''}}
-`
+${logicExt}`
 }
 
-/** @param {Config} config */
-function kotlin(config) {
+/** @param {Config} config @param {boolean} includeLogic */
+function kotlin(config, includeLogic) {
   const constant = (/** @type {string} */ env) => snakeKey(env).toUpperCase()
   const entries = config.environments.map((env) => `${constant(env)}(${kotlinString(env)})`).join(', ')
   const kotlinTypes = { string: 'String', url: 'String', boolean: 'Boolean', int: 'Int' }
@@ -258,6 +311,10 @@ function kotlin(config) {
     const doc = v.description ? `    /** ${docText(v.description)} */\n` : ''
     return `${doc}    val ${name}: ${kotlinTypes[v.type]} = when (AppEnvironment.current) {\n${rows}\n    }`
   })
+  const { api, ws, rt } = kotlinLogicConfigExprs(config)
+  const logicExt = includeLogic
+    ? `\n/** Configuration passed to the shared Rust crate (\`logic/\`) at app launch. */\nfun AppConfig.logicSdkConfig(): LogicSdkConfig = LogicSdkConfig(\n    environment = AppEnvironment.current.key,\n    apiBaseUrl = ${api},\n    wsUrl = ${ws},\n    realtimeEnabled = ${rt},\n)\n`
+    : ''
   return `// ${banner(SOURCE)}
 package app.generated
 
@@ -279,11 +336,11 @@ enum class AppEnvironment(val key: String) {
 
 /** Settings that differ per environment, shared with the iOS and web apps. */
 object AppConfig {${members.length ? `\n${members.join('\n\n')}\n` : ''}}
-`
+${logicExt}`
 }
 
-/** @param {Config} config */
-function typescript(config) {
+/** @param {Config} config @param {boolean} includeLogic */
+function typescript(config, includeLogic) {
   const tsTypes = { string: 'string', url: 'string', boolean: 'boolean', int: 'number' }
   const names = JSON.stringify(config.environments)
   const members = sortedValues(config).map(([name, v]) => {
@@ -294,6 +351,10 @@ function typescript(config) {
   // The tsconfig has noUnusedLocals, so `pick` is only declared when something uses it.
   const pick = members.length
     ? '\nconst pick = <T>(values: Record<AppEnvironment, T>): T => values[environment]\n'
+    : ''
+  const { api, ws, rt } = tsLogicConfigExprs(config)
+  const logicExt = includeLogic
+    ? `\n/** Configuration values passed to \`configureLogicSdk\` in the shared Rust crate (\`logic/\`). */\nexport const logicSdkConfigValues: {\n  environment: AppEnvironment\n  apiBaseUrl: string | null\n  wsUrl: string | null\n  realtimeEnabled: boolean\n} = {\n  environment,\n  apiBaseUrl: ${api},\n  wsUrl: ${ws},\n  realtimeEnabled: ${rt},\n}\n`
     : ''
   return `// ${banner(SOURCE)}
 
@@ -313,7 +374,7 @@ export const environment = requested as AppEnvironment
 ${pick}
 /** Settings that differ per environment, shared with the iOS and Android apps. */
 export const AppConfig = {${members.length ? `\n${members.join('\n')}\n` : ''}} as const
-`
+${logicExt}`
 }
 
 // ---------- Secrets ----------

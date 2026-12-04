@@ -4,7 +4,7 @@ GEEKNATIVE ?= ./node_modules/.bin/geeknative
 # `make check ENV=staging` builds the staging environment from contracts/config.json.
 ENV_PREFIX = $(if $(ENV),GEEKNATIVE_ENV=$(ENV) )
 
-.PHONY: help doctor gen gen-ios gen-android gen-web font pin upgrade migrate check check-contracts check-ios check-android check-web lint lint-ios lint-android lint-web parity run-ios run-android run-web run-all
+.PHONY: help doctor gen import-api gen-ios gen-android gen-web font pin upgrade migrate check check-contracts check-ios check-android check-web lint lint-ios lint-android lint-web parity run-ios run-android run-web run-all
 
 help: ## List the commands
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-16s %s\n", $$1, $$2}'
@@ -14,6 +14,9 @@ doctor: ## Check toolchains (FIX=1 installs what it can)
 
 gen: ## Regenerate app code from contracts/ and the shared Rust crate
 	@$(GEEKNATIVE) gen
+
+import-api: ## Write logic/src/api Rust from an OpenAPI file: make import-api SPEC=openapi.json
+	@$(GEEKNATIVE) import-api "$(SPEC)"
 
 gen-ios: ## gen, and compile the iOS Rust static libraries
 	@$(GEEKNATIVE) gen ios

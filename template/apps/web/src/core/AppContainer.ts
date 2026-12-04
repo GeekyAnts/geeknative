@@ -1,3 +1,4 @@
+import { configureLiveLogicSdk, startRealtime } from '#/core/LogicSdk'
 import { LocalStorageSettingsRepository } from '#/features/settings/LocalStorageSettingsRepository'
 import type { SettingsRepository } from '#/features/settings/SettingsRepository'
 
@@ -10,6 +11,8 @@ export interface AppContainer {
 }
 
 export function createAppContainer(): AppContainer {
+  configureLiveLogicSdk()
+  startRealtime()
   // During server rendering there's no localStorage, so the repository falls back to defaults.
   const storage = typeof window === 'undefined' ? undefined : window.localStorage
   return {

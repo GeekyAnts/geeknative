@@ -12,6 +12,11 @@ description = "Reads logic/src/lib.rs and writes the UniFFI and wasm-bindgen bri
 [package.metadata.geeknative]
 uniffi = "=0.33.0"
 wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"
+js-sys = "=0.3.107"
+serde = "1"
+serde_json = "1"
+async-trait = "0.1"
 
 [[bin]]
 name = "geeknative-logic"
@@ -21,3 +26,6 @@ path = "src/main.rs"
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 syn = { version = "2", features = ["full"] }
+
+[dev-dependencies]
+serde_json = "1"
