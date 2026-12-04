@@ -20,7 +20,10 @@ Usage: geeknative <command>
 
   create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --consistency <strict|adapted> --no-install --no-git
                        (from a geeknative checkout, --link follows the checkout instead of pinning a snapshot)
-  gen                  Regenerate platform code from contracts/
+  gen [ios|android|web ...] [--check]
+                       Regenerate contracts. When logic/ exists, also write the Android, iOS, and web bindings.
+                       Naming ios or android also compiles that library (.a, .so). Web's .wasm is part of a plain gen.
+                       --check writes no generated source and fails if it is out of date.
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
   check [targets]      Verify contracts, then build and test. Targets: all (default), contracts, ios, android, web
   doctor [--fix]       Check Xcode, the Android SDK and Node; --fix installs what it can
@@ -53,6 +56,7 @@ export async function main(argv) {
       complete: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
+      check: { type: 'boolean' },
     },
   })
   const [command, ...rest] = positionals
@@ -70,8 +74,11 @@ export async function main(argv) {
         git: !values['no-git'],
         link: values.link,
       })
-    case 'gen':
-      return void gen(findProjectRoot())
+    case 'gen': {
+      const platforms = rest.filter((p) => ['ios', 'android', 'web'].includes(p))
+      if (rest.length !== platforms.length) throw new CliError('Usage: geeknative gen [ios | android | web ...] [--check]')
+      return void gen(findProjectRoot(), { check: values.check, platforms })
+    }
     case 'font':
       return font(findProjectRoot(), rest.join(' '))
     case 'check':

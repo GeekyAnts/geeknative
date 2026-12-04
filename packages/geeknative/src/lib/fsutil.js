@@ -19,6 +19,7 @@ const ARTIFACTS = new Set([
   '.vinxi',
   'dist',
   '.DS_Store',
+  'target',
   'local.properties',
   'package-lock.json',
 ])

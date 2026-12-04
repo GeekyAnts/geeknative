@@ -4,7 +4,7 @@ GEEKNATIVE ?= ./node_modules/.bin/geeknative
 # `make check ENV=staging` builds the staging environment from contracts/config.json.
 ENV_PREFIX = $(if $(ENV),GEEKNATIVE_ENV=$(ENV) )
 
-.PHONY: help doctor gen font pin upgrade migrate check check-contracts check-ios check-android check-web lint lint-ios lint-android lint-web parity run-ios run-android run-web run-all
+.PHONY: help doctor gen gen-ios gen-android gen-web font pin upgrade migrate check check-contracts check-ios check-android check-web lint lint-ios lint-android lint-web parity run-ios run-android run-web run-all
 
 help: ## List the commands
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-16s %s\n", $$1, $$2}'
@@ -12,8 +12,17 @@ help: ## List the commands
 doctor: ## Check toolchains (FIX=1 installs what it can)
 	@$(GEEKNATIVE) doctor $(if $(FIX),--fix)
 
-gen: ## Regenerate app code from contracts/
+gen: ## Regenerate app code from contracts/ and the shared Rust crate
 	@$(GEEKNATIVE) gen
+
+gen-ios: ## gen, and compile the iOS Rust static libraries
+	@$(GEEKNATIVE) gen ios
+
+gen-android: ## gen, and compile the Android Rust libraries
+	@$(GEEKNATIVE) gen android
+
+gen-web: ## gen, and compile the Rust crate to WebAssembly
+	@$(GEEKNATIVE) gen web
 
 font: ## Switch the shared typeface (FAMILY="Open Sans" from Google Fonts, or FAMILY=system)
 	@$(GEEKNATIVE) font $(FAMILY)

@@ -92,7 +92,7 @@ export async function dev(root) {
     throw new CliError('geeknative run all needs a terminal. Keys do not work when input is piped.')
   }
 
-  gen(root, { quiet: true })
+  gen(root, { quiet: true, platforms: ['web'] })
   const environment = requestedEnvironment(readConfig(root).environments)
   const appName = readApp(root).name
 
@@ -204,6 +204,7 @@ export async function dev(root) {
     }
     busy = true
     try {
+      gen(root, { quiet: true, platforms: [platform] })
       if (platform === 'ios') await runIos(root, environment)
       else await runAndroid(root, environment)
       launched.add(platform)

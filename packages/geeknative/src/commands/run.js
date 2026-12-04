@@ -23,7 +23,7 @@ export async function run(root, platform) {
   }
   if (!['web', 'ios', 'android'].includes(platform)) throw new CliError('Usage: geeknative run <ios|android|web|all>')
   // Regenerate first, so a launch never uses stale code or an old .env (AppSecrets).
-  gen(root, { quiet: true })
+  gen(root, { quiet: true, platforms: [platform] })
   // GEEKNATIVE_ENV picks the environment from contracts/config.json; unset means development.
   const environment = requestedEnvironment(readConfig(root).environments)
   if (environment) log.step('config', `running the ${environment} environment`)

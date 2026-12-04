@@ -58,6 +58,8 @@ npx geeknative gen        # or: make gen
 
 Validates every contract, writes the generated files that changed, and deletes generated files that are no longer produced (for example, after removing a locale). It lists the files it changed. Invalid contracts fail with a message naming the file and field. See [Contracts](/docs/reference/contracts/).
 
+When the project has `logic/src/lib.rs`, `make gen` also publishes that public API to Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). `make gen ios` or `make gen android` also compiles that platform's native library. A gen that names only iOS or Android leaves the previous web glue in place.
+
 Files built from `.env` (`AppSecrets.swift` and `AppSecrets.kt`) are always written, even by `check`, and are never compared, because they are not committed. If `.env` lacks a declared key, `gen` prints a warning.
 
 ## font

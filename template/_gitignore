@@ -1,6 +1,12 @@
 # Dependencies
 node_modules/
 
+# Shared Rust logic
+logic/target/
+apps/ios/App/Generated/Rust/
+apps/android/app/src/main/jniLibs/
+apps/web/src/generated/logic/*.wasm
+
 # geeknative logs
 .geeknative/logs/
 *.geeknative-new
