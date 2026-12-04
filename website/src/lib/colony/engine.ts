@@ -80,6 +80,12 @@ export class ColonyEngine {
   private w = 1;
   private h = 1;
   private calm = false;
+  private shadowsOn = true;
+  private live = 0;
+  private painted = false;
+  private viewTop = Number.NaN;
+  private shadows: THREE.Mesh;
+  private ants: THREE.Mesh;
   // Which stage slots had a centre last frame.
   private placed: boolean[] = new Array(MAX_STAGES).fill(false);
 
@@ -144,12 +150,13 @@ export class ColonyEngine {
       uWanderTravel: { value: 0.32 },
       uArrive: { value: 70 },
       uCalm: { value: opts.calm ? 1 : 0 },
+      uSnap: { value: 0 },
     });
     // Position and velocity passes must not share uniform objects that differ; the
-    // shared ones are identical references on purpose.
+    // shared ones are identical references on purpose. The snap flag is one of them.
     Object.assign(pu, shared, {
       uCarry: { value: Array.from({ length: MAX_STAGES }, () => new THREE.Vector2()) },
-      uSnap: { value: 0 },
+      uSnap: vu.uSnap,
     });
 
     const err = this.gpu.init();
@@ -207,12 +214,12 @@ export class ColonyEngine {
     // Share the same uniform objects so one update drives both passes.
     for (const k of Object.keys(antUniforms)) this.shadowMat.uniforms[k] = this.antMat.uniforms[k];
 
-    const shadows = new THREE.Mesh(geo, this.shadowMat);
-    const ants = new THREE.Mesh(geo, this.antMat);
-    shadows.frustumCulled = ants.frustumCulled = false;
-    shadows.renderOrder = 0;
-    ants.renderOrder = 1;
-    this.scene.add(shadows, ants);
+    this.shadows = new THREE.Mesh(geo, this.shadowMat);
+    this.ants = new THREE.Mesh(geo, this.antMat);
+    this.shadows.frustumCulled = this.ants.frustumCulled = false;
+    this.shadows.renderOrder = 0;
+    this.ants.renderOrder = 1;
+    this.scene.add(this.shadows, this.ants);
   }
 
   resize(width: number, height: number, dpr: number) {
@@ -225,13 +232,27 @@ export class ColonyEngine {
 
   // Calm: no wander, no cursor, and the clock stops so marching lanes hold still.
   setCalm(calm: boolean) {
+    const was = this.calm;
     this.calm = calm;
     this.velVar.material.uniforms.uCalm.value = calm ? 1 : 0;
+    if (calm && !was) {
+      // The click that parks the colony also lands as a kick. Drop it, and place
+      // every ant back on its spot facing the way it travels. Stepping further
+      // damps that speed to nothing, and a stopped ant is drawn facing at random.
+      this.pulse.z = 99;
+      this.snapFrames = 2;
+    }
   }
 
   // Draw only a fraction of the colony (slow devices).
   setDensity(fraction: number) {
     this.antMat.uniforms.uDensity.value = fraction;
+  }
+
+  // The shadow is a second draw of every ant. Slow machines drop it and keep the ants.
+  setShadows(on: boolean) {
+    this.shadowsOn = on;
+    this.shadows.visible = on && this.live > 0;
   }
 
   // Give each stage its own run of ants, placed straight onto their spots: on load, and
@@ -279,6 +300,7 @@ export class ColonyEngine {
       }
       counts.set(slot, n);
     }
+    const live = i;
     for (; i < this.count; i++) {
       const dst = i * 4;
       A.fill(0, dst, dst + 4);
@@ -288,6 +310,11 @@ export class ColonyEngine {
     }
     this.tA.needsUpdate = this.tB.needsUpdate = this.tMeta.needsUpdate = this.tPaths.needsUpdate = true;
     this.snapFrames = 2;
+    this.live = live;
+    const geo = this.ants.geometry as THREE.InstancedBufferGeometry;
+    geo.instanceCount = Math.max(live, 1);
+    this.ants.visible = live > 0;
+    this.shadows.visible = this.shadowsOn && live > 0;
     return counts;
   }
 
@@ -323,12 +350,23 @@ export class ColonyEngine {
       centres[s].set(c.x, -c.y);
       this.placed[s] = true;
     }
+    let carried = false;
+    for (let s = 0; s < MAX_STAGES; s++) {
+      if (carry[s].lengthSq() > 0.25) carried = true;
+    }
+    const mouseTarget = mouse.on && !this.calm ? 1 : 0;
+    const mouseBusy = Math.abs(vu.uMouseOn.value - mouseTarget) > 0.02;
+    const viewChanged = this.viewTop !== top || this.w !== width || this.h !== height;
+    // Parked or reduced motion, and nothing moved: the last frame is still correct.
+    const busy = !this.calm || carried || this.snapFrames > 0 || this.pulse.z < 0.5 || mouseBusy;
+    if (!busy && !viewChanged && this.painted) return;
+
     vu.uMouse.value.set(mouse.x, -(mouse.y + scrollY));
-    vu.uMouseOn.value += ((mouse.on && !this.calm ? 1 : 0) - vu.uMouseOn.value) * 0.15;
-    pu.uSnap.value = this.snapFrames > 0 ? 1 : 0;
+    vu.uMouseOn.value += (mouseTarget - vu.uMouseOn.value) * 0.15;
+    vu.uSnap.value = pu.uSnap.value = this.snapFrames > 0 ? 1 : 0;
     if (this.snapFrames > 0) this.snapFrames--;
 
-    this.gpu.compute();
+    if (busy) this.gpu.compute();
 
     this.antMat.uniforms.tPos.value = this.gpu.getCurrentRenderTarget(this.posVar).texture;
     this.antMat.uniforms.tVel.value = this.gpu.getCurrentRenderTarget(this.velVar).texture;
@@ -342,6 +380,8 @@ export class ColonyEngine {
     this.camera.updateProjectionMatrix();
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.scene, this.camera);
+    this.painted = true;
+    this.viewTop = top;
   }
 
   dispose() {
