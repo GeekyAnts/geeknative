@@ -53,7 +53,7 @@ export function Hero() {
             </ColonyStage>
             <DeviceLabels />
           </div>
-          <figcaption className="label mt-10 hidden text-muted lg:block">
+          <figcaption className="label mt-10 hidden text-center text-muted lg:block">
             Fig. 00 · <ColonyCount stage="hero" fallback="6,400" /> ants. Three apps. One spec.
             <ColonyHint>
               <span className="pointer-coarse:hidden"> Stir them with your cursor.</span>
