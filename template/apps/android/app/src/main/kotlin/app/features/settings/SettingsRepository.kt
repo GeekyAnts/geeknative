@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.generated.viewmodels.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -11,22 +12,12 @@ import kotlinx.coroutines.flow.map
 /** Storage key for the appearance id, shared with the iOS and web apps. */
 const val APPEARANCE_STORAGE_KEY = "settings.appearance"
 
-/** A raw stored id. Null [id] means nothing is stored. Interpreting it is `settingsLoad`'s job. */
-data class StoredAppearance(val id: String?)
-
-/** Stores the user's preferences. Screens use whichever implementation AppContainer provides. */
-interface SettingsRepository {
-    val storedAppearance: Flow<StoredAppearance>
-
-    suspend fun setStoredAppearance(id: String)
-}
-
-/** Keeps settings in Jetpack DataStore. */
+/** Keeps settings in Jetpack DataStore. The stored appearance is the raw id. */
 class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>) : SettingsRepository {
-    override val storedAppearance: Flow<StoredAppearance> =
-        dataStore.data.map { StoredAppearance(it[appearanceKey]) }
+    override val stored: Flow<String?> =
+        dataStore.data.map { it[appearanceKey] }
 
-    override suspend fun setStoredAppearance(id: String) {
+    override suspend fun persistAppearance(id: String) {
         dataStore.edit { it[appearanceKey] = id }
     }
 
@@ -37,11 +28,11 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
 
 /** Keeps settings in memory, for previews and tests. */
 class InMemorySettingsRepository(initial: String? = null) : SettingsRepository {
-    private val state = MutableStateFlow(StoredAppearance(initial))
+    private val state = MutableStateFlow(initial)
 
-    override val storedAppearance: Flow<StoredAppearance> = state
+    override val stored: Flow<String?> = state
 
-    override suspend fun setStoredAppearance(id: String) {
-        state.value = StoredAppearance(id)
+    override suspend fun persistAppearance(id: String) {
+        state.value = id
     }
 }

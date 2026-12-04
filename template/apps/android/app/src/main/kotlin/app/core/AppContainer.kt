@@ -9,7 +9,7 @@ import app.features.notifications.NotificationsRepository
 import app.features.notifications.SystemNotificationScheduler
 import app.features.settings.DataStoreSettingsRepository
 import app.features.settings.InMemorySettingsRepository
-import app.features.settings.SettingsRepository
+import app.generated.viewmodels.SettingsRepository
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 internal val Context.notificationsDataStore by preferencesDataStore(name = "notifications")

@@ -31,6 +31,7 @@ import app.features.notifications.NotificationRoutes
 import app.generated.Appearance
 import app.generated.appearanceIsDark
 import app.generated.settingsLoad
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -50,11 +51,14 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(NOTIFICATION_ROUTE)?.let { NotificationRoutes.open(it) }
 
         setContent {
-            // Null until DataStore emits. Skip that first frame rather than flash the wrong theme.
-            val stored by container.settingsRepository.storedAppearance.collectAsStateWithLifecycle(initialValue = null)
+            // Waiting until DataStore emits. Skip that first frame rather than flash the wrong theme.
+            val loaded by container.settingsRepository.stored
+                .map<String?, AppearanceLoad> { AppearanceLoad.Ready(it) }
+                .collectAsStateWithLifecycle(initialValue = AppearanceLoad.Waiting)
             val systemIsDark = isSystemInDarkTheme()
 
-            stored?.let { snapshot ->
+            val snapshot = loaded
+            if (snapshot is AppearanceLoad.Ready) {
                 val chosen = settingsLoad(snapshot.id).appearance
                 val dark = appearanceIsDark(chosen, systemIsDark)
 
@@ -108,6 +112,12 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         getSystemService(UiModeManager::class.java).setApplicationNightMode(nightMode(appearance))
     }
+}
+
+/** Distinguishes "DataStore has not emitted" from a stored id that is absent. */
+private sealed interface AppearanceLoad {
+    data object Waiting : AppearanceLoad
+    data class Ready(val id: String?) : AppearanceLoad
 }
 
 /** Maps the Rust choice onto the system night mode. System follows the device. */

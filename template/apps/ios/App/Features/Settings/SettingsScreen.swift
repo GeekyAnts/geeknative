@@ -15,9 +15,9 @@ struct SettingsScreen: View {
             Section(Strings.settingsAppearanceTitle) {
                 Picker(Strings.settingsAppearanceTitle, selection: Binding(
                     get: { viewModel.appearance },
-                    set: { viewModel.selectAppearance($0) }
+                    set: { viewModel.selectAppearance(appearance: $0) }
                 )) {
-                    ForEach(viewModel.choices, id: \.self) { option in
+                    ForEach(appearanceOptions(), id: \.self) { option in
                         Text(appearanceLabel(option)).tag(option)
                     }
                 }
@@ -59,7 +59,7 @@ struct SettingsScreen: View {
             }
 
             Section(Strings.settingsAboutTitle) {
-                Text(viewModel.versionText)
+                Text(Strings.settingsAboutVersion(version: AppIdentity.version, build: AppIdentity.build))
                     .foregroundStyle(AppColors.onSurfaceVariant)
                     .accessibilityIdentifier("settings.version")
                     .listRowBackground(AppColors.surface)

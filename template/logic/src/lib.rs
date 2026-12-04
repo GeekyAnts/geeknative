@@ -5,15 +5,18 @@
 //! crate root. `load` interprets stored input. `reduce` is the only place a
 //! user event changes state. Both are pure. `<Name>Store` keeps the current
 //! snapshot: `new` calls `load`, `dispatch` calls `reduce` and returns the
-//! effects. The view model copies `state()` and performs the effects. It does
-//! not compute the next state.
+//! effects. `make gen` writes the view model that copies `state()` and performs
+//! the effects. The view model does not compute the next state.
 //!
-//! Screens, navigation chrome, and storage stay in the apps. Repositories
-//! store the raw values an effect names. Strings, tokens, and icons stay in
-//! contracts. Helpers stay private or `pub(crate)`. `pub use` is not exported.
+//! Screens, navigation chrome, and storage stay in the apps. `make gen` also
+//! writes the repository interface: one read per `new` argument, one method per
+//! effect. Implementations store the raw values an effect names. Strings,
+//! tokens, and icons stay in contracts. Helpers stay private or `pub(crate)`.
+//! `pub use` is not exported.
 //!
 //! Run `make gen` after changing this file. It writes `glue.rs`, `Logic.kt`,
-//! `Logic.swift`, and the web binding. Do not edit those files.
+//! `Logic.swift`, the web binding, and each store's view model. Do not edit
+//! those files.
 //!
 //! A public function can use `bool`, `i32`, `i64`, `f64`, `String`, an `&str`
 //! argument, `Option`, `Vec`, a struct or enum defined in this file, and
@@ -58,9 +61,9 @@ pub struct SettingsStep {
     pub effects: Vec<SettingsEffect>,
 }
 
-/// The current Settings snapshot. The view model owns one of these, copies
-/// `state` after `dispatch`, and performs the effects. Fields stay private so
-/// the bridge exports the object instead of a record.
+/// The current Settings snapshot. The generated view model owns one of these,
+/// copies `state` after `dispatch`, and performs the effects. Fields stay
+/// private so the bridge exports the object instead of a record.
 pub struct SettingsStore {
     state: SettingsState,
 }

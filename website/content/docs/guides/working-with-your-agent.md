@@ -36,7 +36,7 @@ A request can be several types at once: a feature usually adds copy too. Small t
 | You type | What happens |
 |---|---|
 | "Build a habit tracker where people check off habits daily and see streaks." | **Product.** PRODUCT.md, DESIGN.md, navigation and one spec per feature, then features built one at a time on all three apps. |
-| "Add a notes list where I can add and delete notes." | **Feature.** `spec/features/notes.md` with acceptance criteria, new strings, then `NotesScreen`, `NotesViewModel` and `NotesRepository` in each app. |
+| "Add a notes list where I can add and delete notes." | **Feature.** `spec/features/notes.md` with acceptance criteria, new strings, then `make gen` writes `NotesViewModel`. You add `NotesScreen` and the `NotesRepository` implementation in each app. |
 | "Sort notes by when they were last edited." | **Behavior change.** The notes spec changes first, then all three apps. |
 | "Make it feel warmer, with rounder corners." | **Design.** DESIGN.md's direction and `contracts/tokens.json`, then `make gen`. |
 | "Rename the Save button to Done." | **Copy.** One edit in `contracts/strings/en.json` and `make gen`. |

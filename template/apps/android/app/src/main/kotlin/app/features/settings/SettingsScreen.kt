@@ -41,11 +41,15 @@ import app.generated.Appearance
 import app.core.designsystem.AppTheme
 import app.generated.AppIconSize
 import app.generated.AppIcons
+import app.generated.AppIdentity
 import app.generated.AppSize
 import app.generated.AppSpacing
 import app.features.notifications.InstallRegistry
 import app.features.notifications.canPostNotifications
 import app.generated.AppTypography
+import app.generated.appearanceOptions
+import app.generated.settingsLoad
+import app.generated.viewmodels.SettingsViewModel
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
@@ -56,7 +60,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         InstallRegistry.sync(context, granted)
     }
     SettingsContent(
-        state = state,
+        appearance = state.appearance,
+        notificationsEnabled = state.notificationsEnabled,
         onSelectAppearance = viewModel::selectAppearance,
         onNotificationsEnabled = { enabled ->
             if (!enabled || canPostNotifications(context)) {
@@ -82,7 +87,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsContent(
-    state: SettingsUiState,
+    appearance: Appearance,
+    notificationsEnabled: Boolean,
     onSelectAppearance: (Appearance) -> Unit,
     onNotificationsEnabled: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -110,20 +116,20 @@ private fun SettingsContent(
             AppCard {
                 SectionTitle(stringResource(R.string.settings_appearance_title))
                 Column(Modifier.selectableGroup().testTag("settings.appearance")) {
-                    state.choices.forEach { option ->
+                    appearanceOptions().forEach { option ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = AppSize.touchTarget)
                                 .selectable(
-                                    selected = option == state.appearance,
+                                    selected = option == appearance,
                                     onClick = { onSelectAppearance(option) },
                                     role = Role.RadioButton,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
                         ) {
-                            RadioButton(selected = option == state.appearance, onClick = null)
+                            RadioButton(selected = option == appearance, onClick = null)
                             Text(stringResource(appearanceLabel(option)), style = AppTypography.body)
                         }
                     }
@@ -141,7 +147,7 @@ private fun SettingsContent(
                         Text(stringResource(R.string.settings_notifications_body), style = AppTypography.body)
                     }
                     Switch(
-                        checked = state.notificationsEnabled,
+                        checked = notificationsEnabled,
                         onCheckedChange = onNotificationsEnabled,
                         modifier = Modifier.testTag("settings.notifications"),
                     )
@@ -151,7 +157,7 @@ private fun SettingsContent(
             AppCard {
                 SectionTitle(stringResource(R.string.settings_about_title))
                 Text(
-                    stringResource(R.string.settings_about_version, state.version, state.build),
+                    stringResource(R.string.settings_about_version, AppIdentity.VERSION, AppIdentity.BUILD),
                     style = AppTypography.body,
                     modifier = Modifier.testTag("settings.version"),
                 )
@@ -177,6 +183,6 @@ fun appearanceLabel(appearance: Appearance): Int = when (appearance) {
 @Composable
 private fun SettingsScreenPreview() {
     AppTheme(darkTheme = false) {
-        SettingsContent(state = settingsUiState(app.generated.settingsLoad(null)), onSelectAppearance = {}, onNotificationsEnabled = {}, onBack = {})
+        SettingsContent(appearance = settingsLoad(null).appearance, notificationsEnabled = false, onSelectAppearance = {}, onNotificationsEnabled = {}, onBack = {})
     }
 }
