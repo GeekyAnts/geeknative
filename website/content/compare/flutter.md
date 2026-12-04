@@ -13,7 +13,7 @@ geeknative uses each platform's own toolkit. The iOS app is SwiftUI, the Android
 
 ## At a glance
 
-| | Flutter | geeknative |
+| Topic | Flutter | geeknative |
 |---|---|---|
 | Language | Dart | Swift, Kotlin and TypeScript |
 | Who draws the UI | Flutter's engine, on every platform | SwiftUI, Jetpack Compose and the browser |

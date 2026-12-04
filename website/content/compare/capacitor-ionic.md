@@ -11,7 +11,7 @@ geeknative builds a separate native app for each platform. The iOS app is SwiftU
 
 ## At a glance
 
-| | Capacitor and Ionic | geeknative |
+| Topic | Capacitor and Ionic | geeknative |
 |---|---|---|
 | Mobile UI | HTML and CSS in a WebView | SwiftUI and Jetpack Compose |
 | Web app | The same code | A React app built from the same spec |
