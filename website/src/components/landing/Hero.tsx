@@ -5,6 +5,7 @@ import { Reveal, Words } from "@/components/ui/Reveal";
 import { Button, Dot, Stop, TextLink, wrap } from "@/components/ui/primitives";
 import { ColonyCount, ColonyHint } from "@/components/ui/live";
 import { createCommand } from "@/content/site";
+import { softwareVersion } from "@/lib/version";
 
 const stack = ["SwiftUI", "Jetpack Compose", "TanStack Start", "Navigation 3", "Observation", "Tailwind CSS", "Swift Testing", "Vitest"];
 
@@ -20,7 +21,7 @@ export function Hero() {
               <span className="text-faint">/</span>
               <span>By GeekyAnts</span>
               <span className="text-faint">/</span>
-              <span>v0.1</span>
+              <span>v{softwareVersion}</span>
             </p>
           </Reveal>
           <Reveal as="h1" className="mt-6 text-[clamp(2.55rem,0.6rem+5.3vw,6rem)] font-[760] leading-[1.12] tracking-[-0.038em] wide lg:mt-8">

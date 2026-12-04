@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { softwareVersion } from "@/lib/version";
 
 // Absolute URLs and structured data. Metadata routes (the sitemap) and JSON-LD don't get the base
 // path added by Next, so they build full URLs from SITE_URL.
@@ -71,6 +72,7 @@ export const softwareApplication = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "geeknative",
+  softwareVersion,
   applicationCategory: "DeveloperApplication",
   operatingSystem: "macOS, Linux",
   description:
