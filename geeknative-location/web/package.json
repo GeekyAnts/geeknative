@@ -1,0 +1,19 @@
+{
+  "name": "geeknative-location",
+  "version": "0.1.0",
+  "description": "Foreground location for the browser. Geolocation stays in JavaScript. The Rust engine decides the next action.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "src", "README.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --experimental-strip-types --test tests/*.ts"
+  },
+  "license": "Apache-2.0",
+  "engines": { "node": ">=22" }
+}

@@ -11,6 +11,7 @@ pub fn sdk_rs(version: &str) -> String {
 //! - `sdk::http`: ergonomic HTTP client (`get`, `post`, `put`, `patch`, `delete`) with RFC 3986 URL encoding and `serde_json`
 //! - `sdk::storage`: async key-value and JSON storage (`UserDefaults` on iOS, `DataStore` on Android, `localStorage` on web)
 //! - `sdk::testing`: in-memory storage and mock HTTP responder for `cargo test`
+//! - `sdk::ws`: host-driven realtime socket engine
 #![allow(dead_code)]
 
 use std::collections::HashMap;
