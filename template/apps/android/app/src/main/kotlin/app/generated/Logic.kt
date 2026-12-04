@@ -31,6 +31,9 @@ import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
+import android.os.Build
+import androidx.annotation.RequiresApi
+import java.util.concurrent.atomic.AtomicBoolean
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
 // A rust-owned buffer is represented by its capacity, its current length, and a
@@ -733,6 +736,24 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_logic_checksum_func_appearance_id(
+    ): Int
+    external fun uniffi_logic_checksum_func_appearance_is_dark(
+    ): Int
+    external fun uniffi_logic_checksum_func_appearance_options(
+    ): Int
+    external fun uniffi_logic_checksum_func_select_appearance(
+    ): Int
+    external fun uniffi_logic_checksum_func_settings_load(
+    ): Int
+    external fun uniffi_logic_checksum_func_settings_reduce(
+    ): Int
+    external fun uniffi_logic_checksum_method_settingsstore_dispatch(
+    ): Int
+    external fun uniffi_logic_checksum_method_settingsstore_state(
+    ): Int
+    external fun uniffi_logic_checksum_constructor_settingsstore_new(
+    ): Int
     external fun ffi_logic_uniffi_contract_version(
     ): Int
 
@@ -740,6 +761,11 @@ internal object IntegrityCheckingUniffiLib {
 }
 
 internal object UniffiLib {
+    
+    // The Cleaner for the whole library
+    internal val CLEANER: UniffiCleaner by lazy {
+        UniffiCleaner.create()
+    }
     
 
     init {
@@ -749,6 +775,28 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_logic_fn_clone_settingsstore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_logic_fn_free_settingsstore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_logic_fn_constructor_settingsstore_new(`stored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_logic_fn_method_settingsstore_dispatch(`ptr`: Long,`action`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_method_settingsstore_state(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_appearance_id(`appearance`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_appearance_is_dark(`appearance`: RustBuffer.ByValue,`systemIsDark`: Byte,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_logic_fn_func_appearance_options(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_select_appearance(`appearance`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_settings_load(`stored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_settings_reduce(`state`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun ffi_logic_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_logic_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -868,6 +916,33 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_logic_checksum_func_appearance_id() and 0xFFFF) != 39241) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_appearance_is_dark() and 0xFFFF) != 24596) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_appearance_options() and 0xFFFF) != 58631) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_select_appearance() and 0xFFFF) != 46674) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_settings_load() and 0xFFFF) != 17218) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_func_settings_reduce() and 0xFFFF) != 28788) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_method_settingsstore_dispatch() and 0xFFFF) != 38966) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_method_settingsstore_state() and 0xFFFF) != 10277) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_constructor_settingsstore_new() and 0xFFFF) != 24203) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
 }
 
 /**
@@ -960,6 +1035,97 @@ object UniffiWithHandle
  * @suppress
  * */
 object NoHandle
+/**
+ * The cleaner interface for Object finalization code to run.
+ * This is the entry point to any implementation that we're using.
+ *
+ * The cleaner registers objects and returns cleanables, so now we are
+ * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
+ * different implmentations available at compile time.
+ *
+ * @suppress
+ */
+interface UniffiCleaner {
+    interface Cleanable {
+        fun clean()
+    }
+
+    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
+
+    companion object
+}
+
+// The fallback Jna cleaner, which is available for both Android, and the JVM.
+private class UniffiJnaCleaner : UniffiCleaner {
+    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
+}
+
+private class UniffiJnaCleanable(
+    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
+
+
+// We decide at uniffi binding generation time whether we were
+// using Android or not.
+// There are further runtime checks to chose the correct implementation
+// of the cleaner.
+
+
+private fun UniffiCleaner.Companion.create(): UniffiCleaner =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        try {
+            AndroidSystemCleaner()
+        } catch (_: Throwable) {
+            UniffiJnaCleaner()
+        }
+    } else {
+        UniffiJnaCleaner()
+    }
+
+// The SystemCleaner, available from API Level 33.
+// Some API Level 33 OSes do not support using it, so we require API Level 34.
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+private class AndroidSystemCleaner : UniffiCleaner {
+    val cleaner = android.system.SystemCleaner.cleaner()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        AndroidSystemCleanable(cleaner.register(value, cleanUpTask))
+}
+
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+private class AndroidSystemCleanable(
+    private val cleanable: java.lang.ref.Cleaner.Cleanable,
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
+    }
+}
 
 /**
  * @suppress
@@ -1017,4 +1183,668 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
         buf.put(byteBuf)
     }
 }
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface SettingsStoreInterface {
+    
+    fun `dispatch`(`action`: SettingsAction): List<SettingsEffect>
+    
+    fun `state`(): SettingsState
+    
+    companion object
+}
+
+open class SettingsStore: Disposable, AutoCloseable, SettingsStoreInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`stored`: kotlin.String?) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_constructor_settingsstore_new(
+    
+        
+        FfiConverterOptionalString.lower(`stored`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_logic_fn_free_settingsstore(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_logic_fn_clone_settingsstore(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    override fun `dispatch`(`action`: SettingsAction): List<SettingsEffect> {
+            return FfiConverterSequenceTypeSettingsEffect.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_method_settingsstore_dispatch(
+        it,
+        
+        FfiConverterTypeSettingsAction.lower(`action`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `state`(): SettingsState {
+            return FfiConverterTypeSettingsState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_method_settingsstore_state(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettingsStore: FfiConverter<SettingsStore, Long> {
+    override fun lower(value: SettingsStore): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): SettingsStore {
+        return SettingsStore(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): SettingsStore {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: SettingsStore) = 8UL
+
+    override fun write(value: SettingsStore, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+
+data class SettingsState (
+    var `appearance`: Appearance
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettingsState: FfiConverterRustBuffer<SettingsState> {
+    override fun read(buf: ByteBuffer): SettingsState {
+        return SettingsState(
+            FfiConverterTypeAppearance.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SettingsState) = (
+            FfiConverterTypeAppearance.allocationSize(value.`appearance`)
+    )
+
+    override fun write(value: SettingsState, buf: ByteBuffer) {
+            FfiConverterTypeAppearance.write(value.`appearance`, buf)
+    }
+}
+
+
+
+data class SettingsStep (
+    var `state`: SettingsState
+    , 
+    var `effects`: List<SettingsEffect>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettingsStep: FfiConverterRustBuffer<SettingsStep> {
+    override fun read(buf: ByteBuffer): SettingsStep {
+        return SettingsStep(
+            FfiConverterTypeSettingsState.read(buf),
+            FfiConverterSequenceTypeSettingsEffect.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SettingsStep) = (
+            FfiConverterTypeSettingsState.allocationSize(value.`state`) +
+            FfiConverterSequenceTypeSettingsEffect.allocationSize(value.`effects`)
+    )
+
+    override fun write(value: SettingsStep, buf: ByteBuffer) {
+            FfiConverterTypeSettingsState.write(value.`state`, buf)
+            FfiConverterSequenceTypeSettingsEffect.write(value.`effects`, buf)
+    }
+}
+
+
+
+
+enum class Appearance {
+    
+    SYSTEM,
+    LIGHT,
+    DARK;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAppearance: FfiConverterRustBuffer<Appearance> {
+    override fun read(buf: ByteBuffer) = try {
+        Appearance.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: Appearance) = 4UL
+
+    override fun write(value: Appearance, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class SettingsAction {
+    
+    data class SelectAppearance(
+        val `appearance`: app.generated.Appearance) : SettingsAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettingsAction : FfiConverterRustBuffer<SettingsAction>{
+    override fun read(buf: ByteBuffer): SettingsAction {
+        return when(buf.getInt()) {
+            1 -> SettingsAction.SelectAppearance(
+                FfiConverterTypeAppearance.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: SettingsAction): ULong = when(value) {
+        is SettingsAction.SelectAppearance -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeAppearance.allocationSize(value.`appearance`)
+            )
+        }
+    }
+
+    override fun write(value: SettingsAction, buf: ByteBuffer) {
+        when(value) {
+            is SettingsAction.SelectAppearance -> {
+                buf.putInt(1)
+                FfiConverterTypeAppearance.write(value.`appearance`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+sealed class SettingsEffect {
+    
+    data class PersistAppearance(
+        val `id`: kotlin.String) : SettingsEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettingsEffect : FfiConverterRustBuffer<SettingsEffect>{
+    override fun read(buf: ByteBuffer): SettingsEffect {
+        return when(buf.getInt()) {
+            1 -> SettingsEffect.PersistAppearance(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: SettingsEffect): ULong = when(value) {
+        is SettingsEffect.PersistAppearance -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+    }
+
+    override fun write(value: SettingsEffect, buf: ByteBuffer) {
+        when(value) {
+            is SettingsEffect.PersistAppearance -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAppearance: FfiConverterRustBuffer<List<Appearance>> {
+    override fun read(buf: ByteBuffer): List<Appearance> {
+        val len = buf.getInt()
+        return List<Appearance>(len) {
+            FfiConverterTypeAppearance.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Appearance>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAppearance.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Appearance>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAppearance.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSettingsEffect: FfiConverterRustBuffer<List<SettingsEffect>> {
+    override fun read(buf: ByteBuffer): List<SettingsEffect> {
+        val len = buf.getInt()
+        return List<SettingsEffect>(len) {
+            FfiConverterTypeSettingsEffect.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SettingsEffect>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSettingsEffect.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SettingsEffect>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSettingsEffect.write(it, buf)
+        }
+    }
+} fun `appearanceId`(`appearance`: Appearance): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_appearance_id(
+    
+        
+        FfiConverterTypeAppearance.lower(`appearance`),_status)
+}
+    )
+    }
+    
+ fun `appearanceIsDark`(`appearance`: Appearance, `systemIsDark`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_appearance_is_dark(
+    
+        
+        FfiConverterTypeAppearance.lower(`appearance`),
+        FfiConverterBoolean.lower(`systemIsDark`),_status)
+}
+    )
+    }
+    
+ fun `appearanceOptions`(): List<Appearance> {
+            return FfiConverterSequenceTypeAppearance.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_appearance_options(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `selectAppearance`(`appearance`: Appearance): SettingsAction {
+            return FfiConverterTypeSettingsAction.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_select_appearance(
+    
+        
+        FfiConverterTypeAppearance.lower(`appearance`),_status)
+}
+    )
+    }
+    
+ fun `settingsLoad`(`stored`: kotlin.String?): SettingsState {
+            return FfiConverterTypeSettingsState.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_settings_load(
+    
+        
+        FfiConverterOptionalString.lower(`stored`),_status)
+}
+    )
+    }
+    
+ fun `settingsReduce`(`state`: SettingsState, `action`: SettingsAction): SettingsStep {
+            return FfiConverterTypeSettingsStep.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_settings_reduce(
+    
+        
+        FfiConverterTypeSettingsState.lower(`state`),
+        FfiConverterTypeSettingsAction.lower(`action`),_status)
+}
+    )
+    }
+    
+
 

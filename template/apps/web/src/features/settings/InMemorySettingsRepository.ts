@@ -1,19 +1,18 @@
-import type { Appearance } from './Appearance'
-import type { SettingsRepository } from './SettingsRepository'
+import type { SettingsRepository } from '#/generated/viewmodels/settings'
 
 /** Keeps settings in memory only. For tests and previews: nothing survives a restart. */
 export class InMemorySettingsRepository implements SettingsRepository {
-  private appearance: Appearance
+  private stored: string | null
 
-  constructor(appearance: Appearance = 'system') {
-    this.appearance = appearance
+  constructor(stored: string | null = null) {
+    this.stored = stored
   }
 
-  async getAppearance(): Promise<Appearance> {
-    return this.appearance
+  async getStored(): Promise<string | null> {
+    return this.stored
   }
 
-  async setAppearance(appearance: Appearance): Promise<void> {
-    this.appearance = appearance
+  async persistAppearance(id: string): Promise<void> {
+    this.stored = id
   }
 }

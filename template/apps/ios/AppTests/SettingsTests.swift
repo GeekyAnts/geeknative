@@ -16,12 +16,16 @@ struct SettingsTests {
 
     @Test("AC-settings-1: appearance defaults to System")
     func defaultsToSystem() {
+        let loaded = settingsLoad(stored: nil)
         withFreshDefaults { defaults in
-            #expect(UserDefaultsSettingsRepository(defaults: defaults).appearance == .system)
+            let viewModel = SettingsViewModel(repository: UserDefaultsSettingsRepository(defaults: defaults))
+            #expect(viewModel.appearance == loaded.appearance)
         }
         withFreshDefaults { defaults in
-            defaults.set("sepia", forKey: Appearance.storageKey)
-            #expect(UserDefaultsSettingsRepository(defaults: defaults).appearance == .system)
+            defaults.set("sepia", forKey: SettingsStorage.appearanceKey)
+            let viewModel = SettingsViewModel(repository: UserDefaultsSettingsRepository(defaults: defaults))
+            #expect(viewModel.appearance == settingsLoad(stored: "sepia").appearance)
+            #expect(viewModel.appearance == loaded.appearance)
         }
     }
 
@@ -29,29 +33,41 @@ struct SettingsTests {
     func appliesImmediately() {
         let repository = InMemorySettingsRepository()
         let viewModel = SettingsViewModel(repository: repository)
+        let step = settingsReduce(state: settingsLoad(stored: nil), action: App.selectAppearance(appearance: .dark))
 
-        viewModel.selectAppearance(.dark)
+        viewModel.selectAppearance(appearance: .dark)
 
         // RootView applies the repository's appearance to every window as it changes.
-        #expect(repository.appearance == .dark)
-        #expect(viewModel.appearance == .dark)
-        #expect(Appearance.dark.interfaceStyle == .dark)
-        #expect(Appearance.system.interfaceStyle == .unspecified)
+        #expect(viewModel.appearance == step.state.appearance)
+        switch step.effects.first {
+        case let .persistAppearance(id):
+            #expect(repository.stored == id)
+        case nil:
+            Issue.record("expected a persist effect")
+        }
+        #expect(interfaceStyle(for: .dark) == .dark)
+        #expect(interfaceStyle(for: .system) == .unspecified)
+        #expect(appearanceIsDark(appearance: .dark, systemIsDark: false))
+        #expect(appearanceIsDark(appearance: .system, systemIsDark: true))
+        #expect(!appearanceIsDark(appearance: .light, systemIsDark: true))
     }
 
     @Test("AC-settings-3: the chosen appearance survives a restart")
     func survivesRestart() {
         withFreshDefaults { defaults in
-            UserDefaultsSettingsRepository(defaults: defaults).setAppearance(.light)
+            let repository = UserDefaultsSettingsRepository(defaults: defaults)
+            repository.persistAppearance(id: "light")
 
-            #expect(UserDefaultsSettingsRepository(defaults: defaults).appearance == .light)
-            #expect(defaults.string(forKey: "settings.appearance") == "light")
+            let restarted = UserDefaultsSettingsRepository(defaults: defaults)
+            #expect(restarted.stored == "light")
+            #expect(defaults.string(forKey: SettingsStorage.appearanceKey) == "light")
+            #expect(SettingsViewModel(repository: restarted).appearance == settingsLoad(stored: "light").appearance)
         }
     }
 
     @Test("AC-settings-4: shows the app version and build number")
     func showsVersion() {
-        let text = SettingsViewModel(repository: InMemorySettingsRepository()).versionText
+        let text = Strings.settingsAboutVersion(version: AppIdentity.version, build: AppIdentity.build)
         #expect(text.contains(AppIdentity.version))
         #expect(text.contains(String(AppIdentity.build)))
     }

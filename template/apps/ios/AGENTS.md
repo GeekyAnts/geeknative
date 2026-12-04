@@ -20,8 +20,8 @@ apps/ios/
   App/
     AppMain.swift       @main: creates AppContainer and shows RootView
     Core/               AppContainer, RootView, Navigation/Route.swift, DesignSystem/
-    Features/<Name>/    <Name>Screen.swift, <Name>ViewModel.swift, <Name>Repository.swift, models
-    Generated/          From contracts/ by `make gen`. Never edit.
+    Features/<Name>/    <Name>Screen.swift, <Name>Repository.swift (implementations), models
+    Generated/          From contracts/ and the Rust store by `make gen`. Never edit. viewmodels/ holds <Name>ViewModel.swift and the repository interface.
     Resources/          Assets.xcassets (app icon)
   AppTests/             Swift Testing tests, named after acceptance criteria
   AppUITests/           XCUITest tests that launch the app and tap through it, for (ui) criteria
@@ -34,7 +34,7 @@ Same names and responsibilities as the Android and web apps.
 | Concept | iOS |
 |---|---|
 | Screen | `struct NotesScreen: View` in Features/Notes/ |
-| State and actions | `@Observable final class NotesViewModel`, held in `@State` by its screen |
+| State and actions | Generated `@Observable final class NotesViewModel` in `Generated/viewmodels/`, held in `@State` by its screen. It owns `NotesStore`, copies `state()` after `dispatch`, and performs `NotesEffect`s. It does not compute the next state. |
 | Data | `protocol NotesRepository`, plus implementations such as `UserDefaultsNotesRepository` and `InMemoryNotesRepository` |
 | Dependencies | `AppContainer`, read with `@Environment(AppContainer.self)`; `.live()` for the app, `.preview()` for previews and tests |
 | Navigation | Add a case to `Route` and handle it in RootView's `navigationDestination` |

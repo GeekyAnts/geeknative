@@ -12,10 +12,10 @@ struct SettingsScreen: View {
             Section(Strings.settingsAppearanceTitle) {
                 Picker(Strings.settingsAppearanceTitle, selection: Binding(
                     get: { viewModel.appearance },
-                    set: { viewModel.selectAppearance($0) }
+                    set: { viewModel.selectAppearance(appearance: $0) }
                 )) {
-                    ForEach(viewModel.appearanceOptions) { option in
-                        Text(option.label).tag(option)
+                    ForEach(appearanceOptions(), id: \.self) { option in
+                        Text(appearanceLabel(option)).tag(option)
                     }
                 }
                 .pickerStyle(.inline)
@@ -25,7 +25,7 @@ struct SettingsScreen: View {
             }
 
             Section(Strings.settingsAboutTitle) {
-                Text(viewModel.versionText)
+                Text(Strings.settingsAboutVersion(version: AppIdentity.version, build: AppIdentity.build))
                     .foregroundStyle(AppColors.onSurfaceVariant)
                     .accessibilityIdentifier("settings.version")
                     .listRowBackground(AppColors.surface)
@@ -35,6 +35,15 @@ struct SettingsScreen: View {
         .scrollContentBackground(.hidden)
         .background(AppColors.background)
         .navigationTitle(Strings.settingsTitle)
+    }
+}
+
+/// Contract copy for an appearance id. The choice itself comes from Rust.
+func appearanceLabel(_ appearance: Appearance) -> String {
+    switch appearance {
+    case .system: Strings.settingsAppearanceSystem
+    case .light: Strings.settingsAppearanceLight
+    case .dark: Strings.settingsAppearanceDark
     }
 }
 

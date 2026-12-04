@@ -20,7 +20,7 @@ Each app has its own `AGENTS.md` with these conventions, for agents working in t
 | `AppUITests.xcconfig` | The UI test target (XCUITest), which launches the app and taps through it. Not main-actor isolated by default, so UI test methods are marked `@MainActor`. |
 | `Identity.xcconfig` | Generated from `contracts/app.json` |
 
-**Patterns:** a screen is `struct NotesScreen: View`; it holds its `@Observable final class NotesViewModel` in `@State`; data goes through `protocol NotesRepository`; dependencies come from `@Environment(AppContainer.self)`. Navigation is one `NavigationStack` in `RootView`: add a case to `Route` and handle it in `navigationDestination`. Each screen has a `#Preview` using `AppContainer.preview()` or in-memory repositories.
+**Patterns:** a screen is `struct NotesScreen: View`; it holds the generated `@Observable final class NotesViewModel` in `@State`. The view model owns `NotesStore`, copies `state()` after `dispatch`, and performs effects. Data goes through `protocol NotesRepository`; dependencies come from `@Environment(AppContainer.self)`. Navigation is one `NavigationStack` in `RootView`: add a case to `Route` and handle it in `navigationDestination`. Each screen has a `#Preview` using `AppContainer.preview()` or in-memory repositories.
 
 **Environment:** `APP_ENVIRONMENT` is `development` in Debug and `production` in Release. It becomes an `APP_ENV_<name>` compilation condition that the generated `AppEnvironment.current` reads. See [config.json](/docs/reference/contracts/#configjson).
 
@@ -40,7 +40,7 @@ Each app has its own `AGENTS.md` with these conventions, for agents working in t
 
 **Package:** the Kotlin package is always `app`. The app's identity is its application ID, so renaming the app never moves code.
 
-**Patterns:** a screen is `@Composable fun NotesScreen(...)`, with a stateless content composable below it for previews. `NotesViewModel : ViewModel()` exposes `uiState: StateFlow<NotesUiState>` and action functions. Data goes through `interface NotesRepository`. Composables get dependencies from `LocalAppContainer.current`, and ViewModels are created with `viewModel { NotesViewModel(container.notesRepository) }`. Navigation is one Navigation 3 back stack: add an object to `Route`, an `entry<Route.Notes>` in `AppNavigation`, and push with `backStack.add(Route.Notes)`. Flows are collected with `collectAsStateWithLifecycle()`.
+**Patterns:** a screen is `@Composable fun NotesScreen(...)`, with a stateless content composable below it for previews. The generated `NotesViewModel : ViewModel()` owns `NotesStore`, copies `state()` into `uiState: StateFlow<NotesUiState>`, and performs effects. Data goes through `interface NotesRepository`. Composables get dependencies from `LocalAppContainer.current`, and ViewModels are created with `viewModel { NotesViewModel(container.notesRepository) }`. Navigation is one Navigation 3 back stack: add an object to `Route`, an `entry<Route.Notes>` in `AppNavigation`, and push with `backStack.add(Route.Notes)`. Flows are collected with `collectAsStateWithLifecycle()`.
 
 **Appearance:** `MainActivity` themes the whole app from the stored appearance, waits for it to load before the first frame, and keeps the system bar icons readable.
 
@@ -52,7 +52,7 @@ Each app has its own `AGENTS.md` with these conventions, for agents working in t
 
 **Layout:** `router.tsx` creates the router with `{ queryClient, container }` as context. Each URL is a thin file in `routes/` that renders a feature's screen; `routes/__root.tsx` is the HTML shell and mounts `core/navigation/SiteHeader.tsx`. The header is the only web navigation: the app name links to Home on the leading edge, extra destinations sit on the trailing edge of that header on a wide window (before Settings), and below `md` a **leading** hamburger opens a **left** drawer (with a close button) with the same list (not a sidebar, not a bottom bar, not a second copy). Screen content uses `Page` for a centered readable column or `width="full"` for grids. Features live in `features/<name>/`.
 
-**Patterns:** `NotesScreen` renders state from `useNotesViewModel()`, which reads data with TanStack Query and returns state and actions. Data goes through a `NotesRepository` interface. Dependencies come from router context: `useRouteContext({ from: '__root__' }).container`. Styling uses token classes (`bg-surface`, `p-lg`), not arbitrary values. For complex primitives (dialogs, menus, popovers), shadcn/ui fits: the tokens already map onto its CSS variables.
+**Patterns:** `NotesScreen` renders state from the generated `useNotesViewModel()`, which publishes `NotesStore` with `useSyncExternalStore` and reads stored input with TanStack Query. Data goes through a `NotesRepository` interface. Dependencies come from router context: `useRouteContext({ from: '__root__' }).container`. Styling uses token classes (`bg-surface`, `p-lg`), not arbitrary values. For complex primitives (dialogs, menus, popovers), shadcn/ui fits: the tokens already map onto its CSS variables.
 
 **Server rendering:** code that uses browser APIs (localStorage, window) also runs safely on the server. Server functions and API routes are only for web-only concerns. The stored appearance is applied by a small script before the first paint, so there's no flash of the wrong theme.
 
