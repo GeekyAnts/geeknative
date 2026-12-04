@@ -8,7 +8,7 @@ import { describe, expect, test } from 'vitest'
 import type { AppContainer } from '#/core/AppContainer'
 import { InMemorySettingsRepository } from './InMemorySettingsRepository'
 import { SettingsScreen } from './SettingsScreen'
-import { appearanceQuery } from './useSettingsViewModel'
+import { settingsStoredQuery } from '#/generated/viewmodels/settings'
 
 interface Context {
   queryClient: QueryClient
@@ -28,7 +28,7 @@ async function settingsRouter(stored: string | null, { loadStoredFirst = false }
   })
   await router.load()
   // In a browser the stored value can be ready before the page finishes hydrating.
-  if (loadStoredFirst) await queryClient.prefetchQuery(appearanceQuery(settingsRepository))
+  if (loadStoredFirst) await queryClient.prefetchQuery(settingsStoredQuery(settingsRepository))
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

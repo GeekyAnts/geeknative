@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { storesFromAbi, viewModelOutputs } from '../src/codegen/viewmodels.js'
+import { outputOf } from './helpers.js'
+
+const string = { kind: 'string' }
+const appearance = { kind: 'enum', name: 'Appearance' }
+const optionalString = { kind: 'option', inner: string }
+
+const settingsAbi = {
+  functions: [
+    { name: 'settings_load', args: [{ name: 'stored', ty: optionalString }], ret: { kind: 'record', name: 'SettingsState' } },
+    { name: 'select_appearance', args: [{ name: 'appearance', ty: appearance }], ret: { kind: 'enum', name: 'SettingsAction' } },
+  ],
+  structs: [{ name: 'SettingsState', fields: [{ name: 'appearance', ty: appearance }] }],
+  enums: [
+    { name: 'Appearance', variants: [{ name: 'System', fields: [] }, { name: 'Light', fields: [] }, { name: 'Dark', fields: [] }], error: false },
+    { name: 'SettingsAction', variants: [{ name: 'SelectAppearance', fields: [{ name: 'appearance', ty: appearance }] }], error: false },
+    { name: 'SettingsEffect', variants: [{ name: 'PersistAppearance', fields: [{ name: 'id', ty: string }] }], error: false },
+  ],
+  objects: [
+    {
+      name: 'SettingsStore',
+      methods: [
+        { name: 'new', kind: 'constructor', args: [{ name: 'stored', ty: optionalString }], ret: null },
+        { name: 'state', kind: 'ref', args: [], ret: { kind: 'record', name: 'SettingsState' } },
+        {
+          name: 'dispatch',
+          kind: 'mut',
+          args: [{ name: 'action', ty: { kind: 'enum', name: 'SettingsAction' } }],
+          ret: { kind: 'vec', inner: { kind: 'enum', name: 'SettingsEffect' } },
+        },
+      ],
+    },
+  ],
+}
+
+test('a store becomes a view model and repository interface on each platform', () => {
+  const outputs = viewModelOutputs(settingsAbi)
+  const swift = outputOf(outputs, 'SettingsViewModel.swift')
+  assert.match(swift, /protocol SettingsRepository: AnyObject/)
+  assert.match(swift, /var stored: String\? \{ get \}/)
+  assert.match(swift, /func persistAppearance\(id: String\)/)
+  assert.match(swift, /SettingsStore\(stored: repository\.stored\)/)
+  assert.match(swift, /App\.selectAppearance\(appearance: appearance\)/)
+  assert.match(swift, /snapshot = store\.state\(\)/)
+  assert.match(swift, /repository\.persistAppearance\(id: id\)/)
+
+  const kotlin = outputOf(outputs, 'SettingsViewModel.kt')
+  assert.match(kotlin, /package app\.generated\.viewmodels/)
+  assert.match(kotlin, /val stored: Flow<String\?>/)
+  assert.match(kotlin, /suspend fun persistAppearance\(id: String\)/)
+  assert.match(kotlin, /repository\.stored\.first\(\)/)
+  assert.match(kotlin, /app\.generated\.selectAppearance\(appearance\)/)
+  assert.match(kotlin, /is SettingsEffect\.PersistAppearance -> repository\.persistAppearance\(effect\.id\)/)
+
+  const web = outputOf(outputs, 'settings.ts')
+  assert.match(web, /export function useSettingsViewModel\(\)/)
+  assert.match(web, /getStored\(\): Promise<string \| null>/)
+  assert.match(web, /persistAppearance\(id: string\): Promise<void>/)
+  assert.match(web, /container\.settingsRepository/)
+  assert.match(web, /case 'PersistAppearance'/)
+  assert.match(web, /export const settingsStoredQuery/)
+  assert.ok(outputs.some((output) => output.path.endsWith('viewmodels/hydrated.ts')))
+})
+
+test('a store that is missing dispatch fails gen', () => {
+  const broken = structuredClone(settingsAbi)
+  broken.objects[0].methods = broken.objects[0].methods.filter((method) => method.name !== 'dispatch')
+  assert.throws(() => storesFromAbi(broken), /SettingsStore: a view model store exports new, state, and dispatch/)
+})
+
+test('a data-carrying action without a factory fails gen', () => {
+  const broken = structuredClone(settingsAbi)
+  broken.functions = broken.functions.filter((fn) => fn.name !== 'select_appearance')
+  assert.throws(() => storesFromAbi(broken), /select_appearance/)
+})

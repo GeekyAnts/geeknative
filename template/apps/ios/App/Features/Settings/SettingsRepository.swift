@@ -6,26 +6,19 @@ enum SettingsStorage {
     static let appearanceKey = "settings.appearance"
 }
 
-/// Stores the user's preferences. Screens use whichever implementation AppContainer provides.
-/// The stored appearance is the raw id. Interpreting it is `settingsLoad`'s job.
-protocol SettingsRepository: AnyObject {
-    var storedAppearance: String? { get }
-    func setStoredAppearance(_ id: String)
-}
-
-/// Keeps settings in UserDefaults.
+/// Keeps settings in UserDefaults. The stored appearance is the raw id.
 @Observable
 final class UserDefaultsSettingsRepository: SettingsRepository {
-    private(set) var storedAppearance: String?
+    private(set) var stored: String?
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
-        storedAppearance = defaults.string(forKey: SettingsStorage.appearanceKey)
+        stored = defaults.string(forKey: SettingsStorage.appearanceKey)
     }
 
-    func setStoredAppearance(_ id: String) {
-        storedAppearance = id
+    func persistAppearance(id: String) {
+        stored = id
         defaults.set(id, forKey: SettingsStorage.appearanceKey)
     }
 }
@@ -33,13 +26,13 @@ final class UserDefaultsSettingsRepository: SettingsRepository {
 /// Keeps settings in memory, for previews and tests.
 @Observable
 final class InMemorySettingsRepository: SettingsRepository {
-    private(set) var storedAppearance: String?
+    private(set) var stored: String?
 
-    init(storedAppearance: String? = nil) {
-        self.storedAppearance = storedAppearance
+    init(stored: String? = nil) {
+        self.stored = stored
     }
 
-    func setStoredAppearance(_ id: String) {
-        self.storedAppearance = id
+    func persistAppearance(id: String) {
+        self.stored = id
     }
 }

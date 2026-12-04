@@ -35,19 +35,23 @@ import app.generated.Appearance
 import app.core.designsystem.AppTheme
 import app.generated.AppIconSize
 import app.generated.AppIcons
+import app.generated.AppIdentity
 import app.generated.AppSize
 import app.generated.AppSpacing
 import app.generated.AppTypography
+import app.generated.appearanceOptions
+import app.generated.settingsLoad
+import app.generated.viewmodels.SettingsViewModel
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    SettingsContent(state = state, onSelectAppearance = viewModel::selectAppearance, onBack = onBack)
+    SettingsContent(appearance = state.appearance, onSelectAppearance = viewModel::selectAppearance, onBack = onBack)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsContent(state: SettingsUiState, onSelectAppearance: (Appearance) -> Unit, onBack: () -> Unit) {
+private fun SettingsContent(appearance: Appearance, onSelectAppearance: (Appearance) -> Unit, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -71,20 +75,20 @@ private fun SettingsContent(state: SettingsUiState, onSelectAppearance: (Appeara
             AppCard {
                 SectionTitle(stringResource(R.string.settings_appearance_title))
                 Column(Modifier.selectableGroup().testTag("settings.appearance")) {
-                    state.choices.forEach { option ->
+                    appearanceOptions().forEach { option ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = AppSize.touchTarget)
                                 .selectable(
-                                    selected = option == state.appearance,
+                                    selected = option == appearance,
                                     onClick = { onSelectAppearance(option) },
                                     role = Role.RadioButton,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
                         ) {
-                            RadioButton(selected = option == state.appearance, onClick = null)
+                            RadioButton(selected = option == appearance, onClick = null)
                             Text(stringResource(appearanceLabel(option)), style = AppTypography.body)
                         }
                     }
@@ -94,7 +98,7 @@ private fun SettingsContent(state: SettingsUiState, onSelectAppearance: (Appeara
             AppCard {
                 SectionTitle(stringResource(R.string.settings_about_title))
                 Text(
-                    stringResource(R.string.settings_about_version, state.version, state.build),
+                    stringResource(R.string.settings_about_version, AppIdentity.VERSION, AppIdentity.BUILD),
                     style = AppTypography.body,
                     modifier = Modifier.testTag("settings.version"),
                 )
@@ -120,6 +124,6 @@ fun appearanceLabel(appearance: Appearance): Int = when (appearance) {
 @Composable
 private fun SettingsScreenPreview() {
     AppTheme(darkTheme = false) {
-        SettingsContent(state = settingsUiState(app.generated.settingsLoad(null)), onSelectAppearance = {}, onBack = {})
+        SettingsContent(appearance = settingsLoad(null).appearance, onSelectAppearance = {}, onBack = {})
     }
 }

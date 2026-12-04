@@ -3,7 +3,7 @@ title: How it works
 description: The three layers that keep three codebases consistent, the loop every change follows, and what "done" means.
 ---
 
-Screens, navigation chrome, and storage stay in each app. Product state lives in `logic/src/lib.rs` as a pure `load` and `reduce`, plus a store that keeps the current snapshot. Each view model owns that store, copies `state()` into the screen after `dispatch`, and performs the effects. It does not decide the transitions. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into Swift, Kotlin, and WebAssembly. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
+Screens, navigation chrome, and storage stay in each app. Product state lives in `logic/src/lib.rs` as a pure `load` and `reduce`, plus a store that keeps the current snapshot. `make gen` writes the view model that owns that store, copies `state()` into the screen after `dispatch`, and performs the effects. The view model does not decide the transitions. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into Swift, Kotlin, and WebAssembly. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
 
 {{architecture}}
 
@@ -38,7 +38,7 @@ These are written for agents and people alike. When an implementation reveals so
 
 ### 3. The same architecture, with the same names
 
-A feature called `notes` is `NotesScreen`, `NotesViewModel` and `NotesRepository` in every app, in each app's notes feature folder. One search finds all three implementations. See [Architecture](/docs/concepts/architecture/).
+A feature called `notes` is `NotesScreen`, `NotesViewModel` and `NotesRepository` in every app. `make gen` writes the view model and the repository interface from `NotesStore`. The screen and the repository implementation live in each app's notes feature folder. See [Architecture](/docs/concepts/architecture/).
 
 ## The loop
 

@@ -16,7 +16,7 @@ struct RootView: View {
                     }
                 }
         }
-        .onChange(of: container.settingsRepository.storedAppearance, initial: true) { _, stored in
+        .onChange(of: container.settingsRepository.stored, initial: true) { _, stored in
             apply(settingsLoad(stored: stored).appearance)
         }
     }
