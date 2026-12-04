@@ -126,6 +126,10 @@ export class GeekNativeLocation {
   private cached: GeoLocation | null = null
   private recentFix: GeoLocation | null = null
   private recentFixAt = 0
+  private readonly onVisibility = () => {
+    const hidden = typeof document !== "undefined" && document.visibilityState === "hidden"
+    this.cycle(JSON.stringify({ protocol: 1, kind: hidden ? "background" : "foreground" }))
+  }
   private listener: ((result: { ok: true; location: GeoLocation } | { ok: false; error: LocationException }) => void) | null = null
   private readonly engine: LocationEngine
   private readonly geolocation: BrowserGeolocation | null
@@ -136,6 +140,7 @@ export class GeekNativeLocation {
       ? (typeof navigator !== "undefined" ? navigator.geolocation : null)
       : geolocation
     this.cycle(JSON.stringify({ protocol: 1, kind: "initialize" }))
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onVisibility)
   }
 
   available(): boolean {
@@ -194,6 +199,7 @@ export class GeekNativeLocation {
     this.stopWatch()
     this.listener = null
     this.cached = null
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisibility)
     this.recentFix = null
     this.recentFixAt = 0
     this.cycle(JSON.stringify({ protocol: 1, kind: "reset" }))

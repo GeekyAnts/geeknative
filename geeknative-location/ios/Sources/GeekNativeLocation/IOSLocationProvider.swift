@@ -57,6 +57,7 @@ extension IOSLocationProvider: @MainActor CLLocationManagerDelegate {
         watchSession = sessionId
         watchGeneration = generation
         apply(accuracy: accuracy, distance: distanceInterval)
+        manager.pausesLocationUpdatesAutomatically = false
         manager.startUpdatingLocation()
         _ = timeIntervalMs
     }
@@ -64,6 +65,7 @@ extension IOSLocationProvider: @MainActor CLLocationManagerDelegate {
     func stopUpdates(sessionId: String, generation: UInt64) {
         if watchSession == sessionId || watchGeneration == generation {
             manager.stopUpdatingLocation()
+            manager.pausesLocationUpdatesAutomatically = true
             watchSession = nil
         }
     }

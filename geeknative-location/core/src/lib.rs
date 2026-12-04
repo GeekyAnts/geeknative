@@ -375,6 +375,15 @@ impl Engine {
             return vec![self.error(Some(request_id), None, "invalid_configuration", &message, None)];
         }
         self.apply_facts(facts);
+        if !self.foreground {
+            return vec![self.error(
+                Some(request_id),
+                None,
+                "provider_unavailable",
+                "location provider is unavailable",
+                Some("app is in the background".into()),
+            )];
+        }
         if let Some(code) = self.provider_block() {
             return vec![self.error(Some(request_id), None, code, provider_message(code), None)];
         }
@@ -703,17 +712,29 @@ impl Engine {
 
     fn background(&mut self) -> Vec<Action> {
         self.foreground = false;
-        let Some(tracking) = self.tracking.as_mut() else {
-            return Vec::new();
-        };
-        if !tracking.started {
-            return Vec::new();
+        let ids: Vec<String> = self.pending.keys().cloned().collect();
+        let mut actions: Vec<Action> = ids
+            .into_iter()
+            .map(|id| {
+                self.error(
+                    Some(id),
+                    None,
+                    "provider_unavailable",
+                    "location provider is unavailable",
+                    Some("app is in the background".into()),
+                )
+            })
+            .collect();
+        if let Some(tracking) = self.tracking.as_mut() {
+            if tracking.started {
+                tracking.started = false;
+                actions.push(Action::StopLocationUpdates {
+                    session_id: tracking.session_id.clone(),
+                    generation: tracking.generation,
+                });
+            }
         }
-        tracking.started = false;
-        vec![Action::StopLocationUpdates {
-            session_id: tracking.session_id.clone(),
-            generation: tracking.generation,
-        }]
+        actions
     }
 
     fn foreground(&mut self) -> Vec<Action> {
@@ -1560,6 +1581,23 @@ mod tests {
         assert_eq!(events[0].code.as_deref(), Some("request_cancelled"));
         assert!(engine.take_events().is_empty());
         assert!(!engine.initialized);
+    }
+
+    #[test]
+    fn background_fails_one_shots() {
+        let mut engine = engine();
+        engine.handle(Input::GetCurrentLocation {
+            request_id: "r1".into(),
+            options: default_options(true),
+            facts: Facts::default(),
+        });
+        assert!(codes(&engine.handle(Input::Background)).contains(&"provider_unavailable".to_string()));
+        let again = engine.handle(Input::GetCurrentLocation {
+            request_id: "r2".into(),
+            options: default_options(true),
+            facts: Facts::default(),
+        });
+        assert_eq!(codes(&again), vec!["provider_unavailable"]);
     }
 
     #[test]
