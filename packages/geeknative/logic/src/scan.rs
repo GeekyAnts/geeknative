@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use syn::{Fields, Item, Type as SynType, Visibility};
 
-use crate::abi::{Abi, Arg, Enum, Field, Function, Struct, Type, Variant};
+use crate::abi::{Abi, Arg, Enum, Field, Function, Method, MethodKind, Object, Struct, Type, Variant};
 
 struct ParsedModule {
     path: Vec<String>,
@@ -178,6 +178,7 @@ fn assert_not_reserved(name: &str) -> anyhow::Result<()> {
 
 fn lower_modules(modules: &[ParsedModule]) -> anyhow::Result<Abi> {
     let mut records = BTreeSet::new();
+    let mut object_names = BTreeSet::new();
     let mut enum_names = BTreeSet::new();
     let mut seen_types: BTreeMap<String, String> = BTreeMap::new();
     let mut seen_fns: BTreeMap<String, String> = BTreeMap::new();
@@ -194,7 +195,14 @@ fn lower_modules(modules: &[ParsedModule]) -> anyhow::Result<Abi> {
                             "duplicate exported type `{name}` in `{prev}` and `{owner}`: every exported type name across public modules must be unique"
                         );
                     }
-                    records.insert(name);
+                    match struct_kind(item)? {
+                        StructKind::Record => {
+                            records.insert(name);
+                        }
+                        StructKind::Object => {
+                            object_names.insert(name);
+                        }
+                    }
                 }
                 Item::Enum(item) if is_pub(&item.vis) => {
                     let name = item.ident.to_string();
@@ -223,26 +231,36 @@ fn lower_modules(modules: &[ParsedModule]) -> anyhow::Result<Abi> {
     let known = Known {
         records: &records,
         enums: &enum_names,
+        objects: &object_names,
     };
 
     let mut functions = Vec::new();
     let mut structs = Vec::new();
     let mut enums = Vec::new();
+    let mut methods: BTreeMap<String, Vec<Method>> = BTreeMap::new();
     for module in modules {
         for item in &module.file.items {
             match item {
                 Item::Fn(func) if is_pub(&func.vis) => {
                     functions.push(lower_fn(func, &module.path, known)?)
                 }
-                Item::Struct(item) if is_pub(&item.vis) => {
+                Item::Struct(item) if is_pub(&item.vis) && records.contains(&item.ident.to_string()) => {
                     structs.push(lower_struct(item, &module.path, known)?)
                 }
                 Item::Enum(item) if is_pub(&item.vis) => {
                     enums.push(lower_enum(item, &module.path, known)?)
                 }
+                Item::Impl(item) => lower_impl(item, known, &mut methods)?,
                 _ => {}
             }
         }
+    }
+
+    let mut objects = Vec::new();
+    for name in &object_names {
+        let methods = methods.remove(name).unwrap_or_default();
+        validate_object(name, &methods)?;
+        objects.push(Object { name: name.clone(), methods });
     }
 
     let mut errors = BTreeSet::new();
@@ -276,13 +294,171 @@ fn lower_modules(modules: &[ParsedModule]) -> anyhow::Result<Abi> {
         functions,
         structs,
         enums,
+        objects,
     })
+}
+
+enum StructKind {
+    Record,
+    Object,
+}
+
+fn struct_kind(item: &syn::ItemStruct) -> anyhow::Result<StructKind> {
+    if !item.generics.params.is_empty() {
+        anyhow::bail!("{}: generic structs cannot cross the SDK boundary", item.ident);
+    }
+    let Fields::Named(named) = &item.fields else {
+        anyhow::bail!("{}: only structs with named fields can cross the SDK boundary", item.ident);
+    };
+    let private = named.named.iter().any(|field| !is_pub(&field.vis));
+    Ok(if private { StructKind::Object } else { StructKind::Record })
+}
+
+fn lower_impl(
+    item: &syn::ItemImpl,
+    known: Known,
+    methods: &mut BTreeMap<String, Vec<Method>>,
+) -> anyhow::Result<()> {
+    if item.trait_.is_some() {
+        return Ok(());
+    }
+    let SynType::Path(path) = &*item.self_ty else {
+        return Ok(());
+    };
+    let Some(ident) = path.path.get_ident() else {
+        anyhow::bail!("a store impl uses a plain type name");
+    };
+    let name = ident.to_string();
+    if known.objects.contains(&name) {
+        for impl_item in &item.items {
+            let syn::ImplItem::Fn(method) = impl_item else { continue };
+            if !is_pub(&method.vis) {
+                continue;
+            }
+            methods.entry(name.clone()).or_default().push(lower_method(method, &name, known)?);
+        }
+        return Ok(());
+    }
+    if known.records.contains(&name) {
+        let exported = item.items.iter().any(|impl_item| {
+            matches!(impl_item, syn::ImplItem::Fn(method) if is_pub(&method.vis))
+        });
+        if exported {
+            anyhow::bail!(
+                "{name}: methods are not exported on a record. A store keeps its fields private and exports new, state, and dispatch"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn validate_object(name: &str, methods: &[Method]) -> anyhow::Result<()> {
+    if methods.is_empty() {
+        anyhow::bail!("{name}: an exported store needs pub fn new(...) -> Self and its methods");
+    }
+    let constructors = methods.iter().filter(|method| method.kind == MethodKind::Constructor).count();
+    if constructors != 1 {
+        anyhow::bail!("{name}: a store exports one pub fn new(...) -> Self");
+    }
+    let mut names = BTreeSet::new();
+    for method in methods {
+        if !names.insert(method.name.as_str()) {
+            anyhow::bail!("{name}::{}: duplicate method", method.name);
+        }
+    }
+    Ok(())
+}
+
+fn lower_method(method: &syn::ImplItemFn, object: &str, known: Known) -> anyhow::Result<Method> {
+    if method.sig.asyncness.is_some() {
+        anyhow::bail!("{}: async methods cannot cross the SDK boundary", method.sig.ident);
+    }
+    if !method.sig.generics.params.is_empty() {
+        anyhow::bail!("{}: generic methods cannot cross the SDK boundary", method.sig.ident);
+    }
+    let mut inputs = method.sig.inputs.iter();
+    let kind = match inputs.next() {
+        Some(syn::FnArg::Receiver(rec)) => {
+            if rec.reference.is_none() {
+                anyhow::bail!("{}: object methods take &self or &mut self", method.sig.ident);
+            }
+            if rec.mutability.is_some() { MethodKind::Mut } else { MethodKind::Ref }
+        }
+        Some(syn::FnArg::Typed(_)) => {
+            if method.sig.ident != "new" {
+                anyhow::bail!(
+                    "{}: associated functions on a store are not exported; the constructor is new",
+                    method.sig.ident
+                );
+            }
+            MethodKind::Constructor
+        }
+        None => anyhow::bail!("{}: a store method needs self or arguments", method.sig.ident),
+    };
+    let typed_inputs: Vec<&syn::FnArg> = if kind == MethodKind::Constructor {
+        method.sig.inputs.iter().collect()
+    } else {
+        method.sig.inputs.iter().skip(1).collect()
+    };
+    let mut args = Vec::new();
+    for input in typed_inputs {
+        let syn::FnArg::Typed(pat) = input else {
+            anyhow::bail!("{}: only one self is allowed", method.sig.ident);
+        };
+        let syn::Pat::Ident(name) = &*pat.pat else {
+            anyhow::bail!("{}: arguments must be plain names", method.sig.ident);
+        };
+        let ty = match lower_type(&pat.ty, known) {
+            Ok(ty) => ty,
+            Err(error) => anyhow::bail!("{}: {error}", method.sig.ident),
+        };
+        if contains_str(&ty) && !matches!(ty, Type::Str) {
+            anyhow::bail!("{}: &str is only supported as a direct argument", method.sig.ident);
+        }
+        args.push(Arg { name: name.ident.to_string(), ty });
+    }
+    let returns_self = match &method.sig.output {
+        syn::ReturnType::Type(_, ty) => is_self_type(ty, object),
+        syn::ReturnType::Default => false,
+    };
+    if kind == MethodKind::Constructor {
+        if !returns_self {
+            anyhow::bail!("{}: new returns Self", method.sig.ident);
+        }
+        return Ok(Method { name: method.sig.ident.to_string(), kind, args, ret: None });
+    }
+    if returns_self {
+        anyhow::bail!("{}: only new returns Self", method.sig.ident);
+    }
+    let ret = match &method.sig.output {
+        syn::ReturnType::Default => None,
+        syn::ReturnType::Type(_, ty) => {
+            let ty = match lower_type(ty, known) {
+                Ok(ty) => ty,
+                Err(error) => anyhow::bail!("{}: {error}", method.sig.ident),
+            };
+            if contains_str(&ty) {
+                anyhow::bail!("{}: return &str as String", method.sig.ident);
+            }
+            Some(ty)
+        }
+    };
+    Ok(Method { name: method.sig.ident.to_string(), kind, args, ret })
+}
+
+fn is_self_type(ty: &SynType, object: &str) -> bool {
+    match path_name(ty).as_deref() {
+        Some("Self") => true,
+        Some(name) if name == object => true,
+        _ => false,
+    }
 }
 
 #[derive(Clone, Copy)]
 struct Known<'a> {
     records: &'a BTreeSet<String>,
     enums: &'a BTreeSet<String>,
+    objects: &'a BTreeSet<String>,
 }
 
 fn is_pub(vis: &Visibility) -> bool {

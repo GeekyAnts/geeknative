@@ -6,5 +6,5 @@ import { __wbg_set_wasm } from "./logic_bg.js";
 __wbg_set_wasm(wasm);
 wasm.__wbindgen_start();
 export {
-    LogicSdkConfig, SdkError, configureLogicSdk, realtimeHandle, realtimeTakeEvents, setLogicAuthToken
+    Appearance, SettingsAction, SettingsEffect, SettingsState, SettingsStep, SettingsStore, appearanceId, appearanceIsDark, appearanceOptions, selectAppearance, settingsLoad, settingsReduce
 } from "./logic_bg.js";

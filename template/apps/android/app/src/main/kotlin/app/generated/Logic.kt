@@ -34,13 +34,6 @@ import java.util.concurrent.ConcurrentHashMap
 import android.os.Build
 import androidx.annotation.RequiresApi
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.resume
-import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
 // A rust-owned buffer is represented by its capacity, its current length, and a
@@ -718,68 +711,6 @@ internal open class UniffiForeignFutureResultVoid(
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
-internal interface UniffiCallbackInterfacePlatformHttpMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`request`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
-}
-internal interface UniffiCallbackInterfacePlatformStorageMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
-}
-internal interface UniffiCallbackInterfacePlatformStorageMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
-}
-internal interface UniffiCallbackInterfacePlatformStorageMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
-}
-internal interface UniffiCallbackInterfacePlatformStorageMethod3 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
-}
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "send")
-internal open class UniffiVTableCallbackInterfacePlatformHttp(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `send`: UniffiCallbackInterfacePlatformHttpMethod0? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `send`: UniffiCallbackInterfacePlatformHttpMethod0? = null,
-    ): UniffiVTableCallbackInterfacePlatformHttp(`uniffiFree`,`uniffiClone`,`send`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfacePlatformHttp) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `send` = other.`send`
-    }
-
-}
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "get", "set", "remove", "clear")
-internal open class UniffiVTableCallbackInterfacePlatformStorage(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `get`: UniffiCallbackInterfacePlatformStorageMethod0? = null,
-    @JvmField internal var `set`: UniffiCallbackInterfacePlatformStorageMethod1? = null,
-    @JvmField internal var `remove`: UniffiCallbackInterfacePlatformStorageMethod2? = null,
-    @JvmField internal var `clear`: UniffiCallbackInterfacePlatformStorageMethod3? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `get`: UniffiCallbackInterfacePlatformStorageMethod0? = null,
-        `set`: UniffiCallbackInterfacePlatformStorageMethod1? = null,
-        `remove`: UniffiCallbackInterfacePlatformStorageMethod2? = null,
-        `clear`: UniffiCallbackInterfacePlatformStorageMethod3? = null,
-    ): UniffiVTableCallbackInterfacePlatformStorage(`uniffiFree`,`uniffiClone`,`get`,`set`,`remove`,`clear`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfacePlatformStorage) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `get` = other.`get`
-        `set` = other.`set`
-        `remove` = other.`remove`
-        `clear` = other.`clear`
-    }
-
-}
 
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
@@ -805,23 +736,23 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_logic_checksum_func_configure_logic_sdk(
+    external fun uniffi_logic_checksum_func_appearance_id(
     ): Int
-    external fun uniffi_logic_checksum_func_realtime_handle(
+    external fun uniffi_logic_checksum_func_appearance_is_dark(
     ): Int
-    external fun uniffi_logic_checksum_func_realtime_take_events(
+    external fun uniffi_logic_checksum_func_appearance_options(
     ): Int
-    external fun uniffi_logic_checksum_func_set_logic_auth_token(
+    external fun uniffi_logic_checksum_func_select_appearance(
     ): Int
-    external fun uniffi_logic_checksum_method_platformhttp_send(
+    external fun uniffi_logic_checksum_func_settings_load(
     ): Int
-    external fun uniffi_logic_checksum_method_platformstorage_get(
+    external fun uniffi_logic_checksum_func_settings_reduce(
     ): Int
-    external fun uniffi_logic_checksum_method_platformstorage_set(
+    external fun uniffi_logic_checksum_method_settingsstore_dispatch(
     ): Int
-    external fun uniffi_logic_checksum_method_platformstorage_remove(
+    external fun uniffi_logic_checksum_method_settingsstore_state(
     ): Int
-    external fun uniffi_logic_checksum_method_platformstorage_clear(
+    external fun uniffi_logic_checksum_constructor_settingsstore_new(
     ): Int
     external fun ffi_logic_uniffi_contract_version(
     ): Int
@@ -840,42 +771,32 @@ internal object UniffiLib {
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "logic"))
         uniffiEnsureInitialized()
-        uniffiCallbackInterfacePlatformHttp.register(this)
-        uniffiCallbackInterfacePlatformStorage.register(this)
         
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_logic_fn_clone_platformhttp(`handle`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_logic_fn_clone_settingsstore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_logic_fn_free_platformhttp(`handle`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_logic_fn_free_settingsstore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_logic_fn_init_callback_vtable_platformhttp(`vtable`: UniffiVTableCallbackInterfacePlatformHttp,
-    ): Unit
-    external fun uniffi_logic_fn_method_platformhttp_send(`ptr`: Long,`request`: RustBuffer.ByValue,
+    external fun uniffi_logic_fn_constructor_settingsstore_new(`stored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_logic_fn_clone_platformstorage(`handle`: Long,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_logic_fn_free_platformstorage(`handle`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_logic_fn_init_callback_vtable_platformstorage(`vtable`: UniffiVTableCallbackInterfacePlatformStorage,
-    ): Unit
-    external fun uniffi_logic_fn_method_platformstorage_get(`ptr`: Long,`key`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_logic_fn_method_platformstorage_set(`ptr`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_logic_fn_method_platformstorage_remove(`ptr`: Long,`key`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_logic_fn_method_platformstorage_clear(`ptr`: Long,
-    ): Long
-    external fun uniffi_logic_fn_func_configure_logic_sdk(`config`: RustBuffer.ByValue,`http`: RustBuffer.ByValue,`storage`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_logic_fn_func_realtime_handle(`eventJson`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_logic_fn_method_settingsstore_dispatch(`ptr`: Long,`action`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_logic_fn_func_realtime_take_events(uniffi_out_err: Pointer, 
+    external fun uniffi_logic_fn_method_settingsstore_state(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_logic_fn_func_set_logic_auth_token(`token`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
+    external fun uniffi_logic_fn_func_appearance_id(`appearance`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_appearance_is_dark(`appearance`: RustBuffer.ByValue,`systemIsDark`: Byte,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_logic_fn_func_appearance_options(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_select_appearance(`appearance`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_settings_load(`stored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_settings_reduce(`state`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun ffi_logic_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_logic_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -995,31 +916,31 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_logic_checksum_func_configure_logic_sdk() and 0xFFFF) != 55884) {
+    if ((lib.uniffi_logic_checksum_func_appearance_id() and 0xFFFF) != 39241) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_logic_checksum_func_realtime_handle() and 0xFFFF) != 56873) {
+    if ((lib.uniffi_logic_checksum_func_appearance_is_dark() and 0xFFFF) != 24596) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_logic_checksum_func_realtime_take_events() and 0xFFFF) != 24304) {
+    if ((lib.uniffi_logic_checksum_func_appearance_options() and 0xFFFF) != 58631) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_logic_checksum_func_set_logic_auth_token() and 0xFFFF) != 13084) {
+    if ((lib.uniffi_logic_checksum_func_select_appearance() and 0xFFFF) != 46674) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_logic_checksum_method_platformhttp_send() and 0xFFFF) != 939) {
+    if ((lib.uniffi_logic_checksum_func_settings_load() and 0xFFFF) != 17218) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_logic_checksum_method_platformstorage_get() and 0xFFFF) != 1851) {
+    if ((lib.uniffi_logic_checksum_func_settings_reduce() and 0xFFFF) != 28788) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_logic_checksum_method_platformstorage_set() and 0xFFFF) != 49984) {
+    if ((lib.uniffi_logic_checksum_method_settingsstore_dispatch() and 0xFFFF) != 38966) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_logic_checksum_method_platformstorage_remove() and 0xFFFF) != 41828) {
+    if ((lib.uniffi_logic_checksum_method_settingsstore_state() and 0xFFFF) != 10277) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_logic_checksum_method_platformstorage_clear() and 0xFFFF) != 37751) {
+    if ((lib.uniffi_logic_checksum_constructor_settingsstore_new() and 0xFFFF) != 24203) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1035,139 +956,6 @@ public fun uniffiEnsureInitialized() {
 }
 
 // Async support
-// Async return type handlers
-
-internal const val UNIFFI_RUST_FUTURE_POLL_READY = 0.toByte()
-internal const val UNIFFI_RUST_FUTURE_POLL_WAKE = 1.toByte()
-
-internal val uniffiContinuationHandleMap = UniffiHandleMap<CancellableContinuation<Byte>>()
-
-// FFI type for Rust future continuations
-internal object uniffiRustFutureContinuationCallbackImpl: UniffiRustFutureContinuationCallback {
-    override fun callback(data: Long, pollResult: Byte) {
-        uniffiContinuationHandleMap.remove(data).resume(pollResult)
-    }
-}
-
-internal suspend fun<T, F, E: kotlin.Exception> uniffiRustCallAsync(
-    rustFuture: Long,
-    pollFunc: (Long, UniffiRustFutureContinuationCallback, Long) -> Unit,
-    // Takes a pointer to the call status, see `UniffiRustCallStatusBuffer`.
-    completeFunc: (Long, Pointer) -> F,
-    freeFunc: (Long) -> Unit,
-    liftFunc: (F) -> T,
-    errorHandler: UniffiRustCallStatusErrorHandler<E>
-): T {
-    try {
-        do {
-            val pollResult = suspendCancellableCoroutine<Byte> { continuation ->
-                pollFunc(
-                    rustFuture,
-                    uniffiRustFutureContinuationCallbackImpl,
-                    uniffiContinuationHandleMap.insert(continuation)
-                )
-            }
-        } while (pollResult != UNIFFI_RUST_FUTURE_POLL_READY);
-
-        // Polling takes no call status. Completing does, and runs on whichever thread resumed
-        // this coroutine. That's fine: the call doesn't suspend, so it acquires and releases a
-        // status buffer of that thread around a single synchronous FFI call.
-        return liftFunc(
-            uniffiRustCallWithError(errorHandler, { status -> completeFunc(rustFuture, status) })
-        )
-    } finally {
-        freeFunc(rustFuture)
-    }
-}
-internal inline fun<T> uniffiTraitInterfaceCallAsync(
-    crossinline makeCall: suspend () -> T,
-    crossinline handleSuccess: (T) -> Unit,
-    crossinline handleError: (UniffiRustCallStatus.ByValue) -> Unit,
-    uniffiOutDroppedCallback: UniffiForeignFutureDroppedCallbackStruct,
-) {
-    // Using `GlobalScope` is labeled as a "delicate API" and generally discouraged in Kotlin programs, since it breaks structured concurrency.
-    // However, our parent task is a Rust future, so we're going to need to break structure concurrency in any case.
-    //
-    // Uniffi does its best to support structured concurrency across the FFI.
-    // If the Rust future is dropped, `uniffiForeignFutureDroppedCallbackImpl` is called, which will cancel the Kotlin coroutine if it's still running.
-    @OptIn(DelicateCoroutinesApi::class)
-    val job = GlobalScope.launch coroutineBlock@ {
-        // Note: it's important we call either `handleSuccess` or `handleError` exactly once.  Each
-        // call consumes an Arc reference, which means there should be no possibility of a double
-        // call.  The following code is structured so that will will never call both `handleSuccess`
-        // and `handleError`, even in the face of weird exceptions.
-        //
-        // In extreme circumstances we may not call either, for example if we fail to make the JNA
-        // call to `handleSuccess`.  This means we will leak the Arc reference, which is better than
-        // double-freeing it.
-        val callResult = try {
-            makeCall()
-        } catch(e: kotlin.Exception) {
-            handleError(
-                UniffiRustCallStatus.create(
-                    UNIFFI_CALL_UNEXPECTED_ERROR,
-                    FfiConverterString.lower(e.toString()),
-                )
-            )
-            return@coroutineBlock
-        }
-        handleSuccess(callResult)
-    }
-    val handle = uniffiForeignFutureHandleMap.insert(job)
-    uniffiOutDroppedCallback.uniffiSetValue(UniffiForeignFutureDroppedCallbackStruct(handle, uniffiForeignFutureDroppedCallbackImpl))
-}
-
-internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallAsyncWithError(
-    crossinline makeCall: suspend () -> T,
-    crossinline handleSuccess: (T) -> Unit,
-    crossinline handleError: (UniffiRustCallStatus.ByValue) -> Unit,
-    crossinline lowerError: (E) -> RustBuffer.ByValue,
-    uniffiOutDroppedCallback: UniffiForeignFutureDroppedCallbackStruct,
-) {
-    // See uniffiTraitInterfaceCallAsync for details on `DelicateCoroutinesApi`
-    @OptIn(DelicateCoroutinesApi::class)
-    val job = GlobalScope.launch coroutineBlock@ {
-        // See the note in uniffiTraitInterfaceCallAsync for details on `handleSuccess` and
-        // `handleError`.
-        val callResult = try {
-            makeCall()
-        } catch(e: kotlin.Exception) {
-            if (e is E) {
-                handleError(
-                    UniffiRustCallStatus.create(
-                        UNIFFI_CALL_ERROR,
-                        lowerError(e),
-                    )
-                )
-            } else {
-                handleError(
-                    UniffiRustCallStatus.create(
-                        UNIFFI_CALL_UNEXPECTED_ERROR,
-                        FfiConverterString.lower(e.toString()),
-                    )
-                )
-            }
-            return@coroutineBlock
-        }
-        handleSuccess(callResult)
-    }
-    val handle = uniffiForeignFutureHandleMap.insert(job)
-    uniffiOutDroppedCallback.uniffiSetValue(UniffiForeignFutureDroppedCallbackStruct(handle, uniffiForeignFutureDroppedCallbackImpl))
-}
-
-internal val uniffiForeignFutureHandleMap = UniffiHandleMap<Job>()
-
-internal object uniffiForeignFutureDroppedCallbackImpl: UniffiForeignFutureDroppedCallback {
-    override fun callback(handle: Long) {
-        val job = uniffiForeignFutureHandleMap.remove(handle)
-        if (!job.isCompleted) {
-            job.cancel()
-        }
-    }
-}
-
-// For testing
-public fun uniffiForeignFutureHandleCount() = uniffiForeignFutureHandleMap.size
 
 // Public interface members begin here.
 
@@ -1246,38 +1034,7 @@ object UniffiWithHandle
  *
  * @suppress
  * */
-object NoHandle// Magic number for the Rust proxy to call using the same mechanism as every other method,
-// to free the callback once it's dropped by Rust.
-internal const val IDX_CALLBACK_FREE = 0
-// Callback return codes
-internal const val UNIFFI_CALLBACK_SUCCESS = 0
-internal const val UNIFFI_CALLBACK_ERROR = 1
-internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
-
-/**
- * @suppress
- */
-public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
-    internal val handleMap = UniffiHandleMap<CallbackInterface>()
-
-    internal fun drop(handle: Long) {
-        handleMap.remove(handle)
-    }
-
-    override fun lift(value: Long): CallbackInterface {
-        return handleMap.get(value)
-    }
-
-    override fun read(buf: ByteBuffer) = lift(buf.getLong())
-
-    override fun lower(value: CallbackInterface) = handleMap.insert(value)
-
-    override fun allocationSize(value: CallbackInterface) = 8UL
-
-    override fun write(value: CallbackInterface, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
+object NoHandle
 /**
  * The cleaner interface for Object finalization code to run.
  * This is the entry point to any implementation that we're using.
@@ -1321,7 +1078,11 @@ private class UniffiJnaCleanable(
 
 private fun UniffiCleaner.Companion.create(): UniffiCleaner =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        AndroidSystemCleaner()
+        try {
+            AndroidSystemCleaner()
+        } catch (_: Throwable) {
+            UniffiJnaCleaner()
+        }
     } else {
         UniffiJnaCleaner()
     }
@@ -1341,52 +1102,6 @@ private class AndroidSystemCleanable(
     private val cleanable: java.lang.ref.Cleaner.Cleanable,
 ) : UniffiCleaner.Cleanable {
     override fun clean() = cleanable.clean()
-}
-
-/**
- * @suppress
- */
-public object FfiConverterInt: FfiConverter<Int, Int> {
-    override fun lift(value: Int): Int {
-        return value
-    }
-
-    override fun read(buf: ByteBuffer): Int {
-        return buf.getInt()
-    }
-
-    override fun lower(value: Int): Int {
-        return value
-    }
-
-    override fun allocationSize(value: Int) = 4UL
-
-    override fun write(value: Int, buf: ByteBuffer) {
-        buf.putInt(value)
-    }
-}
-
-/**
- * @suppress
- */
-public object FfiConverterLong: FfiConverter<Long, Long> {
-    override fun lift(value: Long): Long {
-        return value
-    }
-
-    override fun read(buf: ByteBuffer): Long {
-        return buf.getLong()
-    }
-
-    override fun lower(value: Long): Long {
-        return value
-    }
-
-    override fun allocationSize(value: Long) = 8UL
-
-    override fun write(value: Long, buf: ByteBuffer) {
-        buf.putLong(value)
-    }
 }
 
 /**
@@ -1565,14 +1280,16 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 //
 
 
-public interface PlatformHttp {
+public interface SettingsStoreInterface {
     
-    suspend fun `send`(`request`: LogicHttpRequest): LogicHttpResponse
+    fun `dispatch`(`action`: SettingsAction): List<SettingsEffect>
+    
+    fun `state`(): SettingsState
     
     companion object
 }
 
-open class PlatformHttpImpl: Disposable, AutoCloseable, PlatformHttp
+open class SettingsStore: Disposable, AutoCloseable, SettingsStoreInterface
 {
 
     @Suppress("UNUSED_PARAMETER")
@@ -1596,6 +1313,15 @@ open class PlatformHttpImpl: Disposable, AutoCloseable, PlatformHttp
         this.handle = 0
         this.cleanable = null
     }
+    constructor(`stored`: kotlin.String?) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_constructor_settingsstore_new(
+    
+        
+        FfiConverterOptionalString.lower(`stored`),_status)
+}
+    )
 
     protected val handle: Long
     protected val cleanable: UniffiCleaner.Cleanable?
@@ -1656,7 +1382,7 @@ open class PlatformHttpImpl: Disposable, AutoCloseable, PlatformHttp
                 return;
             }
             uniffiRustCall { status ->
-                UniffiLib.uniffi_logic_fn_free_platformhttp(handle, status)
+                UniffiLib.uniffi_logic_fn_free_settingsstore(handle, status)
             }
         }
     }
@@ -1669,7 +1395,7 @@ open class PlatformHttpImpl: Disposable, AutoCloseable, PlatformHttp
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_logic_fn_clone_platformhttp(handle, status).also {
+            UniffiLib.uniffi_logic_fn_clone_settingsstore(handle, status).also {
                 // Use a reachability fence to ensure this object isn't finalized while `handle` is
                 // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
                 // finalize this object and free the handle before Rust can clone it.
@@ -1678,27 +1404,32 @@ open class PlatformHttpImpl: Disposable, AutoCloseable, PlatformHttp
         }
     }
 
-    
-    @Throws(LogicTransportException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `send`(`request`: LogicHttpRequest) : LogicHttpResponse {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_logic_fn_method_platformhttp_send(
-                uniffiHandle,
-                
-        FfiConverterTypeLogicHttpRequest.lower(`request`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_logic_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_logic_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_logic_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeLogicHttpResponse.lift(it) },
-        // Error FFI converter
-        LogicTransportException.ErrorHandler,
+    override fun `dispatch`(`action`: SettingsAction): List<SettingsEffect> {
+            return FfiConverterSequenceTypeSettingsEffect.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_method_settingsstore_dispatch(
+        it,
+        
+        FfiConverterTypeSettingsAction.lower(`action`),_status)
+}
+    }
     )
     }
+    
+
+    override fun `state`(): SettingsState {
+            return FfiConverterTypeSettingsState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_method_settingsstore_state(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
 
     
 
@@ -1714,635 +1445,34 @@ open class PlatformHttpImpl: Disposable, AutoCloseable, PlatformHttp
     
 }
 
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfacePlatformHttp {
-    internal object `send`: UniffiCallbackInterfacePlatformHttpMethod0 {
-        override fun callback(`uniffiHandle`: Long,`request`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePlatformHttp.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`send`(
-                    FfiConverterTypeLogicHttpRequest.lift(`request`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: LogicHttpResponse ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeLogicHttpResponse.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: LogicTransportException -> FfiConverterTypeLogicTransportError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypePlatformHttp.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypePlatformHttp.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfacePlatformHttp.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `send`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_logic_fn_init_callback_vtable_platformhttp(vtable)
-    }
-}
 
 /**
  * @suppress
  */
-public object FfiConverterTypePlatformHttp: FfiConverter<PlatformHttp, Long> {
-    internal val handleMap = UniffiHandleMap<PlatformHttp>()
-
-    override fun lower(value: PlatformHttp): Long {
-        if (value is PlatformHttpImpl) {
-             // Rust-implemented object.  Clone the handle and return it
-            return value.uniffiCloneHandle()
-         } else {
-            // Kotlin object, generate a new vtable handle and return that.
-            return handleMap.insert(value)
-         }
+public object FfiConverterTypeSettingsStore: FfiConverter<SettingsStore, Long> {
+    override fun lower(value: SettingsStore): Long {
+        return value.uniffiCloneHandle()
     }
 
-    override fun lift(value: Long): PlatformHttp {
-        if ((value and 1.toLong()) == 0.toLong()) {
-            // Rust-generated handle, construct a new class that uses the handle to implement the
-            // interface
-            return PlatformHttpImpl(UniffiWithHandle, value)
-        } else {
-            // Kotlin-generated handle, get the object from the handle map
-            return handleMap.remove(value)
-        }
+    override fun lift(value: Long): SettingsStore {
+        return SettingsStore(UniffiWithHandle, value)
     }
 
-    override fun read(buf: ByteBuffer): PlatformHttp {
+    override fun read(buf: ByteBuffer): SettingsStore {
         return lift(buf.getLong())
     }
 
-    override fun allocationSize(value: PlatformHttp) = 8UL
+    override fun allocationSize(value: SettingsStore) = 8UL
 
-    override fun write(value: PlatformHttp, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
-
-
-// This template implements a class for working with a Rust struct via a handle
-// to the live Rust struct on the other side of the FFI.
-//
-// There's some subtlety here, because we have to be careful not to operate on a Rust
-// struct after it has been dropped, and because we must expose a public API for freeing
-// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
-//
-//   * Each instance holds an opaque handle to the underlying Rust struct.
-//     Method calls need to read this handle from the object's state and pass it in to
-//     the Rust FFI.
-//
-//   * When an instance is no longer needed, its handle should be passed to a
-//     special destructor function provided by the Rust FFI, which will drop the
-//     underlying Rust struct.
-//
-//   * Given an instance, calling code is expected to call the special
-//     `destroy` method in order to free it after use, either by calling it explicitly
-//     or by using a higher-level helper like the `use` method. Failing to do so risks
-//     leaking the underlying Rust struct.
-//
-//   * We can't assume that calling code will do the right thing, and must be prepared
-//     to handle Kotlin method calls executing concurrently with or even after a call to
-//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
-//
-//   * We must never allow Rust code to operate on the underlying Rust struct after
-//     the destructor has been called, and must never call the destructor more than once.
-//     Doing so may trigger memory unsafety.
-//
-//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
-//     is implemented to call the destructor when the Kotlin object becomes unreachable.
-//     This is done in a background thread. This is not a panacea, and client code should be aware that
-//      1. the thread may starve if some there are objects that have poorly performing
-//     `drop` methods or do significant work in their `drop` methods.
-//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
-//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
-//
-// If we try to implement this with mutual exclusion on access to the handle, there is the
-// possibility of a race between a method call and a concurrent call to `destroy`:
-//
-//    * Thread A starts a method call, reads the value of the handle, but is interrupted
-//      before it can pass the handle over the FFI to Rust.
-//    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read handle value to Rust and triggering
-//      a use-after-free.
-//
-// One possible solution would be to use a `ReadWriteLock`, with each method call taking
-// a read lock (and thus allowed to run concurrently) and the special `destroy` method
-// taking a write lock (and thus blocking on live method calls). However, we aim not to
-// generate methods with any hidden blocking semantics, and a `destroy` method that might
-// block if called incorrectly seems to meet that bar.
-//
-// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
-// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
-// has been called. These are updated according to the following rules:
-//
-//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
-//      The initial value for the flag is false.
-//
-//    * At the start of each method call, we atomically check the counter.
-//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
-//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
-//
-//    * At the end of each method call, we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-//    * When `destroy` is called, we atomically flip the flag from false to true.
-//      If the flag was already true we silently fail.
-//      Otherwise we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
-// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
-//
-// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
-// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
-// of the underlying Rust code.
-//
-// This makes a cleaner a better alternative to _not_ calling `destroy()` as
-// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
-// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
-// thread may be starved, and the app will leak memory.
-//
-// In this case, `destroy`ing manually may be a better solution.
-//
-// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
-// with Rust peers are reclaimed:
-//
-// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
-// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
-// 3. The memory is reclaimed when the process terminates.
-//
-// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
-//
-
-
-public interface PlatformStorage {
-    
-    suspend fun `get`(`key`: kotlin.String): kotlin.String?
-    
-    suspend fun `set`(`key`: kotlin.String, `value`: kotlin.String)
-    
-    suspend fun `remove`(`key`: kotlin.String)
-    
-    suspend fun `clear`()
-    
-    companion object
-}
-
-open class PlatformStorageImpl: Disposable, AutoCloseable, PlatformStorage
-{
-
-    @Suppress("UNUSED_PARAMETER")
-    /**
-     * @suppress
-     */
-    constructor(withHandle: UniffiWithHandle, handle: Long) {
-        this.handle = handle
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
-    }
-
-    /**
-     * @suppress
-     *
-     * This constructor can be used to instantiate a fake object. Only used for tests. Any
-     * attempt to actually use an object constructed this way will fail as there is no
-     * connected Rust object.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    constructor(noHandle: NoHandle) {
-        this.handle = 0
-        this.cleanable = null
-    }
-
-    protected val handle: Long
-    protected val cleanable: UniffiCleaner.Cleanable?
-
-    private val wasDestroyed = AtomicBoolean(false)
-    private val callCounter = AtomicLong(1)
-
-    /**
-     * Whether the current object has been destroyed and its reference is gone in the Rust side.
-     */
-    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
-
-    override fun destroy() {
-        // Only allow a single call to this method.
-        // TODO: maybe we should log a warning if called more than once?
-        if (this.wasDestroyed.compareAndSet(false, true)) {
-            // This decrement always matches the initial count of 1 given at creation time.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        this.destroy()
-    }
-
-    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
-        // Check and increment the call counter, to keep the object alive.
-        // This needs a compare-and-set retry loop in case of concurrent updates.
-        do {
-            val c = this.callCounter.get()
-            if (c == 0L) {
-                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
-            }
-            if (c == Long.MAX_VALUE) {
-                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
-            }
-        } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the handle being freed concurrently.
-        try {
-            return block(this.uniffiCloneHandle())
-        } finally {
-            // This decrement always matches the increment we performed above.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    // Use a static inner class instead of a closure so as not to accidentally
-    // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val handle: Long) : Runnable {
-        override fun run() {
-            if (handle == 0.toLong()) {
-                // Fake object created with `NoHandle`, don't try to free.
-                return;
-            }
-            uniffiRustCall { status ->
-                UniffiLib.uniffi_logic_fn_free_platformstorage(handle, status)
-            }
-        }
-    }
-
-    /**
-     * @suppress
-     */
-    fun uniffiCloneHandle(): Long {
-        if (handle == 0.toLong()) {
-            throw InternalException("uniffiCloneHandle() called on NoHandle object");
-        }
-        return uniffiRustCall() { status ->
-            UniffiLib.uniffi_logic_fn_clone_platformstorage(handle, status).also {
-                // Use a reachability fence to ensure this object isn't finalized while `handle` is
-                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
-                // finalize this object and free the handle before Rust can clone it.
-                java.lang.ref.Reference.reachabilityFence(this)
-            }
-        }
-    }
-
-    
-    @Throws(LogicTransportException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `get`(`key`: kotlin.String) : kotlin.String? {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_logic_fn_method_platformstorage_get(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`key`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_logic_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_logic_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_logic_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterOptionalString.lift(it) },
-        // Error FFI converter
-        LogicTransportException.ErrorHandler,
-    )
-    }
-
-    
-    @Throws(LogicTransportException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `set`(`key`: kotlin.String, `value`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_logic_fn_method_platformstorage_set(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`key`),
-        FfiConverterString.lower(`value`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_logic_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_logic_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_logic_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        LogicTransportException.ErrorHandler,
-    )
-    }
-
-    
-    @Throws(LogicTransportException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `remove`(`key`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_logic_fn_method_platformstorage_remove(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`key`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_logic_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_logic_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_logic_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        LogicTransportException.ErrorHandler,
-    )
-    }
-
-    
-    @Throws(LogicTransportException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `clear`() {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_logic_fn_method_platformstorage_clear(
-                uniffiHandle,
-                
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_logic_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_logic_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_logic_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        LogicTransportException.ErrorHandler,
-    )
-    }
-
-    
-
-    
-
-
-    
-    
-    /**
-     * @suppress
-     */
-    companion object
-    
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfacePlatformStorage {
-    internal object `get`: UniffiCallbackInterfacePlatformStorageMethod0 {
-        override fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePlatformStorage.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`get`(
-                    FfiConverterString.lift(`key`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: kotlin.String? ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterOptionalString.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: LogicTransportException -> FfiConverterTypeLogicTransportError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `set`: UniffiCallbackInterfacePlatformStorageMethod1 {
-        override fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePlatformStorage.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`set`(
-                    FfiConverterString.lift(`key`),
-                    FfiConverterString.lift(`value`),
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: LogicTransportException -> FfiConverterTypeLogicTransportError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `remove`: UniffiCallbackInterfacePlatformStorageMethod2 {
-        override fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePlatformStorage.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`remove`(
-                    FfiConverterString.lift(`key`),
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: LogicTransportException -> FfiConverterTypeLogicTransportError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `clear`: UniffiCallbackInterfacePlatformStorageMethod3 {
-        override fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePlatformStorage.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`clear`(
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: LogicTransportException -> FfiConverterTypeLogicTransportError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypePlatformStorage.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypePlatformStorage.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfacePlatformStorage.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `get`,
-        `set`,
-        `remove`,
-        `clear`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_logic_fn_init_callback_vtable_platformstorage(vtable)
-    }
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePlatformStorage: FfiConverter<PlatformStorage, Long> {
-    internal val handleMap = UniffiHandleMap<PlatformStorage>()
-
-    override fun lower(value: PlatformStorage): Long {
-        if (value is PlatformStorageImpl) {
-             // Rust-implemented object.  Clone the handle and return it
-            return value.uniffiCloneHandle()
-         } else {
-            // Kotlin object, generate a new vtable handle and return that.
-            return handleMap.insert(value)
-         }
-    }
-
-    override fun lift(value: Long): PlatformStorage {
-        if ((value and 1.toLong()) == 0.toLong()) {
-            // Rust-generated handle, construct a new class that uses the handle to implement the
-            // interface
-            return PlatformStorageImpl(UniffiWithHandle, value)
-        } else {
-            // Kotlin-generated handle, get the object from the handle map
-            return handleMap.remove(value)
-        }
-    }
-
-    override fun read(buf: ByteBuffer): PlatformStorage {
-        return lift(buf.getLong())
-    }
-
-    override fun allocationSize(value: PlatformStorage) = 8UL
-
-    override fun write(value: PlatformStorage, buf: ByteBuffer) {
+    override fun write(value: SettingsStore, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
 
 
 
-data class LogicHttpHeader (
-    var `name`: kotlin.String
-    , 
-    var `value`: kotlin.String
+data class SettingsState (
+    var `appearance`: Appearance
     
 ){
     
@@ -2356,35 +1486,28 @@ data class LogicHttpHeader (
 /**
  * @suppress
  */
-public object FfiConverterTypeLogicHttpHeader: FfiConverterRustBuffer<LogicHttpHeader> {
-    override fun read(buf: ByteBuffer): LogicHttpHeader {
-        return LogicHttpHeader(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+public object FfiConverterTypeSettingsState: FfiConverterRustBuffer<SettingsState> {
+    override fun read(buf: ByteBuffer): SettingsState {
+        return SettingsState(
+            FfiConverterTypeAppearance.read(buf),
         )
     }
 
-    override fun allocationSize(value: LogicHttpHeader) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`value`)
+    override fun allocationSize(value: SettingsState) = (
+            FfiConverterTypeAppearance.allocationSize(value.`appearance`)
     )
 
-    override fun write(value: LogicHttpHeader, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`value`, buf)
+    override fun write(value: SettingsState, buf: ByteBuffer) {
+            FfiConverterTypeAppearance.write(value.`appearance`, buf)
     }
 }
 
 
 
-data class LogicHttpRequest (
-    var `method`: kotlin.String
+data class SettingsStep (
+    var `state`: SettingsState
     , 
-    var `url`: kotlin.String
-    , 
-    var `headers`: List<LogicHttpHeader>
-    , 
-    var `body`: kotlin.String?
+    var `effects`: List<SettingsEffect>
     
 ){
     
@@ -2398,119 +1521,55 @@ data class LogicHttpRequest (
 /**
  * @suppress
  */
-public object FfiConverterTypeLogicHttpRequest: FfiConverterRustBuffer<LogicHttpRequest> {
-    override fun read(buf: ByteBuffer): LogicHttpRequest {
-        return LogicHttpRequest(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeLogicHttpHeader.read(buf),
-            FfiConverterOptionalString.read(buf),
+public object FfiConverterTypeSettingsStep: FfiConverterRustBuffer<SettingsStep> {
+    override fun read(buf: ByteBuffer): SettingsStep {
+        return SettingsStep(
+            FfiConverterTypeSettingsState.read(buf),
+            FfiConverterSequenceTypeSettingsEffect.read(buf),
         )
     }
 
-    override fun allocationSize(value: LogicHttpRequest) = (
-            FfiConverterString.allocationSize(value.`method`) +
-            FfiConverterString.allocationSize(value.`url`) +
-            FfiConverterSequenceTypeLogicHttpHeader.allocationSize(value.`headers`) +
-            FfiConverterOptionalString.allocationSize(value.`body`)
+    override fun allocationSize(value: SettingsStep) = (
+            FfiConverterTypeSettingsState.allocationSize(value.`state`) +
+            FfiConverterSequenceTypeSettingsEffect.allocationSize(value.`effects`)
     )
 
-    override fun write(value: LogicHttpRequest, buf: ByteBuffer) {
-            FfiConverterString.write(value.`method`, buf)
-            FfiConverterString.write(value.`url`, buf)
-            FfiConverterSequenceTypeLogicHttpHeader.write(value.`headers`, buf)
-            FfiConverterOptionalString.write(value.`body`, buf)
+    override fun write(value: SettingsStep, buf: ByteBuffer) {
+            FfiConverterTypeSettingsState.write(value.`state`, buf)
+            FfiConverterSequenceTypeSettingsEffect.write(value.`effects`, buf)
     }
 }
 
 
 
-data class LogicHttpResponse (
-    var `status`: kotlin.Int
-    , 
-    var `headers`: List<LogicHttpHeader>
-    , 
-    var `body`: kotlin.String
+
+enum class Appearance {
     
-){
-    
+    SYSTEM,
+    LIGHT,
+    DARK;
 
     
 
-    
+
     companion object
 }
+
 
 /**
  * @suppress
  */
-public object FfiConverterTypeLogicHttpResponse: FfiConverterRustBuffer<LogicHttpResponse> {
-    override fun read(buf: ByteBuffer): LogicHttpResponse {
-        return LogicHttpResponse(
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeLogicHttpHeader.read(buf),
-            FfiConverterString.read(buf),
-        )
+public object FfiConverterTypeAppearance: FfiConverterRustBuffer<Appearance> {
+    override fun read(buf: ByteBuffer) = try {
+        Appearance.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
     }
 
-    override fun allocationSize(value: LogicHttpResponse) = (
-            FfiConverterInt.allocationSize(value.`status`) +
-            FfiConverterSequenceTypeLogicHttpHeader.allocationSize(value.`headers`) +
-            FfiConverterString.allocationSize(value.`body`)
-    )
+    override fun allocationSize(value: Appearance) = 4UL
 
-    override fun write(value: LogicHttpResponse, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`status`, buf)
-            FfiConverterSequenceTypeLogicHttpHeader.write(value.`headers`, buf)
-            FfiConverterString.write(value.`body`, buf)
-    }
-}
-
-
-
-data class LogicSdkConfig (
-    var `environment`: kotlin.String
-    , 
-    var `apiBaseUrl`: kotlin.String?
-    , 
-    var `wsUrl`: kotlin.String?
-    , 
-    var `realtimeEnabled`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeLogicSdkConfig: FfiConverterRustBuffer<LogicSdkConfig> {
-    override fun read(buf: ByteBuffer): LogicSdkConfig {
-        return LogicSdkConfig(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: LogicSdkConfig) = (
-            FfiConverterString.allocationSize(value.`environment`) +
-            FfiConverterOptionalString.allocationSize(value.`apiBaseUrl`) +
-            FfiConverterOptionalString.allocationSize(value.`wsUrl`) +
-            FfiConverterBoolean.allocationSize(value.`realtimeEnabled`)
-    )
-
-    override fun write(value: LogicSdkConfig, buf: ByteBuffer) {
-            FfiConverterString.write(value.`environment`, buf)
-            FfiConverterOptionalString.write(value.`apiBaseUrl`, buf)
-            FfiConverterOptionalString.write(value.`wsUrl`, buf)
-            FfiConverterBoolean.write(value.`realtimeEnabled`, buf)
+    override fun write(value: Appearance, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -2518,235 +1577,121 @@ public object FfiConverterTypeLogicSdkConfig: FfiConverterRustBuffer<LogicSdkCon
 
 
 
-sealed class LogicTransportException: kotlin.Exception() {
+sealed class SettingsAction {
     
-    class Failed(
+    data class SelectAppearance(
+        val `appearance`: app.generated.Appearance) : SettingsAction()
         
-        val `reason`: kotlin.String
-        ) : LogicTransportException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-
-    
-
-
-    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<LogicTransportException> {
-        override fun lift(error_buf: RustBuffer.ByValue): LogicTransportException = FfiConverterTypeLogicTransportError.lift(error_buf)
-    }
-
-    
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeLogicTransportError : FfiConverterRustBuffer<LogicTransportException> {
-    override fun read(buf: ByteBuffer): LogicTransportException {
+    {
         
 
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettingsAction : FfiConverterRustBuffer<SettingsAction>{
+    override fun read(buf: ByteBuffer): SettingsAction {
         return when(buf.getInt()) {
-            1 -> LogicTransportException.Failed(
-                FfiConverterString.read(buf),
+            1 -> SettingsAction.SelectAppearance(
+                FfiConverterTypeAppearance.read(buf),
                 )
-            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
 
-    override fun allocationSize(value: LogicTransportException): ULong {
-        return when(value) {
-            is LogicTransportException.Failed -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
+    override fun allocationSize(value: SettingsAction): ULong = when(value) {
+        is SettingsAction.SelectAppearance -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
                 4UL
-                + FfiConverterString.allocationSize(value.`reason`)
+                + FfiConverterTypeAppearance.allocationSize(value.`appearance`)
             )
         }
     }
 
-    override fun write(value: LogicTransportException, buf: ByteBuffer) {
+    override fun write(value: SettingsAction, buf: ByteBuffer) {
         when(value) {
-            is LogicTransportException.Failed -> {
+            is SettingsAction.SelectAppearance -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`reason`, buf)
+                FfiConverterTypeAppearance.write(value.`appearance`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
-
 }
 
 
 
 
 
-sealed class SdkException: kotlin.Exception() {
+sealed class SettingsEffect {
     
-    class NotConfigured(
+    data class PersistAppearance(
+        val `id`: kotlin.String) : SettingsEffect()
         
-        val `detail`: kotlin.String
-        ) : SdkException() {
-        override val message
-            get() = "detail=${ `detail` }"
-    }
-    
-    class BadUrl(
+    {
         
-        val `url`: kotlin.String
-        ) : SdkException() {
-        override val message
-            get() = "url=${ `url` }"
-    }
-    
-    class Transport(
-        
-        val `reason`: kotlin.String
-        ) : SdkException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class HttpStatus(
-        
-        val `status`: kotlin.Int, 
-        
-        val `body`: kotlin.String
-        ) : SdkException() {
-        override val message
-            get() = "status=${ `status` }, body=${ `body` }"
-    }
-    
-    class Json(
-        
-        val `reason`: kotlin.String
-        ) : SdkException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class Storage(
-        
-        val `reason`: kotlin.String
-        ) : SdkException() {
-        override val message
-            get() = "reason=${ `reason` }"
+
+        companion object
     }
     
 
     
 
-
-    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<SdkException> {
-        override fun lift(error_buf: RustBuffer.ByValue): SdkException = FfiConverterTypeSdkError.lift(error_buf)
-    }
-
     
+    
+
+
+    companion object
 }
 
 /**
  * @suppress
  */
-public object FfiConverterTypeSdkError : FfiConverterRustBuffer<SdkException> {
-    override fun read(buf: ByteBuffer): SdkException {
-        
-
+public object FfiConverterTypeSettingsEffect : FfiConverterRustBuffer<SettingsEffect>{
+    override fun read(buf: ByteBuffer): SettingsEffect {
         return when(buf.getInt()) {
-            1 -> SdkException.NotConfigured(
+            1 -> SettingsEffect.PersistAppearance(
                 FfiConverterString.read(buf),
                 )
-            2 -> SdkException.BadUrl(
-                FfiConverterString.read(buf),
-                )
-            3 -> SdkException.Transport(
-                FfiConverterString.read(buf),
-                )
-            4 -> SdkException.HttpStatus(
-                FfiConverterInt.read(buf),
-                FfiConverterString.read(buf),
-                )
-            5 -> SdkException.Json(
-                FfiConverterString.read(buf),
-                )
-            6 -> SdkException.Storage(
-                FfiConverterString.read(buf),
-                )
-            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
 
-    override fun allocationSize(value: SdkException): ULong {
-        return when(value) {
-            is SdkException.NotConfigured -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
+    override fun allocationSize(value: SettingsEffect): ULong = when(value) {
+        is SettingsEffect.PersistAppearance -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
                 4UL
-                + FfiConverterString.allocationSize(value.`detail`)
-            )
-            is SdkException.BadUrl -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`url`)
-            )
-            is SdkException.Transport -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is SdkException.HttpStatus -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterInt.allocationSize(value.`status`)
-                + FfiConverterString.allocationSize(value.`body`)
-            )
-            is SdkException.Json -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is SdkException.Storage -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
+                + FfiConverterString.allocationSize(value.`id`)
             )
         }
     }
 
-    override fun write(value: SdkException, buf: ByteBuffer) {
+    override fun write(value: SettingsEffect, buf: ByteBuffer) {
         when(value) {
-            is SdkException.NotConfigured -> {
+            is SettingsEffect.PersistAppearance -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`detail`, buf)
-                Unit
-            }
-            is SdkException.BadUrl -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`url`, buf)
-                Unit
-            }
-            is SdkException.Transport -> {
-                buf.putInt(3)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is SdkException.HttpStatus -> {
-                buf.putInt(4)
-                FfiConverterInt.write(value.`status`, buf)
-                FfiConverterString.write(value.`body`, buf)
-                Unit
-            }
-            is SdkException.Json -> {
-                buf.putInt(5)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is SdkException.Storage -> {
-                buf.putInt(6)
-                FfiConverterString.write(value.`reason`, buf)
+                FfiConverterString.write(value.`id`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
-
 }
+
+
 
 
 
@@ -2786,88 +1731,24 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypePlatformHttp: FfiConverterRustBuffer<PlatformHttp?> {
-    override fun read(buf: ByteBuffer): PlatformHttp? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypePlatformHttp.read(buf)
-    }
-
-    override fun allocationSize(value: PlatformHttp?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypePlatformHttp.allocationSize(value)
-        }
-    }
-
-    override fun write(value: PlatformHttp?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypePlatformHttp.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypePlatformStorage: FfiConverterRustBuffer<PlatformStorage?> {
-    override fun read(buf: ByteBuffer): PlatformStorage? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypePlatformStorage.read(buf)
-    }
-
-    override fun allocationSize(value: PlatformStorage?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypePlatformStorage.allocationSize(value)
-        }
-    }
-
-    override fun write(value: PlatformStorage?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypePlatformStorage.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeLogicHttpHeader: FfiConverterRustBuffer<List<LogicHttpHeader>> {
-    override fun read(buf: ByteBuffer): List<LogicHttpHeader> {
+public object FfiConverterSequenceTypeAppearance: FfiConverterRustBuffer<List<Appearance>> {
+    override fun read(buf: ByteBuffer): List<Appearance> {
         val len = buf.getInt()
-        return List<LogicHttpHeader>(len) {
-            FfiConverterTypeLogicHttpHeader.read(buf)
+        return List<Appearance>(len) {
+            FfiConverterTypeAppearance.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<LogicHttpHeader>): ULong {
+    override fun allocationSize(value: List<Appearance>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeLogicHttpHeader.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeAppearance.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<LogicHttpHeader>, buf: ByteBuffer) {
+    override fun write(value: List<Appearance>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypeLogicHttpHeader.write(it, buf)
+            FfiConverterTypeAppearance.write(it, buf)
         }
     }
 }
@@ -2875,52 +1756,95 @@ public object FfiConverterSequenceTypeLogicHttpHeader: FfiConverterRustBuffer<Li
 
 
 
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSettingsEffect: FfiConverterRustBuffer<List<SettingsEffect>> {
+    override fun read(buf: ByteBuffer): List<SettingsEffect> {
+        val len = buf.getInt()
+        return List<SettingsEffect>(len) {
+            FfiConverterTypeSettingsEffect.read(buf)
+        }
+    }
 
+    override fun allocationSize(value: List<SettingsEffect>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSettingsEffect.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
 
-
- fun `configureLogicSdk`(`config`: LogicSdkConfig, `http`: PlatformHttp?, `storage`: PlatformStorage?)
-        = 
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_logic_fn_func_configure_logic_sdk(
-    
-        
-        FfiConverterTypeLogicSdkConfig.lower(`config`),
-        FfiConverterOptionalTypePlatformHttp.lower(`http`),
-        FfiConverterOptionalTypePlatformStorage.lower(`storage`),_status)
-}
-    
-    
- fun `realtimeHandle`(`eventJson`: kotlin.String, `nowMs`: kotlin.Long): kotlin.String {
+    override fun write(value: List<SettingsEffect>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSettingsEffect.write(it, buf)
+        }
+    }
+} fun `appearanceId`(`appearance`: Appearance): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_logic_fn_func_realtime_handle(
+    UniffiLib.uniffi_logic_fn_func_appearance_id(
     
         
-        FfiConverterString.lower(`eventJson`),
-        FfiConverterLong.lower(`nowMs`),_status)
+        FfiConverterTypeAppearance.lower(`appearance`),_status)
 }
     )
     }
     
- fun `realtimeTakeEvents`(): kotlin.String {
-            return FfiConverterString.lift(
+ fun `appearanceIsDark`(`appearance`: Appearance, `systemIsDark`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_logic_fn_func_realtime_take_events(
+    UniffiLib.uniffi_logic_fn_func_appearance_is_dark(
+    
+        
+        FfiConverterTypeAppearance.lower(`appearance`),
+        FfiConverterBoolean.lower(`systemIsDark`),_status)
+}
+    )
+    }
+    
+ fun `appearanceOptions`(): List<Appearance> {
+            return FfiConverterSequenceTypeAppearance.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_appearance_options(
     
         _status)
 }
     )
     }
     
- fun `setLogicAuthToken`(`token`: kotlin.String?)
-        = 
+ fun `selectAppearance`(`appearance`: Appearance): SettingsAction {
+            return FfiConverterTypeSettingsAction.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_logic_fn_func_set_logic_auth_token(
+    UniffiLib.uniffi_logic_fn_func_select_appearance(
     
         
-        FfiConverterOptionalString.lower(`token`),_status)
+        FfiConverterTypeAppearance.lower(`appearance`),_status)
 }
+    )
+    }
     
+ fun `settingsLoad`(`stored`: kotlin.String?): SettingsState {
+            return FfiConverterTypeSettingsState.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_settings_load(
+    
+        
+        FfiConverterOptionalString.lower(`stored`),_status)
+}
+    )
+    }
+    
+ fun `settingsReduce`(`state`: SettingsState, `action`: SettingsAction): SettingsStep {
+            return FfiConverterTypeSettingsStep.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_settings_reduce(
+    
+        
+        FfiConverterTypeSettingsState.lower(`state`),
+        FfiConverterTypeSettingsAction.lower(`action`),_status)
+}
+    )
+    }
     
 
 

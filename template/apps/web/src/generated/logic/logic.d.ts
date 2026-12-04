@@ -2,28 +2,59 @@
 /* tslint:disable */
 /* eslint-disable */
 
-export class LogicSdkConfig {
-    free(): void;
-    [Symbol.dispose](): void;
-    constructor(environment: string, api_base_url: string | null | undefined, ws_url: string | null | undefined, realtime_enabled: boolean);
+export enum Appearance {
+    System = 0,
+    Light = 1,
+    Dark = 2,
 }
 
-export class SdkError {
+export class SettingsAction {
     private constructor();
     free(): void;
     [Symbol.dispose](): void;
-    readonly body: string | undefined;
-    readonly detail: string | undefined;
-    readonly reason: string | undefined;
-    readonly status: number | undefined;
+    readonly appearance: Appearance | undefined;
     readonly tag: string;
-    readonly url: string | undefined;
 }
 
-export function configureLogicSdk(config: LogicSdkConfig): void;
+export class SettingsEffect {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    readonly id: string | undefined;
+    readonly tag: string;
+}
 
-export function realtimeHandle(event_json: string, now_ms: number): string;
+export class SettingsState {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(appearance: Appearance);
+    readonly appearance: Appearance;
+}
 
-export function realtimeTakeEvents(): string;
+export class SettingsStep {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(state: SettingsState, effects: SettingsEffect[]);
+    readonly effects: SettingsEffect[];
+    readonly state: SettingsState;
+}
 
-export function setLogicAuthToken(token?: string | null): void;
+export class SettingsStore {
+    free(): void;
+    [Symbol.dispose](): void;
+    dispatch(action: SettingsAction): SettingsEffect[];
+    constructor(stored?: string | null);
+    state(): SettingsState;
+}
+
+export function appearanceId(appearance: Appearance): string;
+
+export function appearanceIsDark(appearance: Appearance, system_is_dark: boolean): boolean;
+
+export function appearanceOptions(): Appearance[];
+
+export function selectAppearance(appearance: Appearance): SettingsAction;
+
+export function settingsLoad(stored?: string | null): SettingsState;
+
+export function settingsReduce(state: SettingsState, action: SettingsAction): SettingsStep;

@@ -28,8 +28,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.annotation.StringRes
 import app.R
 import app.core.designsystem.AppCard
+import app.generated.Appearance
 import app.core.designsystem.AppTheme
 import app.generated.AppIconSize
 import app.generated.AppIcons
@@ -69,7 +71,7 @@ private fun SettingsContent(state: SettingsUiState, onSelectAppearance: (Appeara
             AppCard {
                 SectionTitle(stringResource(R.string.settings_appearance_title))
                 Column(Modifier.selectableGroup().testTag("settings.appearance")) {
-                    state.appearanceOptions.forEach { option ->
+                    state.choices.forEach { option ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -83,7 +85,7 @@ private fun SettingsContent(state: SettingsUiState, onSelectAppearance: (Appeara
                             horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
                         ) {
                             RadioButton(selected = option == state.appearance, onClick = null)
-                            Text(stringResource(option.label), style = AppTypography.body)
+                            Text(stringResource(appearanceLabel(option)), style = AppTypography.body)
                         }
                     }
                 }
@@ -106,10 +108,18 @@ private fun SectionTitle(text: String) {
     Text(text, style = AppTypography.label, color = AppTheme.colors.onSurfaceVariant)
 }
 
+/** Contract copy for an appearance id. The choice itself comes from Rust. */
+@StringRes
+fun appearanceLabel(appearance: Appearance): Int = when (appearance) {
+    Appearance.SYSTEM -> R.string.settings_appearance_system
+    Appearance.LIGHT -> R.string.settings_appearance_light
+    Appearance.DARK -> R.string.settings_appearance_dark
+}
+
 @Preview
 @Composable
 private fun SettingsScreenPreview() {
     AppTheme(darkTheme = false) {
-        SettingsContent(state = SettingsUiState(), onSelectAppearance = {}, onBack = {})
+        SettingsContent(state = settingsUiState(app.generated.settingsLoad(null)), onSelectAppearance = {}, onBack = {})
     }
 }

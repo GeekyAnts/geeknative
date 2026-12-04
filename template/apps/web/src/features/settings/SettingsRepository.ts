@@ -1,7 +1,8 @@
-import type { Appearance } from './Appearance'
+/** Storage key for the appearance id, shared with the iOS and Android apps. */
+export const APPEARANCE_STORAGE_KEY = 'settings.appearance'
 
-/** Stores the user's preferences. Screens use whichever implementation AppContainer provides. */
+/** Stores the raw appearance id. Interpreting it is `settingsLoad`'s job. */
 export interface SettingsRepository {
-  getAppearance(): Promise<Appearance>
-  setAppearance(appearance: Appearance): Promise<void>
+  getStoredAppearance(): Promise<string | null>
+  setStoredAppearance(id: string): Promise<void>
 }
