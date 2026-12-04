@@ -4,7 +4,7 @@ import Foundation
 /// Foreground fixes through CoreLocation. Background location mode stays off.
 /// A later release can set `allowsBackgroundLocationUpdates` behind the same source methods.
 @MainActor
-final class IOSLocationProvider: NSObject, LocationSource, CLLocationManagerDelegate {
+final class IOSLocationProvider: NSObject, LocationSource {
     private let manager = CLLocationManager()
     private weak var sink: LocationSink?
     private var current: [String: UInt64] = [:]
@@ -18,7 +18,9 @@ final class IOSLocationProvider: NSObject, LocationSource, CLLocationManagerDele
         super.init()
         manager.delegate = self
     }
+}
 
+extension IOSLocationProvider: @MainActor CLLocationManagerDelegate {
     func requestPermission(requestId: String) {
         let status = manager.authorizationStatus
         if status != .notDetermined {
