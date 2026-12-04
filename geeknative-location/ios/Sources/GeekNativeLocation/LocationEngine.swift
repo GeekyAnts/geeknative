@@ -5,18 +5,38 @@ protocol LocationBridge: Sendable {
     func handle(_ inputJson: String) -> String
     func takeEvents() -> String
     func reset() -> String
+    func close()
 }
 
-struct CLocationBridge: LocationBridge {
-    func handle(_ inputJson: String) -> String {
-        inputJson.withCString { take(geeknative_location_handle($0)) }
+extension LocationBridge {
+    func close() {}
+}
+
+final class CLocationBridge: LocationBridge, @unchecked Sendable {
+    private let engine: UnsafeMutableRawPointer
+    private let lock = NSLock()
+    private var closed = false
+
+    init() {
+        engine = geeknative_location_new()
     }
-    func takeEvents() -> String { take(geeknative_location_take_events()) }
-    func reset() -> String { take(geeknative_location_reset()) }
+
+    func handle(_ inputJson: String) -> String {
+        inputJson.withCString { take(geeknative_location_handle(engine, $0)) }
+    }
+    func takeEvents() -> String { take(geeknative_location_take_events(engine)) }
+    func reset() -> String { handle(#"{"protocol":1,"kind":"reset"}"#) }
+    func close() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return }
+        closed = true
+        geeknative_location_free(engine)
+    }
 
     private func take(_ ptr: UnsafeMutablePointer<CChar>?) -> String {
         guard let ptr else { return "[]" }
-        defer { geeknative_location_free(ptr) }
+        defer { geeknative_location_free_string(ptr) }
         return String(cString: ptr)
     }
 }
@@ -158,6 +178,7 @@ final class LocationEngineClient: LocationSink {
         watchSession = nil
         cycle(input("reset"))
         source.close()
+        bridge.close()
     }
 
     func onPermission(requestId: String, status: String, canAskAgain: Bool, precise: Bool) {

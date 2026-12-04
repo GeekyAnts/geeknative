@@ -3,6 +3,13 @@ export function __wbg_set_wasm(val) {
     wasm = val;
 }
 
+/**
+ * @returns {number}
+ */
+export function locationNew() {
+    const ret = wasm.locationNew();
+    return ret >>> 0;
+}
 
 let WASM_VECTOR_LEN = 0;
 
@@ -82,16 +89,17 @@ function getStringFromWasm0(ptr, len) {
     return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 /**
+ * @param {number} ptr
  * @param {string} input
  * @returns {string}
  */
-export function locationHandle(input) {
+export function locationHandle(ptr, input) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.locationHandle(ptr0, len0);
+        const ret = wasm.locationHandle(ptr, ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -101,13 +109,14 @@ export function locationHandle(input) {
 }
 
 /**
+ * @param {number} ptr
  * @returns {string}
  */
-export function locationTakeEvents() {
+export function locationTakeEvents(ptr) {
     let deferred1_0;
     let deferred1_1;
     try {
-        const ret = wasm.locationTakeEvents();
+        const ret = wasm.locationTakeEvents(ptr);
         deferred1_0 = ret[0];
         deferred1_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -117,19 +126,10 @@ export function locationTakeEvents() {
 }
 
 /**
- * @returns {string}
+ * @param {number} ptr
  */
-export function locationReset() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.locationReset();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
+export function locationFree(ptr) {
+    wasm.locationFree(ptr);
 }
 
 export function __wbindgen_init_externref_table() {

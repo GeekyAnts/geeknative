@@ -2,7 +2,6 @@
 //! The host performs every permission prompt and location read.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::Mutex;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -1277,33 +1276,19 @@ fn meters_between(left: &LocationFix, right: &LocationFix) -> f64 {
     2.0 * earth * h.sqrt().asin()
 }
 
-fn with_engine<T>(body: impl FnOnce(&mut Engine) -> T) -> T {
-    static ENGINE: Mutex<Option<Engine>> = Mutex::new(None);
-    let mut slot = ENGINE.lock().unwrap_or_else(|error| error.into_inner());
-    if slot.is_none() {
-        *slot = Some(Engine::new());
+impl Engine {
+    pub fn handle_json(&mut self, input_json: &str) -> String {
+        match parse_input(input_json) {
+            Ok(input) => actions_json(&self.handle(input)),
+            Err(message) => actions_json(&vec![self.error(None, None, "internal", &message, None)]),
+        }
     }
-    let engine = slot.as_mut().expect("location engine");
-    body(engine)
-}
 
-pub fn handle_json(input_json: &str) -> String {
-    match parse_input(input_json) {
-        Ok(input) => actions_json(&with_engine(|engine| engine.handle(input))),
-        Err(message) => actions_json(&with_engine(|engine| {
-            vec![engine.error(None, None, "internal", &message, None)]
-        })),
+    pub fn take_events_json(&mut self) -> String {
+        let events = self.take_events();
+        let values: Vec<Value> = events.iter().filter_map(annotate).collect();
+        serde_json::to_string(&values).unwrap_or_else(|_| "[]".into())
     }
-}
-
-pub fn take_events_json() -> String {
-    let events = with_engine(|engine| engine.take_events());
-    let values: Vec<Value> = events.iter().filter_map(annotate).collect();
-    serde_json::to_string(&values).unwrap_or_else(|_| "[]".into())
-}
-
-pub fn reset_json() -> String {
-    actions_json(&with_engine(|engine| engine.reset()))
 }
 
 fn actions_json(actions: &[Action]) -> String {
@@ -1731,16 +1716,14 @@ mod tests {
 
     #[test]
     fn malformed_json_does_not_panic() {
-        let _ = reset_json();
-        let actions = handle_json("{");
+        let mut engine = Engine::new();
+        let actions = engine.handle_json("{");
         assert!(actions.contains("internal"));
         assert!(actions.contains("malformed json"));
-        let events = take_events_json();
+        let events = engine.take_events_json();
         assert!(events.contains("malformed json"));
-        let unsupported = handle_json(r#"{"kind":"nope"}"#);
+        let unsupported = engine.handle_json(r#"{"kind":"nope"}"#);
         assert!(unsupported.contains("unsupported kind"));
-        let _ = reset_json();
-        let _ = take_events_json();
     }
 
     #[test]

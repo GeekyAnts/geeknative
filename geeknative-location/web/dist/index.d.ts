@@ -25,6 +25,7 @@ export interface LocationEngine {
     handle(input: string): string;
     takeEvents(): string;
     reset(): string;
+    free?(): void;
 }
 export interface BrowserGeolocation {
     getCurrentPosition(success: (position: GeolocationPosition) => void, error?: (error: GeolocationPositionError) => void, options?: PositionOptions): void;
@@ -37,8 +38,7 @@ export declare class GeekNativeLocation {
     private depth;
     private watchId;
     private cached;
-    private recentFix;
-    private recentFixAt;
+    private readonly onVisibility;
     private listener;
     private readonly engine;
     private readonly geolocation;
@@ -50,13 +50,18 @@ export declare class GeekNativeLocation {
     };
     dispose(): void;
     private pending;
-    private remember;
-    private freshFix;
+    private syncFacts;
+    private deviceFacts;
     private stop;
     private stopWatch;
     private ensure;
     private cycle;
     private execute;
+    private reportProvider;
+    private finishCurrent;
+    private failPermission;
+    private failCurrent;
+    private failWatch;
     private dispatch;
 }
 export declare function loadWasmEngine(): Promise<LocationEngine>;

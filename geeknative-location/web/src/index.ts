@@ -45,6 +45,7 @@ export interface LocationEngine {
   handle(input: string): string
   takeEvents(): string
   reset(): string
+  free?(): void
 }
 
 export interface BrowserGeolocation {
@@ -193,6 +194,7 @@ export class GeekNativeLocation {
     this.cached = null
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisibility)
     this.cycle(JSON.stringify({ protocol: 1, kind: "reset" }))
+    this.engine.free?.()
   }
 
   private pending = new Map<string, (event: EngineEvent) => boolean>()
@@ -339,9 +341,11 @@ export async function loadWasmEngine(): Promise<LocationEngine> {
   const wasm = await import("./generated/geeknative_location.js")
   const init = (wasm as { default?: () => Promise<unknown> }).default
   if (typeof init === "function") await init()
+  const ptr = wasm.locationNew()
   return {
-    handle: (input) => wasm.locationHandle(input),
-    takeEvents: () => wasm.locationTakeEvents(),
-    reset: () => wasm.locationReset(),
+    handle: (input) => wasm.locationHandle(ptr, input),
+    takeEvents: () => wasm.locationTakeEvents(ptr),
+    reset: () => wasm.locationHandle(ptr, JSON.stringify({ protocol: 1, kind: "reset" })),
+    free: () => wasm.locationFree(ptr),
   }
 }

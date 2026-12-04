@@ -16,8 +16,8 @@ const terminal = new Set([
     "request_cancelled",
 ]);
 function positionOptions(action) {
-    const high = action.accuracy === "high";
-    return { enableHighAccuracy: high, timeout: action.timeoutMs || 15000, maximumAge: 0 };
+    const high = action.accuracy === "high" || action.precise === true;
+    return { enableHighAccuracy: high, timeout: action.timeoutMs || 15000, maximumAge: action.maximumAgeMs ?? 0 };
 }
 function fromPosition(position) {
     const coords = position.coords;
@@ -38,21 +38,16 @@ function fromPosition(position) {
         location.heading = coords.heading;
     return location;
 }
-function browserCode(error) {
-    if (error.code === 1)
-        return "permission_denied";
-    if (error.code === 3)
-        return "timeout";
-    return "location_unavailable";
-}
 /** Foreground location. Pass a Rust engine from `loadWasmEngine`, or a test double. */
 export class GeekNativeLocation {
     disposed = false;
     depth = 0;
     watchId = null;
     cached = null;
-    recentFix = null;
-    recentFixAt = 0;
+    onVisibility = () => {
+        const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+        this.cycle(JSON.stringify({ protocol: 1, kind: hidden ? "background" : "foreground" }));
+    };
     listener = null;
     engine;
     geolocation;
@@ -62,6 +57,8 @@ export class GeekNativeLocation {
             ? (typeof navigator !== "undefined" ? navigator.geolocation : null)
             : geolocation;
         this.cycle(JSON.stringify({ protocol: 1, kind: "initialize" }));
+        if (typeof document !== "undefined")
+            document.addEventListener("visibilitychange", this.onVisibility);
     }
     available() {
         if (!this.geolocation)
@@ -72,9 +69,8 @@ export class GeekNativeLocation {
     }
     async getCurrentPosition(options = {}) {
         this.ensure();
-        if (!this.available())
-            throw new LocationException("provider_unavailable", "geolocation is unavailable outside a secure context");
         const requestId = crypto.randomUUID();
+        const facts = await this.deviceFacts();
         return new Promise((resolve, reject) => {
             const done = (event) => {
                 if (event.requestId !== requestId)
@@ -94,6 +90,7 @@ export class GeekNativeLocation {
                 protocol: 1,
                 kind: "get_current_location",
                 requestId,
+                ...facts,
                 options: { accuracy: options.accuracy ?? "balanced", timeoutMs: options.timeoutMs ?? 15000, maximumAgeMs: options.maximumAgeMs ?? 0 },
             }));
         });
@@ -108,6 +105,7 @@ export class GeekNativeLocation {
             protocol: 1,
             kind: "start_tracking",
             sessionId,
+            ...this.syncFacts(),
             options: { accuracy: options.accuracy ?? "balanced", distanceInterval: options.distanceInterval ?? 0, timeoutMs: 0 },
         }));
         return { remove: () => this.stop(sessionId) };
@@ -119,19 +117,31 @@ export class GeekNativeLocation {
         this.stopWatch();
         this.listener = null;
         this.cached = null;
-        this.recentFix = null;
-        this.recentFixAt = 0;
+        if (typeof document !== "undefined")
+            document.removeEventListener("visibilitychange", this.onVisibility);
         this.cycle(JSON.stringify({ protocol: 1, kind: "reset" }));
+        this.engine.free?.();
     }
     pending = new Map();
-    remember(location) {
-        this.recentFix = location;
-        this.recentFixAt = Date.now();
+    syncFacts() {
+        return { provider: this.available() ? "available" : "unavailable" };
     }
-    freshFix() {
-        if (!this.recentFix || Date.now() - this.recentFixAt > 120_000)
-            return null;
-        return this.recentFix;
+    async deviceFacts() {
+        let permission = { status: "unknown", canAskAgain: true, precise: false };
+        const permissions = typeof navigator !== "undefined" ? navigator.permissions : undefined;
+        if (permissions?.query) {
+            try {
+                const status = await permissions.query({ name: "geolocation" });
+                if (status.state === "granted")
+                    permission = { status: "granted", canAskAgain: true, precise: true };
+                else if (status.state === "denied")
+                    permission = { status: "denied", canAskAgain: false, precise: false };
+            }
+            catch {
+                permission = { status: "unknown", canAskAgain: true, precise: false };
+            }
+        }
+        return { ...this.syncFacts(), permission };
     }
     stop(sessionId) {
         this.listener = null;
@@ -171,37 +181,62 @@ export class GeekNativeLocation {
                 }
                 geo.getCurrentPosition((position) => {
                     this.cached = fromPosition(position);
-                    this.cycle(JSON.stringify({ protocol: 1, kind: "permission_changed", requestId: action.requestId, status: "granted", canAskAgain: true, precise: action.accuracy === "high" }));
-                }, (error) => this.cycle(JSON.stringify({ protocol: 1, kind: "permission_changed", requestId: action.requestId, status: browserCode(error) === "permission_denied" ? "denied" : "denied", canAskAgain: true, precise: false })), positionOptions(action));
+                    this.cycle(JSON.stringify({ protocol: 1, kind: "permission_changed", requestId: action.requestId, status: "granted", canAskAgain: true, precise: action.precise === true }));
+                }, (error) => this.failPermission(action, error), positionOptions(action));
             }
             else if (action.op === "getCurrentLocation") {
-                const remembered = this.cached ?? this.freshFix();
-                this.cached = null;
-                if (remembered) {
-                    this.remember(remembered);
-                    this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, location: remembered }));
+                if (this.cached) {
+                    const location = this.cached;
+                    this.cached = null;
+                    this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, location }));
                     continue;
                 }
                 if (!geo || !this.available()) {
-                    this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, code: "provider_unavailable", message: "geolocation is unavailable" }));
+                    this.reportProvider("unavailable");
+                    this.finishCurrent(action, "provider_unavailable", "geolocation is unavailable");
                     continue;
                 }
                 geo.getCurrentPosition((position) => {
-                    const location = fromPosition(position);
-                    this.remember(location);
-                    this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, location }));
-                }, (error) => this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, code: browserCode(error), message: error.message })), positionOptions(action));
+                    this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, location: fromPosition(position) }));
+                }, (error) => this.failCurrent(action, error), positionOptions(action));
             }
             else if (action.op === "startLocationUpdates") {
                 if (!geo || !this.available())
                     return;
                 this.stopWatch();
-                this.watchId = geo.watchPosition((position) => this.cycle(JSON.stringify({ protocol: 1, kind: "location_received", sessionId: action.sessionId, generation: action.generation ?? 0, location: fromPosition(position) })), (error) => this.cycle(JSON.stringify({ protocol: 1, kind: "location_failed", sessionId: action.sessionId, generation: action.generation ?? 0, code: browserCode(error), message: error.message })), positionOptions(action));
+                this.watchId = geo.watchPosition((position) => this.cycle(JSON.stringify({ protocol: 1, kind: "location_received", sessionId: action.sessionId, generation: action.generation ?? 0, location: fromPosition(position) })), (error) => this.failWatch(action, error), positionOptions(action));
             }
             else if (action.op === "stopLocationUpdates") {
                 this.stopWatch();
             }
         }
+    }
+    reportProvider(status) {
+        this.cycle(JSON.stringify({ protocol: 1, kind: "provider_status_changed", status, nowMs: Date.now() }));
+    }
+    finishCurrent(action, code, message) {
+        this.cycle(JSON.stringify({ protocol: 1, kind: "current_location_result", requestId: action.requestId, generation: action.generation ?? 0, code, message, nowMs: Date.now() }));
+    }
+    failPermission(action, error) {
+        if (error.code === 1) {
+            this.cycle(JSON.stringify({ protocol: 1, kind: "permission_changed", requestId: action.requestId, status: "denied", canAskAgain: true, precise: false, nowMs: Date.now() }));
+            return;
+        }
+        if (error.code === 2)
+            this.reportProvider("unavailable");
+        this.finishCurrent(action, error.code === 3 ? "timeout" : "location_unavailable", error.message);
+    }
+    failCurrent(action, error) {
+        if (error.code === 2)
+            this.reportProvider("unavailable");
+        const code = error.code === 1 ? "permission_denied" : error.code === 3 ? "timeout" : "location_unavailable";
+        this.finishCurrent(action, code, error.message);
+    }
+    failWatch(action, error) {
+        if (error.code === 2)
+            this.reportProvider("unavailable");
+        const code = error.code === 1 ? "permission_denied" : error.code === 3 ? "timeout" : "location_unavailable";
+        this.cycle(JSON.stringify({ protocol: 1, kind: "location_failed", sessionId: action.sessionId, generation: action.generation ?? 0, code, message: error.message, nowMs: Date.now() }));
     }
     dispatch(events) {
         for (const event of events) {
@@ -223,9 +258,11 @@ export async function loadWasmEngine() {
     const init = wasm.default;
     if (typeof init === "function")
         await init();
+    const ptr = wasm.locationNew();
     return {
-        handle: (input) => wasm.locationHandle(input),
-        takeEvents: () => wasm.locationTakeEvents(),
-        reset: () => wasm.locationReset(),
+        handle: (input) => wasm.locationHandle(ptr, input),
+        takeEvents: () => wasm.locationTakeEvents(ptr),
+        reset: () => wasm.locationHandle(ptr, JSON.stringify({ protocol: 1, kind: "reset" })),
+        free: () => wasm.locationFree(ptr),
     };
 }

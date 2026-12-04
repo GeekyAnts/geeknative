@@ -1,5 +1,6 @@
 /* tslint:disable */
 /* eslint-disable */
-export function locationHandle(input: string): string;
-export function locationTakeEvents(): string;
-export function locationReset(): string;
+export function locationNew(): number;
+export function locationHandle(ptr: number, input: string): string;
+export function locationTakeEvents(ptr: number): string;
+export function locationFree(ptr: number): void;

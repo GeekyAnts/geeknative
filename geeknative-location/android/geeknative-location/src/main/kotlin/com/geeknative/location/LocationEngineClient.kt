@@ -131,6 +131,7 @@ internal class LocationEngineClient(
         }
         cycle(input("reset"))
         source.close()
+        bridge.close()
     }
 
     override fun onPermission(requestId: String, status: String, canAskAgain: Boolean, precise: Boolean) {
