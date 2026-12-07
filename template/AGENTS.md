@@ -99,7 +99,7 @@ Ask only when a wrong guess is expensive to undo: the data model, the navigation
 
 | Command | What it does |
 |---|---|
-| `make doctor` | Checks Xcode, the Android SDK, Java and Node (`make doctor FIX=1` installs what it can) |
+| `make doctor` | Checks the toolchains for the apps in contracts/app.json `platforms` (`make doctor FIX=1` installs what it can) |
 | `make gen` | Regenerates app code from contracts/ and compiles `logic/src/lib.rs` |
 | `make font FAMILY="Open Sans"` | Switches the typeface of every app in this project to a Google Fonts family (`FAMILY=system` for each platform's own) |
 | `make check` | Validates contracts, then builds and tests every app in contracts/app.json |

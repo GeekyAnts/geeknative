@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { create } from '../src/commands/create.js'
+import { create, doctorChecks } from '../src/commands/create.js'
 import { gen } from '../src/commands/gen.js'
 import { MANAGED_BLOCK_FILES, MANAGED_FILES } from '../src/lib/managed.js'
 import { PACKAGE_DIR, packageVersion } from '../src/lib/project.js'
@@ -106,8 +106,11 @@ test('create keeps only the selected apps', async () => {
   assert.doesNotMatch(readFileSync(path.join(dir, 'spec', 'features', 'home.md'), 'utf8'), /ios:|android:/)
   assert.match(readFileSync(path.join(dir, 'spec', 'parity.md'), 'utf8'), /\| Feature \| Web \|/)
   assert.doesNotMatch(readFileSync(path.join(dir, 'spec', 'parity.md'), 'utf8'), /\| iOS \|/)
-  assert.match(readFileSync(path.join(dir, 'README.md'), 'utf8'), /Native web apps/)
-  assert.doesNotMatch(readFileSync(path.join(dir, 'README.md'), 'utf8'), /make run-ios/)
+  const readme = readFileSync(path.join(dir, 'README.md'), 'utf8')
+  assert.match(readme, /Native web apps/)
+  assert.doesNotMatch(readme, /make run-ios/)
+  assert.match(readme, /`make doctor` checks Node\./)
+  assert.doesNotMatch(readme, /Android SDK|Xcode/)
   assert.doesNotThrow(() => gen(dir, { check: true, quiet: true }))
 })
 
@@ -118,7 +121,17 @@ test('create stores a pair of platforms in canonical order', async () => {
   assert.ok(!existsSync(path.join(dir, 'apps', 'web')))
   const pkg = readJson(path.join(dir, 'package.json'))
   assert.equal(pkg.workspaces, undefined)
-  assert.match(readFileSync(path.join(dir, 'README.md'), 'utf8'), /Native iOS and Android apps/)
+  const readme = readFileSync(path.join(dir, 'README.md'), 'utf8')
+  assert.match(readme, /Native iOS and Android apps/)
+  assert.match(readme, /`make doctor` checks Xcode, the Android SDK, Java and Node\./)
+})
+
+test('doctorChecks names only the toolchains for the selected apps', () => {
+  assert.equal(doctorChecks(['ios', 'web']), 'Xcode and Node')
+  assert.equal(doctorChecks(['web']), 'Node')
+  assert.equal(doctorChecks(['ios', 'android', 'web']), 'Xcode, the Android SDK and Node')
+  assert.equal(doctorChecks(['ios', 'android'], { java: true }), 'Xcode, the Android SDK, Java and Node')
+  assert.equal(doctorChecks(['android'], { java: true }), 'the Android SDK, Java and Node')
 })
 
 test('create rejects an unknown platform before writing anything', async () => {

@@ -104,7 +104,7 @@ export async function create(dir, { name, id, consistency, platforms, install = 
   log.info(`
 ${color.bold('Next steps')}
   cd ${dir}
-  make doctor          ${color.dim('# checks Xcode, the Android SDK and Node; FIX=1 installs what is missing')}
+  make doctor          ${color.dim(`# checks ${doctorChecks(chosenPlatforms)}; FIX=1 installs what is missing`)}
   make check           ${color.dim(`# builds and tests ${formatPlatformList(chosenPlatforms)}`)}
 
 Then open the folder in your coding agent (Claude Code, Codex, Cursor, Gemini CLI, ...)
@@ -171,6 +171,7 @@ function rewriteReadme(text, platforms) {
   let next = text
     .replace('Native iOS, Android and web apps', `Native ${list} apps`)
     .replace('builds and tests all three apps', `builds and tests ${list}`)
+    .replace('`make doctor` checks Xcode, the Android SDK, Java and Node.', `\`make doctor\` checks ${doctorChecks(platforms, { java: true })}.`)
     .replace('apps/ios, apps/android, apps/web | The three native apps', `${platforms.map((platform) => `apps/${platform}`).join(', ')} | The native apps`)
   /** @type {Record<import('../codegen/app.js').PlatformId, string>} */
   const runRows = {
@@ -208,6 +209,24 @@ function localDependency(root, link) {
   const source = snapshot.commit ? ` (${snapshot.branch ?? 'detached'} at ${snapshot.commit}${snapshot.dirty ? ', with uncommitted changes' : ''})` : ''
   log.ok('geeknative', `pinned to a snapshot of the local checkout${source}: .geeknative/${snapshot.file}`)
   return `file:.geeknative/${snapshot.file}`
+}
+
+/**
+ * Toolchains `make doctor` checks for these apps: Xcode, the Android SDK, then Node.
+ * Java is included only for the README, and only when Android is selected.
+ * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ * @param {{ java?: boolean }} [options]
+ */
+export function doctorChecks(platforms, { java = false } = {}) {
+  /** @type {string[]} */
+  const parts = []
+  if (platforms.includes('ios')) parts.push('Xcode')
+  if (platforms.includes('android')) parts.push('the Android SDK')
+  if (java && platforms.includes('android')) parts.push('Java')
+  parts.push('Node')
+  if (parts.length === 1) return parts[0]
+  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
 }
 
 /** @param {string} slug */
