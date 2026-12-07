@@ -10,7 +10,8 @@ export const PLATFORM_IDS = /** @type {const} */ (['ios', 'android', 'web'])
 /**
  * @typedef {'ios' | 'android' | 'web'} PlatformId
  * @typedef {'strict' | 'adapted'} ConsistencyLevel
- * @typedef {{ name: string, id: string, version: string, build: number, defaultLocale: string, consistency: ConsistencyLevel, platforms: PlatformId[] }} AppIdentity
+ * @typedef {'native' | 'shared'} LogicMode
+ * @typedef {{ name: string, id: string, version: string, build: number, defaultLocale: string, consistency: ConsistencyLevel, platforms: PlatformId[], logic: LogicMode }} AppIdentity
  * @typedef {{ path: string, content: string | Buffer }} Output
  */
 
@@ -47,7 +48,8 @@ export function validateApp(app) {
     throw new CliError(`${where} "consistency", when given, must be "strict" or "adapted".`)
   }
   const platforms = normalizePlatforms(app.platforms, where)
-  return { name: app.name.trim(), id: app.id, version: app.version, build: app.build, defaultLocale, consistency, platforms }
+  const logic = normalizeLogic(app.logic, where)
+  return { name: app.name.trim(), id: app.id, version: app.version, build: app.build, defaultLocale, consistency, platforms, logic }
 }
 
 /**
@@ -82,6 +84,27 @@ export function normalizePlatforms(value, where = 'contracts/app.json') {
 export function parsePlatformsFlag(text) {
   const parts = text.split(',').map((part) => part.trim()).filter(Boolean)
   return normalizePlatforms(parts, '--platforms')
+}
+
+/**
+ * A missing field means shared, so a project created before the field existed keeps its crate.
+ * @param {unknown} value
+ * @param {string} [where]
+ * @returns {LogicMode}
+ */
+export function normalizeLogic(value, where = 'contracts/app.json') {
+  if (value === undefined) return 'shared'
+  if (value !== 'native' && value !== 'shared') {
+    throw new CliError(`${where} "logic", when given, must be "native" or "shared".`)
+  }
+  return value
+}
+
+/** Parses `--logic native` or `--logic shared`. @param {string} text @returns {LogicMode} */
+export function parseLogicFlag(text) {
+  const value = text.trim()
+  if (value !== 'native' && value !== 'shared') throw new CliError('--logic must be "native" or "shared".')
+  return value
 }
 
 /** @param {AppIdentity} app @returns {Output[]} */

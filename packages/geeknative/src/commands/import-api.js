@@ -13,6 +13,9 @@ import { CliError, log } from '../lib/log.js'
  * @param {string | undefined} spec a file or a directory of task slices; omitted looks for openapi.json
  */
 export function importApi(root, spec) {
+  if (existsSync(path.join(root, 'contracts', 'app.json')) && readApp(root).logic === 'native') {
+    throw new CliError('import-api writes into logic/src, and this project uses "logic": "native".')
+  }
   if (!existsSync(path.join(root, 'logic', 'Cargo.toml'))) {
     throw new CliError('import-api writes into logic/src, and this project has no logic/ crate.')
   }
