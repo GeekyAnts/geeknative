@@ -8,7 +8,7 @@ The `geeknative` CLI is a dev dependency of every project. Inside a project you 
 ```text
 geeknative <command>
 
-  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --consistency <strict|adapted> --no-install --no-git
+  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --logic native|shared --consistency <strict|adapted> --no-install --no-git
   add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document
   gen                  Regenerate platform code from contracts/
@@ -28,7 +28,7 @@ geeknative <command>
 ## create
 
 ```sh
-npm create geeknative@latest <folder> -- [--name "My App"] [--id com.acme.myapp] [--platforms ios,web] [--consistency <strict|adapted>] [--no-install] [--no-git]
+npm create geeknative@latest <folder> -- [--name "My App"] [--id com.acme.myapp] [--platforms ios,web] [--logic native|shared] [--consistency <strict|adapted>] [--no-install] [--no-git]
 npx geeknative@latest create <folder> [options]
 ```
 
@@ -37,6 +37,7 @@ npx geeknative@latest create <folder> [options]
 | `--name` | The folder name in title case (`my-app` becomes "My App") | The app's display name |
 | `--id` | `com.example.<folder name without dashes>` | Bundle ID on iOS, application ID on Android |
 | `--platforms` | All three, or a checkbox prompt in a terminal | Comma-separated `ios`, `android`, and `web`. At least one. |
+| `--logic` | `native` outside a terminal, or a prompt in a terminal | `native` or `shared`. `native` keeps product state in each app and leaves out `logic/`. `shared` keeps the Rust crate. |
 | `--consistency` | `adapted` | Cross-platform consistency (`strict` or `adapted`) |
 | `--no-install` | | Skip `npm install` |
 | `--no-git` | | Skip `git init` and the first commit |
@@ -44,11 +45,13 @@ npx geeknative@latest create <folder> [options]
 
 In a terminal, with no `--platforms`, `create` asks which apps you will maintain. All three start selected. Up and down move the cursor, space toggles the highlighted app, and enter confirms. Any non-empty set is valid. Enter with nothing selected asks again. Ctrl-C exits without creating the folder. Scripts and CI are not a terminal, so they keep all three unless you pass `--platforms`.
 
+In a terminal, with no `--logic`, `create` then asks where product state lives. The cursor starts on "Separate on each app". Up and down move, and enter confirms. Ctrl-C exits without creating the folder. Scripts and CI get `native` unless you pass `--logic shared`.
+
 `create`:
 
-1. checks that the folder doesn't exist or is empty, and that the name, ID, and platform list are valid;
-2. copies the template, then removes `apps/<platform>` and that platform's agent for anything you did not select;
-3. writes the name, ID, consistency, and `platforms` to `contracts/app.json`, and the folder name to `package.json` (the web workspace is omitted when web is not selected);
+1. checks that the folder doesn't exist or is empty, and that the name, ID, platform list, and logic mode are valid;
+2. copies the template, then removes `apps/<platform>` and that platform's agent for anything you did not select. When `logic` is `native`, it also removes `logic/` and the Rust bindings, then copies a Settings starter into each app you kept;
+3. writes the name, ID, consistency, `platforms`, and `logic` to `contracts/app.json`, and the folder name to `package.json` (the web workspace is omitted when web is not selected);
 4. runs `gen` and `parity`, and writes `.geeknative/lock.json`;
 5. writes `apps/android/local.properties` when Android is selected and an Android SDK is found;
 6. runs `npm install`, then `git init` and a first commit (unless you passed `--no-install` or `--no-git`).
@@ -76,7 +79,7 @@ npx geeknative gen        # or: make gen
 
 Validates every contract, writes the generated files that changed, and deletes generated files that are no longer produced (for example, after removing a locale). It lists the files it changed. Invalid contracts fail with a message naming the file and field. See [Contracts](/docs/reference/contracts/).
 
-When the project has `logic/src/lib.rs`, `make gen` also publishes that public API to Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). `make gen ios` or `make gen android` also compiles that platform's native library. A gen that names only iOS or Android leaves the previous web glue in place.
+When `logic` is `shared` and the project has `logic/src/lib.rs`, `make gen` also publishes that public API to Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). A `native` project skips the crate even if `logic/` is still on disk. A `shared` project with no `logic/Cargo.toml` is told to restore it. `make gen ios` or `make gen android` also compiles that platform's native library. A gen that names only iOS or Android leaves the previous web glue in place.
 
 ## import-api
 
@@ -86,7 +89,7 @@ npx geeknative import-api ./api-slices/         # a directory of task files
 npx geeknative import-api                       # reads openapi.json, then contracts/openapi.json
 ```
 
-Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `logic/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `stories.rs`). A schema used by more than one module goes in `common.rs`. Each operation becomes a `pub async fn` that calls `sdk::http`. The command adds `pub mod api;` to `logic/src/lib.rs` when it is missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `apiBaseUrl` in `contracts/config.json` before a repository calls the function. The project needs a `logic/` crate. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
+Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `logic/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `stories.rs`). A schema used by more than one module goes in `common.rs`. Each operation becomes a `pub async fn` that calls `sdk::http`. The command adds `pub mod api;` to `logic/src/lib.rs` when it is missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `apiBaseUrl` in `contracts/config.json` before a repository calls the function. The project needs `"logic": "shared"` and a `logic/` crate. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
 
 Files built from `.env` (`AppSecrets.swift` and `AppSecrets.kt`) are always written, even by `check`, and are never compared, because they are not committed. If `.env` lacks a declared key, `gen` prints a warning.
 
