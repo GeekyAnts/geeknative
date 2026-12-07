@@ -3,7 +3,7 @@ import { Page } from '#/core/designsystem/Page'
 import { AppIdentity } from '#/generated/app'
 import { Appearance, appearanceId, appearanceOptions } from '#/generated/logic/logic'
 import { strings } from '#/generated/strings'
-import { useSettingsViewModel } from '#/generated/viewmodels/settings'
+import { useSettingsViewModel } from '#/features/settings/settingsViewModel'
 
 /** Contract copy for an appearance id. The choice itself comes from Rust. */
 function appearanceLabel(appearance: Appearance) {

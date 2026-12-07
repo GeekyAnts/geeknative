@@ -8,7 +8,6 @@ import app.generated.appearanceIsDark
 import app.generated.selectAppearance as selectAppearanceAction
 import app.generated.settingsLoad
 import app.generated.settingsReduce
-import app.generated.viewmodels.SettingsViewModel
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -1,6 +1,6 @@
 import { configureLiveLogicSdk, startRealtime } from '#/core/LogicSdk'
 import { LocalStorageSettingsRepository } from '#/features/settings/LocalStorageSettingsRepository'
-import type { SettingsRepository } from '#/generated/viewmodels/settings'
+import type { SettingsRepository } from '#/features/settings/settingsViewModel'
 
 /**
  * The app's dependencies, created once per router and shared through router context.

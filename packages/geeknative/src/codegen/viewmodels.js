@@ -43,17 +43,29 @@ import { OUT, assertIdentifier } from './util.js'
  * @param {Abi} abi
  * @returns {{ path: string, content: string }[]}
  */
+/**
+ * Feature folder for a store. iOS keeps the PascalCase prefix (`Settings`).
+ * Android and web lowercase it (`settings`).
+ * @param {StoreModel} store
+ */
+function featureDir(store) {
+  return store.feature.toLowerCase()
+}
+
 export function viewModelOutputs(abi) {
   const stores = storesFromAbi(abi)
   if (stores.length === 0) return []
   const header = `// ${logicBanner(sdkManifest().version)}\n`
   return [
-    ...stores.flatMap((store) => [
-      { path: `${OUT.iosGenerated}/viewmodels/${store.feature}ViewModel.swift`, content: header + swiftStore(store) },
-      { path: `${OUT.androidKotlin}/viewmodels/${store.feature}ViewModel.kt`, content: header + kotlinStore(store) },
-      { path: `${OUT.webGenerated}/viewmodels/${store.camelFeature}.ts`, content: header + typescriptStore(store) },
-    ]),
-    { path: `${OUT.webGenerated}/viewmodels/hydrated.ts`, content: header + hydrated() },
+    ...stores.flatMap((store) => {
+      const folder = featureDir(store)
+      return [
+        { path: `apps/ios/App/Features/${store.feature}/${store.feature}ViewModel.swift`, content: header + swiftStore(store) },
+        { path: `apps/android/app/src/main/kotlin/app/features/${folder}/${store.feature}ViewModel.kt`, content: header + kotlinStore(store, folder) },
+        { path: `apps/web/src/features/${folder}/${store.camelFeature}ViewModel.ts`, content: header + typescriptStore(store) },
+      ]
+    }),
+    { path: `${OUT.webGenerated}/hydrated.ts`, content: header + hydrated() },
   ]
 }
 
@@ -302,8 +314,11 @@ ${fields}${actions}
 `
 }
 
-/** @param {StoreModel} store */
-function kotlinStore(store) {
+/**
+ * @param {StoreModel} store
+ * @param {string} folder
+ */
+function kotlinStore(store, folder) {
   const uiFields = store.fields.map((field) => `    val ${field.camel}: ${typeName(field.ty, 'kotlin')},`).join('\n')
   const copy = store.fields.map((field) => `    ${field.camel} = state.${field.camel},`).join('\n')
   const reads = store.inputs.map((input) => `    val ${input.camel}: Flow<${typeName(input.ty, 'kotlin')}>`).join('\n')
@@ -370,7 +385,7 @@ ${arms}
 import kotlinx.coroutines.flow.first
 `
     : ''
-  return `package app.generated.viewmodels
+  return `package app.features.${folder}
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -512,7 +527,7 @@ ${locals}
 import { useRouteContext } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { ${typeImports.join(', ')} } from '#/generated/logic/logic'
-import { useHydrated } from '#/generated/viewmodels/hydrated'
+import { useHydrated } from '#/generated/hydrated'
 
 /** Stores the raw values ${store.feature} effects name. Implementations stay in the app. */
 export interface ${store.feature}Repository {

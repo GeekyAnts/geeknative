@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { AppIdentity } from '#/generated/app'
 import { Appearance, appearanceId, appearanceIsDark, selectAppearance, settingsLoad } from '#/generated/logic/logic'
 import { strings } from '#/generated/strings'
-import { performSettingsAction, settingsStoredQuery } from '#/generated/viewmodels/settings'
+import { performSettingsAction, settingsStoredQuery } from '#/features/settings/settingsViewModel'
 import { LocalStorageSettingsRepository } from './LocalStorageSettingsRepository'
 
 function memoryStorage() {

@@ -1,4 +1,4 @@
-import type { SettingsRepository } from '#/generated/viewmodels/settings'
+import type { SettingsRepository } from '#/features/settings/settingsViewModel'
 
 /** Storage key for the appearance id, shared with the iOS and Android apps. */
 export const APPEARANCE_STORAGE_KEY = 'settings.appearance'
