@@ -42,7 +42,10 @@ export async function create(dir, { name, id, consistency, platforms, logic, ins
   log.step('create', `${appName} (${appId}) in ${dir}`)
   copyTemplate(templateDir(), root)
   omitPlatforms(root, chosenPlatforms)
-  if (chosenLogic === 'native') omitSharedLogic(root)
+  if (chosenLogic === 'native') {
+    omitSharedLogic(root)
+    omitPlatforms(root, chosenPlatforms)
+  }
 
   // App identity: the one place the name and ID live. Everything else is generated from it.
   const appFile = path.join(root, 'contracts', 'app.json')
@@ -120,11 +123,10 @@ and describe the app you want. AGENTS.md tells it how to build it for ${formatPl
 const AGENT_FILES = { ios: 'ios-engineer.md', android: 'android-engineer.md', web: 'web-engineer.md' }
 
 /**
- * Drops app folders, platform agents and their Claude hooks for apps the project will not maintain.
+ * Drops the crate, then overlays the native Settings starter.
+ * The starter tree has every app, so the caller drops omitted apps again afterwards.
  * @param {string} root
- * @param {import('../codegen/app.js').PlatformId[]} platforms
  */
-/** Rust bindings and the crate. A native project implements each view model itself. @param {string} root */
 function omitSharedLogic(root) {
   rmSync(path.join(root, 'logic'), { recursive: true, force: true })
   for (const file of [
@@ -133,8 +135,10 @@ function omitSharedLogic(root) {
     'apps/ios/App/Generated/LogicFFI.h',
     'apps/ios/App/Generated/LogicFFI.modulemap',
     'apps/ios/App/Core/LogicSdk.swift',
+    'apps/ios/App/Core/LogicRealtime.swift',
     'apps/android/app/src/main/kotlin/app/generated/Logic.kt',
     'apps/android/app/src/main/kotlin/app/core/LogicSdk.kt',
+    'apps/android/app/src/main/kotlin/app/core/LogicRealtime.kt',
   ]) {
     rmSync(path.join(root, file), { force: true })
   }
@@ -157,6 +161,11 @@ function stripLogicLink(file) {
   writeFileSync(file, next.endsWith('\n') ? next : `${next}\n`)
 }
 
+/**
+ * Drops app folders, platform agents and their Claude hooks for apps the project will not maintain.
+ * @param {string} root
+ * @param {import('../codegen/app.js').PlatformId[]} platforms
+ */
 function omitPlatforms(root, platforms) {
   for (const platform of PLATFORM_IDS) {
     if (platforms.includes(platform)) continue
