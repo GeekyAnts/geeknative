@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { gen } from '../src/commands/gen.js'
@@ -7,7 +7,7 @@ import { cacheTargetDir } from '../src/logic/build.js'
 import { withBanner } from '../src/logic/layout.js'
 import { sdkManifest } from '../src/logic/manifest.js'
 import { orchestrate } from '../src/logic/orchestrate.js'
-import { TEMPLATE, tempProject } from './helpers.js'
+import { editJson, TEMPLATE, tempProject } from './helpers.js'
 
 test('banner is a single leading comment', () => {
   const once = withBanner('package app.generated\n')
@@ -36,12 +36,26 @@ test('gen skips Rust when the project has no logic crate', () => {
   assert.throws(() => orchestrate(dir, { platforms: ['desktop'] }), /Unknown gen platform/)
 })
 
+test('gen refuses shared logic when the crate is missing', () => {
+  const dir = tempProject()
+  editJson(path.join(dir, 'contracts', 'app.json'), (app) => { app.logic = 'shared' })
+  assert.throws(() => orchestrate(dir), /logic\/Cargo.toml is missing/)
+})
+
+test('gen skips Rust when logic is native even if the crate is on disk', () => {
+  const dir = tempProject()
+  mkdirSync(path.join(dir, 'logic'), { recursive: true })
+  writeFileSync(path.join(dir, 'logic', 'Cargo.toml'), '[package]\nname = "logic"\n')
+  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [] })
+})
+
 test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crates', { timeout: 300_000 }, () => {
   const dir = tempProject()
   cpSync(path.join(TEMPLATE, 'logic'), path.join(dir, 'logic'), {
     recursive: true,
     filter: (src) => !src.split(path.sep).includes('target'),
   })
+  editJson(path.join(dir, 'contracts', 'app.json'), (app) => { app.logic = 'shared' })
   // Reuse dependency builds from the template crate's cache. The copied crate itself still compiles.
   const previous = process.env.CARGO_TARGET_DIR
   process.env.CARGO_TARGET_DIR = cacheTargetDir(TEMPLATE)
@@ -149,6 +163,7 @@ test('gen names the item when a signature cannot cross the boundary', { timeout:
     recursive: true,
     filter: (src) => !src.split(path.sep).includes('target'),
   })
+  editJson(path.join(dir, 'contracts', 'app.json'), (app) => { app.logic = 'shared' })
   writeFileSync(path.join(dir, 'logic', 'src', 'lib.rs'), `use std::collections::HashMap;
 
 pub fn scores(values: HashMap<String, i32>) -> i32 {

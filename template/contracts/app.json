@@ -6,6 +6,7 @@
   "defaultLocale": "en",
   "consistency": "adapted",
   "platforms": ["ios", "android", "web"],
+  "logic": "shared",
   "orientation": "default",
   "userInterfaceStyle": "automatic",
   "icon": {

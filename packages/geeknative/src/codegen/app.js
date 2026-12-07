@@ -11,6 +11,7 @@ export const PLATFORM_IDS = /** @type {const} */ (['ios', 'android', 'web'])
 /**
  * @typedef {'ios' | 'android' | 'web'} PlatformId
  * @typedef {'strict' | 'adapted'} ConsistencyLevel
+ * @typedef {'native' | 'shared'} LogicMode
  * @typedef {'default' | 'portrait' | 'landscape'} Orientation
  * @typedef {'automatic' | 'light' | 'dark'} UserInterfaceStyle
  * @typedef {'contain' | 'cover'} SplashResizeMode
@@ -77,6 +78,7 @@ export const PLATFORM_IDS = /** @type {const} */ (['ios', 'android', 'web'])
  *     manifest: boolean,
  *   },
  *   platforms: PlatformId[],
+ *   logic: LogicMode,
  * }} AppIdentity
  * @typedef {{ path: string, content: string | Buffer }} Output
  */
@@ -91,7 +93,7 @@ const WEB_PATH = /^\/[^\s]*$/
 
 const TOP_KEYS = new Set([
   'name', 'id', 'version', 'build', 'defaultLocale', 'consistency', 'description', 'scheme',
-  'orientation', 'userInterfaceStyle', 'splash', 'icon', 'ios', 'android', 'web', 'platforms',
+  'orientation', 'userInterfaceStyle', 'splash', 'icon', 'ios', 'android', 'web', 'platforms', 'logic',
 ])
 
 /** @param {string} root @returns {AppIdentity} */
@@ -142,6 +144,7 @@ export function validateApp(app) {
     throw new CliError(`${WHERE} "userInterfaceStyle" sets UIUserInterfaceStyle. Remove that key from "ios"."infoPlist".`)
   }
   const platforms = normalizePlatforms(app.platforms, WHERE)
+  const logic = normalizeLogic(app.logic, WHERE)
   return {
     name,
     id,
@@ -159,6 +162,7 @@ export function validateApp(app) {
     android,
     web,
     platforms,
+    logic,
   }
 }
 
@@ -194,6 +198,27 @@ export function normalizePlatforms(value, where = 'contracts/app.json') {
 export function parsePlatformsFlag(text) {
   const parts = text.split(',').map((part) => part.trim()).filter(Boolean)
   return normalizePlatforms(parts, '--platforms')
+}
+
+/**
+ * A missing field means shared, so a project created before the field existed keeps its crate.
+ * @param {unknown} value
+ * @param {string} [where]
+ * @returns {LogicMode}
+ */
+export function normalizeLogic(value, where = 'contracts/app.json') {
+  if (value === undefined) return 'shared'
+  if (value !== 'native' && value !== 'shared') {
+    throw new CliError(`${where} "logic", when given, must be "native" or "shared".`)
+  }
+  return value
+}
+
+/** Parses `--logic native` or `--logic shared`. @param {string} text @returns {LogicMode} */
+export function parseLogicFlag(text) {
+  const value = text.trim()
+  if (value !== 'native' && value !== 'shared') throw new CliError('--logic must be "native" or "shared".')
+  return value
 }
 
 /** @param {Record<string, unknown>} value @param {Set<string>} allowed @param {string} where */
