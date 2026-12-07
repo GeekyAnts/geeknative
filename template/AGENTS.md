@@ -1,11 +1,11 @@
 <!-- geeknative:begin (managed by geeknative: replaced on upgrade. Add your own rules under "Project rules" at the end.) -->
 # How to work in this repo
 
-This repo is **one product, built three times, natively**: iOS (SwiftUI), Android (Kotlin + Jetpack Compose) and web (React + TanStack Start). Screens, navigation chrome, and storage stay in each app. Product state lives in `logic/src/<name>.rs`, re-exported from `logic/src/lib.rs`: a pure `load` and `reduce` the view models render and apply, without deciding transitions themselves. The apps stay in step because every change goes through shared docs and contracts first.
+This repo is **one product, built natively** for the apps in `contracts/app.json` `platforms`: iOS (SwiftUI), Android (Kotlin + Jetpack Compose) and web (React + TanStack Start). A project keeps one, two, or all three. Screens, navigation chrome, and storage stay in each app. Product state lives in `logic/src/<name>.rs`, re-exported from `logic/src/lib.rs`: a pure `load` and `reduce` the view models render and apply, without deciding transitions themselves. The apps stay in step because every change goes through shared docs and contracts first, and you keep every platform in that list in step.
 
-## 1. Every request is for all three apps
+## 1. Every request is for every platform in this project
 
-Unless the user names a platform ("on Android, ...") or the spec marks something as platform-only, a request is done only when iOS, Android **and** web all do it. Whether `n/a` is allowed, whether a feature may ship on one platform first, and how far layouts may diverge are the project's `consistency` in contracts/app.json. See Consistency below.
+Read `platforms` from contracts/app.json (`ios`, `android`, `web`; missing means all three). Unless the user names a platform ("on Android, ...") or the spec marks something as platform-only, a request is done only when every platform in that list does it. Do not add an app the list leaves out. Whether `n/a` is allowed, whether a feature may ship on one platform first, and how far layouts may diverge are the project's `consistency` in contracts/app.json. See Consistency below.
 
 ## Consistency
 
@@ -48,11 +48,11 @@ Before changing anything, decide what kind of request it is. State it as the fir
 | How each feature behaves, with acceptance criteria | `spec/features/<id>.md` (start from .geeknative/templates/feature.md) |
 | Screens and routes | spec/navigation.md |
 | Decisions and assumptions, dated | spec/decisions.md |
-| App name, ID, version and consistency | contracts/app.json |
+| App name, ID, version, consistency, and which apps this project maintains | contracts/app.json |
 | Backend URLs, feature flags and other per-environment settings | contracts/config.json |
 | Secret keys (names only; values live in .env and are never committed) | contracts/config.json `secrets` |
 | Colors, spacing, radii, icon sizes and type | contracts/tokens.json |
-| The typeface, one for all three apps | contracts/tokens.json `font`, with the files in contracts/fonts (`make font FAMILY=...`) |
+| The typeface, one for every app in this project | contracts/tokens.json `font`, with the files in contracts/fonts (`make font FAMILY=...`) |
 | All user-facing text | `contracts/strings/<locale>.json` |
 | Shared business rules, models, and HTTP calls | A feature's rules live in `logic/src/<name>.rs`, re-exported from `logic/src/lib.rs` (`mod <name>; pub use <name>::*`). A dropped OpenAPI document is imported with `geeknative import-api <file>`, which writes `logic/src/api/<segment>.rs` (`sdk::http`) and `pub mod api;` in `logic/src/lib.rs`. The server address is `apiBaseUrl` in `contracts/config.json`. The geeknative-logic SDK owns the bridge. `make gen` writes the bridges, the bindings, and each store's view model and repository interface beside that feature's screen. Do not add `ffi.rs`, `wasm.rs`, or edit `glue.rs` or a generated view model. |
 | Icons (Lucide names, or your own SVGs in contracts/icons) | contracts/icons.json |
@@ -67,14 +67,14 @@ Before changing anything, decide what kind of request it is. State it as the fir
 3. **Implement on each platform.** Before editing under `apps/<platform>/`, read `apps/<platform>/AGENTS.md`.
    - If you can run sub-agents in parallel, give each platform its own, with the spec path, the acceptance criteria IDs and what changed in contracts/. Only you, the lead, edit `spec/`, `contracts/`, PRODUCT.md and DESIGN.md; platform agents report gaps back to you.
    - Otherwise, do the platforms one after another.
-4. **Verify** with `make check-ios`, `make check-android` and `make check-web` (or `make check` for everything). Fix until they pass. Each one also lints that app's code: user-facing text written in code, test IDs no spec lists, and centered screen titles.
+4. **Verify** with `make check-<platform>` for each platform in contracts/app.json (or `make check` for all of them). Fix until they pass. Each one also lints that app's code: user-facing text written in code, test IDs no spec lists, and centered screen titles.
 5. **Record** each platform's status in the feature's front matter, then run `make parity`.
 6. **Report** one line per platform (done, partial or skipped, and why), the checks you ran, and any assumptions you made.
 
 ## 5. Keeping the apps aligned
 
 - **Build from the spec, not by porting.** Don't translate another app's code. If you had to read another app's code to know how something should behave, the spec has a gap: fix the spec first.
-- **Same names everywhere.** A feature `notes` is `NotesScreen`, `NotesViewModel` and `NotesRepository` in every app. `make gen` writes the view model and the repository interface from `NotesStore`. The screen and the repository implementation live in each app's notes feature folder.
+- **Same names everywhere.** A feature `notes` is `NotesScreen`, `NotesViewModel` and `NotesRepository` in every app, in each app's notes feature folder. `make gen` writes the view model and the repository interface from `NotesStore`. The screen and the repository implementation live in that folder. One search finds each app.
 - **Same IDs everywhere.** Test IDs (`notes.addButton`), storage keys and stored values match across apps.
 - **Tests name acceptance criteria.** Put the ID (for example `AC-notes-2`) in each test's name, so `make parity` can show coverage.
 - **Native, not identical.** Features, flows, data, copy and brand match. Navigation chrome, controls, gestures and system conventions follow each platform. DESIGN.md says which is which. How far layouts may diverge is Consistency above.
@@ -101,8 +101,8 @@ Ask only when a wrong guess is expensive to undo: the data model, the navigation
 |---|---|
 | `make doctor` | Checks Xcode, the Android SDK, Java and Node (`make doctor FIX=1` installs what it can) |
 | `make gen` | Regenerates app code from contracts/ and compiles `logic/src/lib.rs` |
-| `make font FAMILY="Open Sans"` | Switches the typeface of all three apps to a Google Fonts family (`FAMILY=system` for each platform's own) |
-| `make check` | Validates contracts, then builds and tests all three apps |
+| `make font FAMILY="Open Sans"` | Switches the typeface of every app in this project to a Google Fonts family (`FAMILY=system` for each platform's own) |
+| `make check` | Validates contracts, then builds and tests every app in contracts/app.json |
 | `make check-ios`, `make check-android`, `make check-web` | One app; full logs go to .geeknative/logs/ |
 | `make run-ios`, `make run-android`, `make run-web` | Builds and launches one app |
 | `make run-all` | Starts the web dev server and launches iOS or Android from the same terminal (`r` rebuilds native apps; it is not live reload) |

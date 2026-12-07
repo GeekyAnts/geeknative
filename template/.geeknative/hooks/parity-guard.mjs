@@ -1,9 +1,9 @@
 // Claude Code Stop hook (managed by geeknative).
-// If the uncommitted changes touch some apps but not the others, remind the agent once,
-// since requests apply to all three apps unless they're platform-specific.
+// If the uncommitted changes touch some apps but not the others, remind the agent once.
+// "The others" are the platforms in contracts/app.json, not a fixed set of three.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 let input = ''
@@ -25,8 +25,9 @@ const changed = [...tracked.stdout.split('\n'), ...untracked.stdout.split('\n')]
   .sort()
 
 const names = { ios: 'iOS', android: 'Android', web: 'web' }
-const touched = Object.keys(names).filter((p) => changed.some((file) => file.startsWith(`apps/${p}/`)))
-if (touched.length === 0 || touched.length === 3) process.exit(0)
+const platforms = projectPlatforms(root)
+const touched = platforms.filter((p) => changed.some((file) => file.startsWith(`apps/${p}/`)))
+if (touched.length === 0 || touched.length === platforms.length) process.exit(0)
 
 // Remind only once per set of changes.
 const fingerprint = createHash('sha1').update(changed.join('\n')).digest('hex')
@@ -38,7 +39,7 @@ try {
 if (last === fingerprint) process.exit(0)
 writeFileSync(stateFile, fingerprint)
 
-const missing = Object.keys(names).filter((p) => !touched.includes(p))
+const missing = platforms.filter((p) => !touched.includes(p))
 const list = (/** @type {string[]} */ platforms) =>
   platforms.map((p) => names[/** @type {keyof typeof names} */ (p)]).join(' and ')
 console.error(
@@ -47,3 +48,18 @@ console.error(
     "If it's intentionally platform-specific, say so in your report and note it in the spec's Platform notes. Then finish.",
 )
 process.exit(2)
+
+/** Platforms this project maintains. Missing or invalid means all three. @param {string} root */
+function projectPlatforms(root) {
+  const ids = ['ios', 'android', 'web']
+  const file = path.join(root, 'contracts', 'app.json')
+  if (!existsSync(file)) return ids
+  try {
+    const app = JSON.parse(readFileSync(file, 'utf8'))
+    if (!Array.isArray(app.platforms) || !app.platforms.length) return ids
+    if (app.platforms.some((/** @type {string} */ platform) => !ids.includes(platform))) return ids
+    return ids.filter((platform) => app.platforms.includes(platform))
+  } catch {
+    return ids
+  }
+}

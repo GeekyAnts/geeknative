@@ -39,7 +39,7 @@ upgrade: ## Replace framework files from the installed geeknative (DRY_RUN=1, FO
 migrate: ## Apply pending project-owned migrations (DRY_RUN=1)
 	@$(GEEKNATIVE) migrate $(if $(DRY_RUN),--dry-run)
 
-check: ## Validate contracts, then build and test all three apps
+check: ## Validate contracts, then build and test every app in this project
 	@$(ENV_PREFIX)$(GEEKNATIVE) check all
 
 check-contracts: ## Validate contracts and check generated code is current
