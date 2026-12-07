@@ -39,7 +39,7 @@ export function generateAll(root) {
     app.icon.favicon,
     app.splash.image,
   ].filter((file) => Boolean(file))
-  const includeLogic = existsSync(path.join(root, 'logic', 'Cargo.toml'))
+  const includeLogic = app.logic === 'shared' && existsSync(path.join(root, 'logic', 'Cargo.toml'))
   const outputs = [
     ...appOutputs(app, root),
     ...tokenOutputs(readTokens(root)),
