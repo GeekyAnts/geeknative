@@ -60,6 +60,7 @@ test('create derives the name and ID from the folder name', async () => {
   assert.equal(app.name, 'My Cool App')
   assert.equal(app.id, 'com.example.mycoolapp')
   assert.equal(app.consistency, 'adapted')
+  assert.deepEqual(app.platforms, ['ios', 'android', 'web'])
 })
 
 test('create refuses a folder that is not empty', async () => {
@@ -80,7 +81,50 @@ test('create respects --consistency and records the decision', async () => {
   const app = readJson(path.join(dir, 'contracts', 'app.json'))
   assert.equal(app.consistency, 'strict')
   const decisions = readFileSync(path.join(dir, 'spec', 'decisions.md'), 'utf8')
-  assert.match(decisions, /## \d{4}-\d{2}-\d{2}: Cross-platform consistency\n\nConfigured as \*\*strict\*\*: same features, screens and behavior on every platform, with native controls\.\n$/)
+  assert.match(decisions, /## \d{4}-\d{2}-\d{2}: Cross-platform consistency\n\nConfigured as \*\*strict\*\*: same features, screens and behavior on every platform, with native controls\.\n/)
+  assert.match(decisions, /## \d{4}-\d{2}-\d{2}: Platforms\n\nMaintaining \*\*iOS, Android and web\*\*\.\n$/)
+})
+
+test('create keeps only the selected apps', async () => {
+  const dir = path.join(tempDir(), 'web-only')
+  await create(dir, { platforms: ['web'], install: false, git: false })
+
+  assert.ok(existsSync(path.join(dir, 'apps', 'web')))
+  assert.ok(!existsSync(path.join(dir, 'apps', 'ios')))
+  assert.ok(!existsSync(path.join(dir, 'apps', 'android')))
+  assert.ok(!existsSync(path.join(dir, '.claude', 'agents', 'ios-engineer.md')))
+  assert.ok(existsSync(path.join(dir, '.claude', 'agents', 'web-engineer.md')))
+  const settings = readJson(path.join(dir, '.claude', 'settings.json'))
+  const matchers = settings.hooks.SubagentStart.map((/** @type {{ matcher: string }} */ hook) => hook.matcher)
+  assert.deepEqual(matchers, ['web-engineer'])
+
+  const pkg = readJson(path.join(dir, 'package.json'))
+  assert.deepEqual(pkg.workspaces, ['apps/web'])
+  assert.equal(pkg.scripts.dev, 'npm run dev --workspace apps/web')
+  assert.deepEqual(readJson(path.join(dir, 'contracts', 'app.json')).platforms, ['web'])
+  assert.match(readFileSync(path.join(dir, 'spec', 'features', 'home.md'), 'utf8'), /status:\n  web: done\n/)
+  assert.doesNotMatch(readFileSync(path.join(dir, 'spec', 'features', 'home.md'), 'utf8'), /ios:|android:/)
+  assert.match(readFileSync(path.join(dir, 'spec', 'parity.md'), 'utf8'), /\| Feature \| Web \|/)
+  assert.doesNotMatch(readFileSync(path.join(dir, 'spec', 'parity.md'), 'utf8'), /\| iOS \|/)
+  assert.match(readFileSync(path.join(dir, 'README.md'), 'utf8'), /Native web apps/)
+  assert.doesNotMatch(readFileSync(path.join(dir, 'README.md'), 'utf8'), /make run-ios/)
+  assert.doesNotThrow(() => gen(dir, { check: true, quiet: true }))
+})
+
+test('create stores a pair of platforms in canonical order', async () => {
+  const dir = path.join(tempDir(), 'mobile')
+  await create(dir, { platforms: ['android', 'ios'], install: false, git: false })
+  assert.deepEqual(readJson(path.join(dir, 'contracts', 'app.json')).platforms, ['ios', 'android'])
+  assert.ok(!existsSync(path.join(dir, 'apps', 'web')))
+  const pkg = readJson(path.join(dir, 'package.json'))
+  assert.equal(pkg.workspaces, undefined)
+  assert.match(readFileSync(path.join(dir, 'README.md'), 'utf8'), /Native iOS and Android apps/)
+})
+
+test('create rejects an unknown platform before writing anything', async () => {
+  const dir = path.join(tempDir(), 'bad-platforms')
+  await assert.rejects(create(dir, { platforms: /** @type {any} */ (['desktop']), install: false, git: false }), /"platforms" has "desktop"/)
+  assert.ok(!existsSync(dir))
 })
 
 test('create rejects an invalid consistency level before writing anything', async () => {

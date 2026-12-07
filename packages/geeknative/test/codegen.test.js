@@ -43,6 +43,16 @@ test('every app gets its generated files', () => {
   }
 })
 
+test('generation skips apps the project does not maintain', () => {
+  const dir = tempProject()
+  editJson(path.join(dir, 'contracts', 'app.json'), (app) => {
+    app.platforms = ['ios']
+  })
+  const paths = generate(dir).map((output) => output.path)
+  assert.ok(paths.some((file) => file.startsWith('apps/ios/')))
+  assert.ok(!paths.some((file) => file.startsWith('apps/android/') || file.startsWith('apps/web/')))
+})
+
 test('app identity reaches every platform', () => {
   const dir = tempProject()
   editJson(path.join(dir, 'contracts', 'app.json'), (app) => {

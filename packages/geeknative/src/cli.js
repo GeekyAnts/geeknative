@@ -13,13 +13,15 @@ import { run } from './commands/run.js'
 import { migrate } from './commands/migrate.js'
 import { upgrade } from './commands/upgrade.js'
 import { CliError, color } from './lib/log.js'
+import { parsePlatformsFlag } from './codegen/app.js'
+import { promptPlatforms } from './lib/platform-prompt.js'
 import { findProjectRoot, packageVersion } from './lib/project.js'
 
 const HELP = `${color.bold('geeknative')}: one prompt, three native apps (SwiftUI, Jetpack Compose, TanStack Start)
 
 Usage: geeknative <command>
 
-  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --consistency <strict|adapted> --no-install --no-git
+  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --consistency <strict|adapted> --no-install --no-git
                        (from a geeknative checkout, --link follows the checkout instead of pinning a snapshot)
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
                        With no path, reads openapi.json or contracts/openapi.json. Then run gen.
@@ -49,6 +51,7 @@ export async function main(argv) {
       name: { type: 'string' },
       id: { type: 'string' },
       consistency: { type: 'string' },
+      platforms: { type: 'string' },
       'no-install': { type: 'boolean' },
       'no-git': { type: 'boolean' },
       link: { type: 'boolean' },
@@ -68,15 +71,23 @@ export async function main(argv) {
   if (values.help || !command || command === 'help') return console.log(HELP)
 
   switch (command) {
-    case 'create':
+    case 'create': {
+      // A terminal with no flag gets the checkbox prompt. Scripts and CI keep all three.
+      const platforms = values.platforms !== undefined
+        ? parsePlatformsFlag(values.platforms)
+        : process.stdin.isTTY
+          ? await promptPlatforms()
+          : undefined
       return create(rest[0], {
         name: values.name,
         id: values.id,
         consistency: values.consistency,
+        platforms,
         install: !values['no-install'],
         git: !values['no-git'],
         link: values.link,
       })
+    }
     case 'import-api':
       return importApi(findProjectRoot(), rest[0])
     case 'gen': {
