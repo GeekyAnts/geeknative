@@ -5,6 +5,7 @@
   "build": 1,
   "defaultLocale": "en",
   "consistency": "adapted",
+  "platforms": ["ios", "android", "web"],
   "orientation": "default",
   "userInterfaceStyle": "automatic",
   "icon": {

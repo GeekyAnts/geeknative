@@ -5,7 +5,11 @@ import { readJson } from '../lib/fsutil.js'
 import { CliError } from '../lib/log.js'
 import { banner, kotlinString, OUT, swiftString, xcodeJson } from './util.js'
 
+/** Known apps, in the order contracts and commands store them. */
+export const PLATFORM_IDS = /** @type {const} */ (['ios', 'android', 'web'])
+
 /**
+ * @typedef {'ios' | 'android' | 'web'} PlatformId
  * @typedef {'strict' | 'adapted'} ConsistencyLevel
  * @typedef {'default' | 'portrait' | 'landscape'} Orientation
  * @typedef {'automatic' | 'light' | 'dark'} UserInterfaceStyle
@@ -72,6 +76,7 @@ import { banner, kotlinString, OUT, swiftString, xcodeJson } from './util.js'
  *     dir: 'auto' | 'ltr' | 'rtl' | null,
  *     manifest: boolean,
  *   },
+ *   platforms: PlatformId[],
  * }} AppIdentity
  * @typedef {{ path: string, content: string | Buffer }} Output
  */
@@ -86,7 +91,7 @@ const WEB_PATH = /^\/[^\s]*$/
 
 const TOP_KEYS = new Set([
   'name', 'id', 'version', 'build', 'defaultLocale', 'consistency', 'description', 'scheme',
-  'orientation', 'userInterfaceStyle', 'splash', 'icon', 'ios', 'android', 'web',
+  'orientation', 'userInterfaceStyle', 'splash', 'icon', 'ios', 'android', 'web', 'platforms',
 ])
 
 /** @param {string} root @returns {AppIdentity} */
@@ -136,6 +141,7 @@ export function validateApp(app) {
   if (userInterfaceStyle !== 'automatic' && Object.hasOwn(ios.infoPlist, 'UIUserInterfaceStyle')) {
     throw new CliError(`${WHERE} "userInterfaceStyle" sets UIUserInterfaceStyle. Remove that key from "ios"."infoPlist".`)
   }
+  const platforms = normalizePlatforms(app.platforms, WHERE)
   return {
     name,
     id,
@@ -152,7 +158,42 @@ export function validateApp(app) {
     ios,
     android,
     web,
+    platforms,
   }
+}
+
+/**
+ * Checks a platform list and returns it in canonical order.
+ * A missing list means all three, so projects created before the field existed stay unchanged.
+ * @param {unknown} value
+ * @param {string} [where]
+ * @returns {PlatformId[]}
+ */
+export function normalizePlatforms(value, where = 'contracts/app.json') {
+  if (value === undefined) return [...PLATFORM_IDS]
+  if (!Array.isArray(value) || value.some((platform) => typeof platform !== 'string')) {
+    throw new CliError(`${where} "platforms" must be a list of "ios", "android" and "web", with at least one.`)
+  }
+  const unknown = value.filter((platform) => !PLATFORM_IDS.includes(/** @type {PlatformId} */ (platform)))
+  if (unknown.length) {
+    throw new CliError(`${where} "platforms" has ${unknown.map((platform) => JSON.stringify(platform)).join(', ')}. Use "ios", "android" and "web".`)
+  }
+  const platforms = PLATFORM_IDS.filter((platform) => value.includes(platform))
+  if (!platforms.length) throw new CliError(`${where} "platforms" must include at least one of "ios", "android" and "web".`)
+  if (platforms.length !== value.length) {
+    throw new CliError(`${where} "platforms" lists a platform more than once.`)
+  }
+  return [...platforms]
+}
+
+/**
+ * Parses `--platforms ios,web`.
+ * @param {string} text
+ * @returns {PlatformId[]}
+ */
+export function parsePlatformsFlag(text) {
+  const parts = text.split(',').map((part) => part.trim()).filter(Boolean)
+  return normalizePlatforms(parts, '--platforms')
 }
 
 /** @param {Record<string, unknown>} value @param {Set<string>} allowed @param {string} where */
