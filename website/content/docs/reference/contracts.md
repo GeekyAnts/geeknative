@@ -15,6 +15,7 @@ description: The format of every file in contracts/, its validation rules, and t
   "build": 1,
   "defaultLocale": "en",
   "consistency": "adapted",
+  "platforms": ["ios", "android", "web"],
   "orientation": "default",
   "userInterfaceStyle": "automatic",
   "icon": {
@@ -50,7 +51,8 @@ description: The format of every file in contracts/, its validation rules, and t
 | `version` | Like `1.0.0` | iOS marketing version, Android `versionName` |
 | `build` | A whole number, 1 or more | iOS build number and Android `versionCode`, unless a platform override is set |
 | `defaultLocale` | A language code like `en` or `pt-BR`; defaults to `en` | The source locale for strings, and the web document language unless `web.lang` is set |
-| `consistency` | `"strict"` or `"adapted"`; defaults to `"adapted"` | How closely the three apps must match. `strict`: same features, screens and behavior, no `n/a`, native controls. `adapted`: same flows, data, copy and brand; `n/a` is allowed. See AGENTS.md, Consistency. |
+| `consistency` | `"strict"` or `"adapted"`; defaults to `"adapted"` | How closely the apps in `platforms` must match. `strict`: same features, screens and behavior, no `n/a`, native controls. `adapted`: same flows, data, copy and brand; `n/a` is allowed. See AGENTS.md, Consistency. |
+| `platforms` | `"ios"`, `"android"`, and `"web"`, at least one; defaults to all three | Which apps this project maintains. `make gen` writes code only for these, and `make check` builds only these. Set at `geeknative create`. |
 | `description` | Optional single line | `AppIdentity.description`. The web meta description, unless `web.description` is set |
 | `scheme` | Optional URL scheme, or a list of them, like `"myapp"` | iOS URL type and an Android `VIEW` intent filter |
 | `orientation` | `"default"`, `"portrait"`, or `"landscape"`. Defaults to `"default"` | iOS supported orientations and the Android activity orientation |
