@@ -1,5 +1,6 @@
 // @ts-check
 import { parseArgs } from 'node:util'
+import { add } from './commands/add.js'
 import { check } from './commands/check.js'
 import { create } from './commands/create.js'
 import { doctor } from './commands/doctor.js'
@@ -23,6 +24,7 @@ Usage: geeknative <command>
 
   create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --consistency <strict|adapted> --no-install --no-git
                        (from a geeknative checkout, --link follows the checkout instead of pinning a snapshot)
+  add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
                        With no path, reads openapi.json or contracts/openapi.json. Then run gen.
   gen [ios|android|web ...] [--check]
@@ -88,6 +90,8 @@ export async function main(argv) {
         link: values.link,
       })
     }
+    case 'add':
+      return add(findProjectRoot(), rest)
     case 'import-api':
       return importApi(findProjectRoot(), rest[0])
     case 'gen': {

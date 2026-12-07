@@ -167,7 +167,7 @@ function rewriteFeatureStatus(root, platforms) {
  * @param {string} text
  * @param {import('../codegen/app.js').PlatformId[]} platforms
  */
-function rewriteReadme(text, platforms) {
+export function rewriteReadme(text, platforms) {
   const list = formatPlatformList(platforms)
   let next = text
     .replace('Native iOS, Android and web apps', `Native ${list} apps`)

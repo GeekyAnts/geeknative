@@ -9,6 +9,7 @@ The `geeknative` CLI is a dev dependency of every project. Inside a project you 
 geeknative <command>
 
   create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --consistency <strict|adapted> --no-install --no-git
+  add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document
   gen                  Regenerate platform code from contracts/
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
@@ -53,6 +54,19 @@ In a terminal, with no `--platforms`, `create` asks which apps you will maintain
 6. runs `npm install`, then `git init` and a first commit (unless you passed `--no-install` or `--no-git`).
 
 A project created from npm depends on `geeknative` at `^<version>`. A project created from a git checkout of geeknative (`node packages/geeknative/bin/geeknative.js create ...`) is pinned to a snapshot of that checkout: `create` packs it into `.geeknative/geeknative-<version>-<commit>.tgz` (with `-dirty` if the checkout had uncommitted changes) and depends on that file, so switching the checkout to another branch never changes the project. Commit the tarball with the project. With `--link`, the project depends on the checkout folder instead and follows whatever branch is checked out there, which is useful only while working on geeknative itself.
+
+## add
+
+```sh
+npx geeknative add android
+npx geeknative add ios,web
+```
+
+Copies an app that `create` left out back from this CLI's template, and adds it to `contracts/app.json` `platforms`. The copied app is the starter, Home and Settings. Features you added after create are marked `planned` on the new app until they are built there. `gen` and `parity` run so the new app gets generated code and a column in `spec/parity.md`.
+
+README, PRODUCT.md, and DESIGN.md are updated only when they still match what `create` wrote. An edited file is left as it is. The managed block of AGENTS.md is replaced from the template and then trimmed to the project's apps. Text under Project rules stays.
+
+Naming an app the project already has fails before anything is written.
 
 ## gen
 
