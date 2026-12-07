@@ -62,7 +62,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Type-check, test and build
         run: node ../packages/geeknative/bin/geeknative.js check contracts web
-      - name: Compile generated API clients
+      - name: Compile the shared API
         run: |
           node ../scripts/apply-api-fixture.js .
           node ../packages/geeknative/bin/geeknative.js gen
@@ -98,7 +98,7 @@ jobs:
         run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "ndk;27.1.12297006" > /dev/null
       - name: Build and run unit tests
         run: node ../packages/geeknative/bin/geeknative.js check contracts android
-      - name: Compile generated API clients
+      - name: Compile the shared API
         run: |
           node ../scripts/apply-api-fixture.js .
           node ../packages/geeknative/bin/geeknative.js gen
@@ -129,7 +129,7 @@ jobs:
         run: xcodebuild -version
       - name: Build and run tests on a simulator
         run: node ../packages/geeknative/bin/geeknative.js check contracts ios
-      - name: Compile generated API clients
+      - name: Compile the shared API
         run: |
           node ../scripts/apply-api-fixture.js .
           node ../packages/geeknative/bin/geeknative.js gen

@@ -12,11 +12,14 @@ final class AppContainer {
     }
 
     static func live() -> AppContainer {
-        AppContainer(settingsRepository: UserDefaultsSettingsRepository(defaults: .standard))
+        LogicSdk.configureLive()
+        LogicRealtime.start()
+        return AppContainer(settingsRepository: UserDefaultsSettingsRepository(defaults: .standard))
     }
 
     /// In-memory dependencies, for previews and tests.
     static func preview() -> AppContainer {
-        AppContainer(settingsRepository: InMemorySettingsRepository())
+        LogicSdk.configurePreview()
+        return AppContainer(settingsRepository: InMemorySettingsRepository())
     }
 }
