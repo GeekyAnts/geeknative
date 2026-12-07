@@ -4,9 +4,13 @@ import { readJson } from '../lib/fsutil.js'
 import { CliError } from '../lib/log.js'
 import { banner, kotlinString, OUT, swiftString } from './util.js'
 
+/** Known apps, in the order contracts and commands store them. */
+export const PLATFORM_IDS = /** @type {const} */ (['ios', 'android', 'web'])
+
 /**
+ * @typedef {'ios' | 'android' | 'web'} PlatformId
  * @typedef {'strict' | 'adapted'} ConsistencyLevel
- * @typedef {{ name: string, id: string, version: string, build: number, defaultLocale: string, consistency: ConsistencyLevel }} AppIdentity
+ * @typedef {{ name: string, id: string, version: string, build: number, defaultLocale: string, consistency: ConsistencyLevel, platforms: PlatformId[] }} AppIdentity
  * @typedef {{ path: string, content: string | Buffer }} Output
  */
 
@@ -42,7 +46,42 @@ export function validateApp(app) {
   if (typeof consistency !== 'string' || !['strict', 'adapted'].includes(consistency)) {
     throw new CliError(`${where} "consistency", when given, must be "strict" or "adapted".`)
   }
-  return { name: app.name.trim(), id: app.id, version: app.version, build: app.build, defaultLocale, consistency }
+  const platforms = normalizePlatforms(app.platforms, where)
+  return { name: app.name.trim(), id: app.id, version: app.version, build: app.build, defaultLocale, consistency, platforms }
+}
+
+/**
+ * Checks a platform list and returns it in canonical order.
+ * A missing list means all three, so projects created before the field existed stay unchanged.
+ * @param {unknown} value
+ * @param {string} [where]
+ * @returns {PlatformId[]}
+ */
+export function normalizePlatforms(value, where = 'contracts/app.json') {
+  if (value === undefined) return [...PLATFORM_IDS]
+  if (!Array.isArray(value) || value.some((platform) => typeof platform !== 'string')) {
+    throw new CliError(`${where} "platforms" must be a list of "ios", "android" and "web", with at least one.`)
+  }
+  const unknown = value.filter((platform) => !PLATFORM_IDS.includes(/** @type {PlatformId} */ (platform)))
+  if (unknown.length) {
+    throw new CliError(`${where} "platforms" has ${unknown.map((platform) => JSON.stringify(platform)).join(', ')}. Use "ios", "android" and "web".`)
+  }
+  const platforms = PLATFORM_IDS.filter((platform) => value.includes(platform))
+  if (!platforms.length) throw new CliError(`${where} "platforms" must include at least one of "ios", "android" and "web".`)
+  if (platforms.length !== value.length) {
+    throw new CliError(`${where} "platforms" lists a platform more than once.`)
+  }
+  return [...platforms]
+}
+
+/**
+ * Parses `--platforms ios,web`.
+ * @param {string} text
+ * @returns {PlatformId[]}
+ */
+export function parsePlatformsFlag(text) {
+  const parts = text.split(',').map((part) => part.trim()).filter(Boolean)
+  return normalizePlatforms(parts, '--platforms')
 }
 
 /** @param {AppIdentity} app @returns {Output[]} */

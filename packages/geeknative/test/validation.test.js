@@ -155,6 +155,16 @@ const cases = [
     (c) => editJson(path.join(c, 'app.json'), (a) => (a.consistency = 'flexible')),
     /"consistency", when given, must be "strict" or "adapted"/,
   ],
+  [
+    'an unknown platform',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.platforms = ['ios', 'desktop'])),
+    /"platforms" has "desktop"/,
+  ],
+  [
+    'an empty platform list',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.platforms = [])),
+    /"platforms" must include at least one/,
+  ],
   // contracts/config.json
   [
     'a missing config.json',
