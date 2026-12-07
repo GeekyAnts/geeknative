@@ -12,6 +12,7 @@ import { readApp } from '../codegen/app.js'
 import { geeknativeSource } from './doctor.js'
 import { gen } from './gen.js'
 import { pin } from './pin.js'
+import { rewriteProjectDocs } from './create.js'
 
 /**
  * @typedef {'skip' | 'add' | 'replace' | 'remove' | 'keep' | 'merge'} Action
@@ -78,6 +79,7 @@ export async function upgrade(
     if (!dryRun && lock.geeknative !== version) {
       writeLock(root, version, incoming)
       pruneLockPlatforms(root)
+      rewriteProjectDocs(root)
       await bumpDependency(root, { install, pin: doPin })
       log.ok('upgrade', `already at ${version}`)
       return finish({ changed: [], conflicts: [] })
@@ -177,6 +179,7 @@ export async function upgrade(
     clearIncomingSiblings(root, resolved)
     writeLock(root, version, incoming)
     pruneLockPlatforms(root)
+    rewriteProjectDocs(root)
     log.ok('lock', `geeknative ${version}`)
     await bumpDependency(root, { install, pin: doPin })
     if (doGen) gen(root, { quiet: true })

@@ -3,11 +3,11 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { create, doctorChecks } from '../src/commands/create.js'
+import { create, doctorChecks, rewriteRootDoc } from '../src/commands/create.js'
 import { gen } from '../src/commands/gen.js'
 import { MANAGED_BLOCK_FILES, MANAGED_FILES } from '../src/lib/managed.js'
 import { PACKAGE_DIR, packageVersion } from '../src/lib/project.js'
-import { readJson, tempDir } from './helpers.js'
+import { readJson, TEMPLATE, tempDir } from './helpers.js'
 
 test('create copies the template and applies the app identity everywhere', async () => {
   const dir = path.join(tempDir(), 'acme-notes')
@@ -111,6 +111,17 @@ test('create keeps only the selected apps', async () => {
   assert.doesNotMatch(readme, /make run-ios/)
   assert.match(readme, /`make doctor` checks Node\./)
   assert.doesNotMatch(readme, /Android SDK|Xcode/)
+  const product = readFileSync(path.join(dir, 'PRODUCT.md'), 'utf8')
+  assert.match(product, /\| Web \| React, TanStack Start \|/)
+  assert.doesNotMatch(product, /\| Android \|/)
+  const tokenHeader = readFileSync(path.join(dir, 'DESIGN.md'), 'utf8').split('\n').find((line) => line.startsWith('| Token |'))
+  assert.ok(tokenHeader)
+  assert.match(tokenHeader, /Web/)
+  assert.doesNotMatch(tokenHeader, /Android/)
+  const agents = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8')
+  assert.match(agents, /web \(React \+ TanStack Start\)/)
+  assert.doesNotMatch(agents, /make check-android/)
+  assert.doesNotMatch(agents, /make run-all/)
   assert.doesNotThrow(() => gen(dir, { check: true, quiet: true }))
 })
 
@@ -124,6 +135,22 @@ test('create stores a pair of platforms in canonical order', async () => {
   const readme = readFileSync(path.join(dir, 'README.md'), 'utf8')
   assert.match(readme, /Native iOS and Android apps/)
   assert.match(readme, /`make doctor` checks Xcode, the Android SDK, Java and Node\./)
+  const product = readFileSync(path.join(dir, 'PRODUCT.md'), 'utf8')
+  assert.match(product, /\| Android \|/)
+  assert.doesNotMatch(product, /\| Web \|/)
+  assert.doesNotMatch(readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /make check-web/)
+})
+
+test('rewriteRootDoc keeps an iOS and web project off Android', () => {
+  const agents = rewriteRootDoc('AGENTS.md', readFileSync(path.join(TEMPLATE, 'AGENTS.md'), 'utf8'), ['ios', 'web'])
+  assert.match(agents, /iOS \(SwiftUI\) and web \(React \+ TanStack Start\)/)
+  assert.doesNotMatch(agents, /Android \(Kotlin/)
+  assert.doesNotMatch(agents, /make check-android/)
+  assert.match(agents, /launches iOS from the same terminal/)
+  const design = rewriteRootDoc('DESIGN.md', readFileSync(path.join(TEMPLATE, 'DESIGN.md'), 'utf8'), ['ios', 'web'])
+  const tokenHeader = design.split('\n').find((line) => line.startsWith('| Token |'))
+  assert.equal(tokenHeader, '| Token | iOS | Web (Tailwind) |')
+  assert.match(design, /One font family for the apps in this project/)
 })
 
 test('doctorChecks names only the toolchains for the selected apps', () => {

@@ -4,11 +4,11 @@ import path from 'node:path'
 import { capture, runInherit } from '../lib/exec.js'
 import { copyTemplate } from '../lib/fsutil.js'
 import { CliError, color, log } from '../lib/log.js'
-import { writeLock } from '../lib/managed.js'
+import { extractBlock, hashContent, readLock, writeLock } from '../lib/managed.js'
 import { knownMigrationIds } from '../migrations/registry.js'
 import { isLocalCheckout, PACKAGE_DIR, packCheckout, packageVersion, templateDir } from '../lib/project.js'
 import { findAndroidSdk, writeLocalProperties } from '../lib/toolchains.js'
-import { normalizePlatforms, PLATFORM_IDS, validateApp } from '../codegen/app.js'
+import { normalizePlatforms, PLATFORM_IDS, readApp, validateApp } from '../codegen/app.js'
 import { formatPlatformList } from '../lib/platform-prompt.js'
 import { gen } from './gen.js'
 import { parity } from './parity.js'
@@ -76,6 +76,7 @@ export async function create(dir, { name, id, consistency, platforms, install = 
     const file = path.join(root, doc)
     if (existsSync(file)) writeFileSync(file, rewriteReadme(readFileSync(file, 'utf8').replaceAll('{{APP_NAME}}', appName), chosenPlatforms))
   }
+  rewriteProjectDocs(root)
 
   gen(root, { quiet: true })
   parity(root)
@@ -189,6 +190,159 @@ function rewriteReadme(text, platforms) {
     next = next.replace(runAll, `| \`make run-all\` | The web app, with a key to launch ${formatPlatformList(natives)} from the same terminal |\n`)
   }
   return next
+}
+
+/** @type {Record<import('../codegen/app.js').PlatformId, string>} */
+const STACKS = {
+  ios: 'iOS (SwiftUI)',
+  android: 'Android (Kotlin + Jetpack Compose)',
+  web: 'web (React + TanStack Start)',
+}
+
+/** @type {Record<import('../codegen/app.js').PlatformId, string>} */
+const PRODUCT_ROWS = {
+  ios: '| iOS | SwiftUI | iOS 17 |\n',
+  android: '| Android | Kotlin, Jetpack Compose | Android 7.0 (API 24) |\n',
+  web: '| Web | React, TanStack Start | Safari 16.4, Chrome 111, Firefox 128 |\n',
+}
+
+/**
+ * Drops apps this project does not maintain from the seeded root docs.
+ * No-op when every app is selected, so an all-three project matches the template.
+ * When a lockfile already exists, records the filtered AGENTS.md block as the installed copy.
+ * @param {string} root
+ */
+export function rewriteProjectDocs(root) {
+  /** @type {import('../codegen/app.js').PlatformId[]} */
+  let platforms
+  try {
+    platforms = readApp(root).platforms
+  } catch {
+    return
+  }
+  if (platforms.length === PLATFORM_IDS.length) return
+  for (const name of ['PRODUCT.md', 'DESIGN.md', 'AGENTS.md']) {
+    const file = path.join(root, name)
+    if (!existsSync(file)) continue
+    writeFileSync(file, rewriteRootDoc(name, readFileSync(file, 'utf8'), platforms))
+  }
+  const lock = readLock(root)
+  const agents = path.join(root, 'AGENTS.md')
+  if (!lock?.blocks?.['AGENTS.md'] || !existsSync(agents)) return
+  const block = extractBlock(readFileSync(agents, 'utf8'))
+  if (!block) return
+  lock.blocks['AGENTS.md'] = hashContent(block)
+  writeFileSync(path.join(root, '.geeknative', 'lock.json'), `${JSON.stringify(lock, null, 2)}\n`)
+}
+
+/**
+ * @param {string} name
+ * @param {string} text
+ * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ */
+export function rewriteRootDoc(name, text, platforms) {
+  if (name === 'PRODUCT.md') return rewriteProduct(text, platforms)
+  if (name === 'DESIGN.md') return rewriteDesign(text, platforms)
+  if (name === 'AGENTS.md') return rewriteAgents(text, platforms)
+  return text
+}
+
+/**
+ * @param {string} text
+ * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ */
+function rewriteProduct(text, platforms) {
+  let next = text
+  for (const platform of PLATFORM_IDS) {
+    if (!platforms.includes(platform)) next = next.replace(PRODUCT_ROWS[platform], '')
+  }
+  return next
+}
+
+/**
+ * @param {string} text
+ * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ */
+function rewriteDesign(text, platforms) {
+  return dropPlatformColumns(text, platforms).replace(
+    'One font family for all three apps',
+    'One font family for the apps in this project',
+  )
+}
+
+/**
+ * @param {string} text
+ * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ */
+function rewriteAgents(text, platforms) {
+  const stacks = PLATFORM_IDS.filter((platform) => platforms.includes(platform)).map((platform) => STACKS[platform])
+  let next = text.replace(
+    'iOS (SwiftUI), Android (Kotlin + Jetpack Compose) and web (React + TanStack Start)',
+    joinList(stacks),
+  )
+  next = next.replace('`make check-ios`, `make check-android`, `make check-web`', commandList('make check', platforms))
+  next = next.replace('`make run-ios`, `make run-android`, `make run-web`', commandList('make run', platforms))
+  const runAll = '| `make run-all` | Starts the web dev server and launches iOS or Android from the same terminal (`r` rebuilds native apps; it is not live reload) |\n'
+  const natives = platforms.filter((platform) => platform !== 'web')
+  if (!platforms.includes('web') || !natives.length) next = next.replace(runAll, '')
+  else if (natives.length < 2) next = next.replace('launches iOS or Android', `launches ${formatPlatformList(natives)}`)
+  return next
+}
+
+/**
+ * @param {string} prefix
+ * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ */
+function commandList(prefix, platforms) {
+  return PLATFORM_IDS.filter((platform) => platforms.includes(platform)).map((platform) => `\`${prefix}-${platform}\``).join(', ')
+}
+
+/** "X, Y and Z". @param {readonly string[]} parts */
+function joinList(parts) {
+  if (parts.length <= 1) return parts[0] ?? ''
+  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+}
+
+/**
+ * Drops iOS, Android, or Web columns from the Tokens and Components tables.
+ * @param {string} text
+ * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ */
+function dropPlatformColumns(text, platforms) {
+  /** @type {number[] | null} */
+  let keep = null
+  return text.split('\n').map((line) => {
+    if (keep && !line.startsWith('|')) keep = null
+    const header = line.startsWith('| Token |') || line.startsWith('| Pattern |')
+    if (!header && !(keep && line.startsWith('|'))) return line
+    const cells = splitRow(line)
+    if (header) {
+      keep = cells.flatMap((cell, index) => {
+        const platform = platformOfHeader(cell)
+        return index === 0 || platform == null || platforms.includes(platform) ? [index] : []
+      })
+    }
+    return joinRow((keep ?? []).map((index) => cells[index] ?? ''))
+  }).join('\n')
+}
+
+/** @param {string} line */
+function splitRow(line) {
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim())
+}
+
+/** @param {string[]} cells */
+function joinRow(cells) {
+  return `| ${cells.join(' | ')} |`
+}
+
+/** @param {string} cell @returns {import('../codegen/app.js').PlatformId | null} */
+function platformOfHeader(cell) {
+  if (cell === 'iOS') return 'ios'
+  if (cell === 'Android') return 'android'
+  if (cell === 'Web' || cell.startsWith('Web ')) return 'web'
+  return null
 }
 
 /**

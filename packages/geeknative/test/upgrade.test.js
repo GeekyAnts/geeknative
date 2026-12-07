@@ -4,7 +4,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { create } from '../src/commands/create.js'
 import { decide, upgrade } from '../src/commands/upgrade.js'
-import { hashContent, MANAGED_BLOCK_FILES, MANAGED_DIRS, MANAGED_FILES, readLock, writeLock } from '../src/lib/managed.js'
+import { extractBlock, hashContent, MANAGED_BLOCK_FILES, MANAGED_DIRS, MANAGED_FILES, readLock, writeLock } from '../src/lib/managed.js'
 import { packageVersion, snapshotFileName } from '../src/lib/project.js'
 import { editJson, readJson, TEMPLATE, tempDir } from './helpers.js'
 
@@ -34,6 +34,9 @@ test('upgrade does not restore apps the project left out', async () => {
   assert.ok(!existsSync(path.join(dir, 'apps', 'ios')))
   assert.equal(readLock(dir)?.files['.claude/agents/ios-engineer.md'], undefined)
   assert.equal(readLock(dir)?.blocks['apps/ios/AGENTS.md'], undefined)
+  const agents = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8')
+  assert.doesNotMatch(agents, /make check-android/)
+  assert.equal(readLock(dir)?.blocks['AGENTS.md'], hashContent(extractBlock(agents) ?? ''))
 })
 
 test('upgrade refuses a project without lock.json', async () => {
