@@ -22,7 +22,7 @@ function geeknative(args, cwd) {
   }
 }
 
-geeknative(['create', project, '--name', 'Smoke Test', '--id', 'com.example.smoketest', '--no-git'])
+geeknative(['create', project, '--name', 'Smoke Test', '--id', 'com.example.smoketest', '--logic', 'shared', '--no-git'])
 geeknative(['check', ...(targets.length ? targets : ['all'])], project)
 geeknative(['parity'], project)
 applyApiFixture(project)

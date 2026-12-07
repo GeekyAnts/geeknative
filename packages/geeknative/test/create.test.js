@@ -167,6 +167,31 @@ test('create rejects an unknown platform before writing anything', async () => {
   assert.ok(!existsSync(dir))
 })
 
+test('create defaults to separate apps and drops the Rust crate', async () => {
+  const dir = path.join(tempDir(), 'native-app')
+  await create(dir, { install: false, git: false })
+  assert.equal(readJson(path.join(dir, 'contracts', 'app.json')).logic, 'native')
+  assert.ok(!existsSync(path.join(dir, 'logic', 'Cargo.toml')))
+  assert.ok(!existsSync(path.join(dir, 'apps', 'ios', 'App', 'Core', 'LogicSdk.swift')))
+  assert.ok(!existsSync(path.join(dir, 'apps', 'web', 'src', 'generated', 'logic')))
+  assert.doesNotMatch(readFileSync(path.join(dir, 'apps', 'ios', 'Config', 'App.xcconfig'), 'utf8'), /LOGIC_DEVICE|LOGIC_SIMULATOR/)
+  assert.doesNotThrow(() => gen(dir, { check: true, quiet: true }))
+})
+
+test('create --logic shared keeps the crate', async () => {
+  const dir = path.join(tempDir(), 'shared-app')
+  await create(dir, { logic: 'shared', install: false, git: false })
+  assert.equal(readJson(path.join(dir, 'contracts', 'app.json')).logic, 'shared')
+  assert.ok(existsSync(path.join(dir, 'logic', 'Cargo.toml')))
+  assert.ok(existsSync(path.join(dir, 'apps', 'ios', 'App', 'Core', 'LogicSdk.swift')))
+})
+
+test('create rejects an unknown logic mode before writing anything', async () => {
+  const dir = path.join(tempDir(), 'bad-logic')
+  await assert.rejects(create(dir, { logic: /** @type {any} */ ('wasm'), install: false, git: false }), /--logic must be "native" or "shared"/)
+  assert.ok(!existsSync(dir))
+})
+
 test('create rejects an invalid consistency level before writing anything', async () => {
   const dir = path.join(tempDir(), 'bad-consistency')
   await assert.rejects(create(dir, { consistency: 'loose', install: false, git: false }), /"consistency", when given, must be "strict" or "adapted"/)

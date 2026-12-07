@@ -8,7 +8,7 @@ import { extractBlock, hashContent, readLock, writeLock } from '../lib/managed.j
 import { knownMigrationIds } from '../migrations/registry.js'
 import { isLocalCheckout, PACKAGE_DIR, packCheckout, packageVersion, templateDir } from '../lib/project.js'
 import { findAndroidSdk, writeLocalProperties } from '../lib/toolchains.js'
-import { normalizePlatforms, PLATFORM_IDS, readApp, validateApp } from '../codegen/app.js'
+import { normalizePlatforms, parseLogicFlag, PLATFORM_IDS, readApp, validateApp } from '../codegen/app.js'
 import { formatPlatformList } from '../lib/platform-prompt.js'
 import { gen } from './gen.js'
 import { parity } from './parity.js'
@@ -16,18 +16,20 @@ import { parity } from './parity.js'
 /**
  * Creates a new project from the template.
  * @param {string} dir
- * @param {{ name?: string, id?: string, consistency?: string, platforms?: import('../codegen/app.js').PlatformId[], install?: boolean, git?: boolean, link?: boolean }} options
+ * @param {{ name?: string, id?: string, consistency?: string, platforms?: import('../codegen/app.js').PlatformId[], logic?: import('../codegen/app.js').LogicMode, install?: boolean, git?: boolean, link?: boolean }} options
  *   `link`: from a checkout, depend on the checkout itself (it follows whatever branch is open
  *   there) instead of a snapshot of it. For working on geeknative.
  *   `platforms`: which apps to keep. Omitted means all three (the non-interactive default).
+ *   `logic`: shared Rust, or a view model in each app. Omitted means native (the non-interactive default).
  */
-export async function create(dir, { name, id, consistency, platforms, install = true, git = true, link = false }) {
-  if (!dir) throw new CliError('Usage: geeknative create <folder> [--name "My App"] [--id com.example.myapp] [--platforms ios,android,web] [--consistency <strict|adapted>]')
+export async function create(dir, { name, id, consistency, platforms, logic, install = true, git = true, link = false }) {
+  if (!dir) throw new CliError('Usage: geeknative create <folder> [--name "My App"] [--id com.example.myapp] [--platforms ios,android,web] [--logic native|shared] [--consistency <strict|adapted>]')
   const root = path.resolve(dir)
   if (existsSync(root) && readdirSync(root).length) throw new CliError(`${dir} already exists and isn't empty.`)
 
   const chosenConsistency = consistency ?? 'adapted'
   const chosenPlatforms = normalizePlatforms(platforms)
+  const chosenLogic = logic === undefined ? 'native' : parseLogicFlag(logic)
 
   const slug = path.basename(root).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'app'
   const appName = name?.trim() || titleCase(slug)
@@ -35,16 +37,17 @@ export async function create(dir, { name, id, consistency, platforms, install = 
   const version = packageVersion()
 
   // Fail before writing anything if the name, ID, consistency or platform list can't work.
-  validateApp({ name: appName, id: appId, version: '1.0.0', build: 1, consistency: /** @type {any} */ (chosenConsistency), platforms: chosenPlatforms })
+  validateApp({ name: appName, id: appId, version: '1.0.0', build: 1, consistency: /** @type {any} */ (chosenConsistency), platforms: chosenPlatforms, logic: chosenLogic })
 
   log.step('create', `${appName} (${appId}) in ${dir}`)
   copyTemplate(templateDir(), root)
   omitPlatforms(root, chosenPlatforms)
+  if (chosenLogic === 'native') omitSharedLogic(root)
 
   // App identity: the one place the name and ID live. Everything else is generated from it.
   const appFile = path.join(root, 'contracts', 'app.json')
   const app = JSON.parse(readFileSync(appFile, 'utf8'))
-  writeFileSync(appFile, `${JSON.stringify({ ...app, name: appName, id: appId, consistency: chosenConsistency, platforms: chosenPlatforms }, null, 2)}\n`)
+  writeFileSync(appFile, `${JSON.stringify({ ...app, name: appName, id: appId, consistency: chosenConsistency, platforms: chosenPlatforms, logic: chosenLogic }, null, 2)}\n`)
 
   const pkgFile = path.join(root, 'package.json')
   const pkg = JSON.parse(readFileSync(pkgFile, 'utf8'))
@@ -121,6 +124,39 @@ const AGENT_FILES = { ios: 'ios-engineer.md', android: 'android-engineer.md', we
  * @param {string} root
  * @param {import('../codegen/app.js').PlatformId[]} platforms
  */
+/** Rust bindings and the crate. A native project implements each view model itself. @param {string} root */
+function omitSharedLogic(root) {
+  rmSync(path.join(root, 'logic'), { recursive: true, force: true })
+  for (const file of [
+    'apps/ios/App/Generated/Logic.swift',
+    'apps/ios/App/Generated/logic.swift',
+    'apps/ios/App/Generated/LogicFFI.h',
+    'apps/ios/App/Generated/LogicFFI.modulemap',
+    'apps/ios/App/Core/LogicSdk.swift',
+    'apps/android/app/src/main/kotlin/app/generated/Logic.kt',
+    'apps/android/app/src/main/kotlin/app/core/LogicSdk.kt',
+  ]) {
+    rmSync(path.join(root, file), { force: true })
+  }
+  rmSync(path.join(root, 'apps/ios/App/Generated/Rust'), { recursive: true, force: true })
+  rmSync(path.join(root, 'apps/web/src/generated/logic'), { recursive: true, force: true })
+  for (const file of ['apps/ios/Config/App.xcconfig', 'apps/ios/Config/AppTests.xcconfig', 'apps/ios/Config/AppUITests.xcconfig']) {
+    stripLogicLink(path.join(root, file))
+  }
+  const starter = path.join(PACKAGE_DIR, 'native-starter')
+  if (existsSync(starter)) copyTemplate(starter, root)
+}
+
+/** Drops the static library link and the LogicFFI module map. @param {string} file */
+function stripLogicLink(file) {
+  if (!existsSync(file)) return
+  const next = readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => !/LOGIC_(DEVICE|SIMULATOR)|LogicFFI\.modulemap|shared Rust static library/.test(line))
+    .join('\n')
+  writeFileSync(file, next.endsWith('\n') ? next : `${next}\n`)
+}
+
 function omitPlatforms(root, platforms) {
   for (const platform of PLATFORM_IDS) {
     if (platforms.includes(platform)) continue

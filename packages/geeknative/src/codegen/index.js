@@ -27,7 +27,7 @@ export function generateAll(root) {
   const app = readApp(root)
   const config = readConfig(root)
   const secrets = resolveSecrets(config, Object.keys(config.secrets).length ? readEnvFile(root) : null)
-  const includeLogic = existsSync(path.join(root, 'logic', 'Cargo.toml'))
+  const includeLogic = app.logic === 'shared' && existsSync(path.join(root, 'logic', 'Cargo.toml'))
   const outputs = [
     ...appOutputs(app),
     ...tokenOutputs(readTokens(root)),

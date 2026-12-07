@@ -14,7 +14,8 @@ import { run } from './commands/run.js'
 import { migrate } from './commands/migrate.js'
 import { upgrade } from './commands/upgrade.js'
 import { CliError, color } from './lib/log.js'
-import { parsePlatformsFlag, readApp } from './codegen/app.js'
+import { parseLogicFlag, parsePlatformsFlag, readApp } from './codegen/app.js'
+import { promptLogic } from './lib/logic-prompt.js'
 import { promptPlatforms } from './lib/platform-prompt.js'
 import { findProjectRoot, packageVersion } from './lib/project.js'
 
@@ -22,7 +23,7 @@ const HELP = `${color.bold('geeknative')}: one prompt, three native apps (SwiftU
 
 Usage: geeknative <command>
 
-  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --consistency <strict|adapted> --no-install --no-git
+  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --logic native|shared --consistency <strict|adapted> --no-install --no-git
                        (from a geeknative checkout, --link follows the checkout instead of pinning a snapshot)
   add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
@@ -54,6 +55,7 @@ export async function main(argv) {
       id: { type: 'string' },
       consistency: { type: 'string' },
       platforms: { type: 'string' },
+      logic: { type: 'string' },
       'no-install': { type: 'boolean' },
       'no-git': { type: 'boolean' },
       link: { type: 'boolean' },
@@ -80,11 +82,18 @@ export async function main(argv) {
         : process.stdin.isTTY
           ? await promptPlatforms()
           : undefined
+      // A terminal with no flag gets one question. Scripts and CI keep each app separate.
+      const logic = values.logic !== undefined
+        ? parseLogicFlag(values.logic)
+        : process.stdin.isTTY
+          ? await promptLogic()
+          : 'native'
       return create(rest[0], {
         name: values.name,
         id: values.id,
         consistency: values.consistency,
         platforms,
+        logic,
         install: !values['no-install'],
         git: !values['no-git'],
         link: values.link,
