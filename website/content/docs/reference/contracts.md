@@ -14,7 +14,8 @@ description: The format of every file in contracts/, its validation rules, and t
   "version": "1.0.0",
   "build": 1,
   "defaultLocale": "en",
-  "consistency": "adapted"
+  "consistency": "adapted",
+  "platforms": ["ios", "android", "web"]
 }
 ```
 
@@ -25,7 +26,8 @@ description: The format of every file in contracts/, its validation rules, and t
 | `version` | Like `1.0.0` | iOS marketing version, Android `versionName` |
 | `build` | A whole number, 1 or more | iOS build number, Android `versionCode` |
 | `defaultLocale` | A language code like `en` or `pt-BR`; defaults to `en` | The source locale for strings |
-| `consistency` | `"strict"` or `"adapted"`; defaults to `"adapted"` | How closely the three apps must match. `strict`: same features, screens and behavior, no `n/a`, native controls. `adapted`: same flows, data, copy and brand; `n/a` is allowed. See AGENTS.md, Consistency. |
+| `consistency` | `"strict"` or `"adapted"`; defaults to `"adapted"` | How closely the apps in `platforms` must match. `strict`: same features, screens and behavior, no `n/a`, native controls. `adapted`: same flows, data, copy and brand; `n/a` is allowed. See AGENTS.md, Consistency. |
+| `platforms` | `"ios"`, `"android"`, and `"web"`, at least one; defaults to all three | Which apps this project maintains. `make gen` writes code only for these, and `make check` builds only these. Set at `geeknative create`. |
 
 In code: `AppIdentity.name` and `AppIdentity.version` (iOS), `AppIdentity.NAME` and `AppIdentity.VERSION` (Android), `AppIdentity.name` and `AppIdentity.version` (web).
 

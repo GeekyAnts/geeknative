@@ -8,7 +8,7 @@ The `geeknative` CLI is a dev dependency of every project. Inside a project you 
 ```text
 geeknative <command>
 
-  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --consistency <strict|adapted> --no-install --no-git
+  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --consistency <strict|adapted> --no-install --no-git
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document
   gen                  Regenerate platform code from contracts/
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
@@ -27,7 +27,7 @@ geeknative <command>
 ## create
 
 ```sh
-npm create geeknative@latest <folder> -- [--name "My App"] [--id com.acme.myapp] [--consistency <strict|adapted>] [--no-install] [--no-git]
+npm create geeknative@latest <folder> -- [--name "My App"] [--id com.acme.myapp] [--platforms ios,web] [--consistency <strict|adapted>] [--no-install] [--no-git]
 npx geeknative@latest create <folder> [options]
 ```
 
@@ -35,18 +35,21 @@ npx geeknative@latest create <folder> [options]
 |---|---|---|
 | `--name` | The folder name in title case (`my-app` becomes "My App") | The app's display name |
 | `--id` | `com.example.<folder name without dashes>` | Bundle ID on iOS, application ID on Android |
+| `--platforms` | All three, or a checkbox prompt in a terminal | Comma-separated `ios`, `android`, and `web`. At least one. |
 | `--consistency` | `adapted` | Cross-platform consistency (`strict` or `adapted`) |
 | `--no-install` | | Skip `npm install` |
 | `--no-git` | | Skip `git init` and the first commit |
 | `--link` | | Only when running from a geeknative checkout: depend on the checkout itself instead of a snapshot of it (see below) |
 
+In a terminal, with no `--platforms`, `create` asks which apps you will maintain. All three start selected. Up and down move the cursor, space toggles the highlighted app, and enter confirms. Any non-empty set is valid. Enter with nothing selected asks again. Ctrl-C exits without creating the folder. Scripts and CI are not a terminal, so they keep all three unless you pass `--platforms`.
+
 `create`:
 
-1. checks that the folder doesn't exist or is empty, and that the name and ID are valid on every platform;
-2. copies the template;
-3. writes the name and ID to `contracts/app.json` and the folder name to `package.json`;
-4. runs `gen` and writes `.geeknative/lock.json`;
-5. writes `apps/android/local.properties` if it finds an Android SDK;
+1. checks that the folder doesn't exist or is empty, and that the name, ID, and platform list are valid;
+2. copies the template, then removes `apps/<platform>` and that platform's agent for anything you did not select;
+3. writes the name, ID, consistency, and `platforms` to `contracts/app.json`, and the folder name to `package.json` (the web workspace is omitted when web is not selected);
+4. runs `gen` and `parity`, and writes `.geeknative/lock.json`;
+5. writes `apps/android/local.properties` when Android is selected and an Android SDK is found;
 6. runs `npm install`, then `git init` and a first commit (unless you passed `--no-install` or `--no-git`).
 
 A project created from npm depends on `geeknative` at `^<version>`. A project created from a git checkout of geeknative (`node packages/geeknative/bin/geeknative.js create ...`) is pinned to a snapshot of that checkout: `create` packs it into `.geeknative/geeknative-<version>-<commit>.tgz` (with `-dirty` if the checkout had uncommitted changes) and depends on that file, so switching the checkout to another branch never changes the project. Commit the tarball with the project. With `--link`, the project depends on the checkout folder instead and follows whatever branch is checked out there, which is useful only while working on geeknative itself.
@@ -90,7 +93,7 @@ Any family on [Google Fonts](https://fonts.google.com) works; a name it doesn't 
 npx geeknative check [all | contracts | ios | android | web ...]   # or: make check, make check-ios, ...
 ```
 
-Always validates the contracts first and fails if generated files are out of date. Then it runs [`lint`](#lint): for every app with a full `check`, with the spec rules too, or only for the app you name (`check ios`). Then it builds and tests each requested app. While iOS and Android build, it prints each phase as it starts (compiling, linking, running tests) and a line every 30 seconds with the time so far, then one result line per app. Full output goes to `.geeknative/logs/<platform>.log`; on failure, the most relevant lines are printed (up to 25). The exit code is 1 if anything failed.
+Always validates the contracts first and fails if generated files are out of date. `all` means every app in `contracts/app.json` `platforms`. Naming an app that list leaves out fails before a build starts. Then it runs [`lint`](#lint): for every selected app with a full `check`, with the spec rules too, or only for the app you name (`check ios`). Then it builds and tests each requested app. While iOS and Android build, it prints each phase as it starts (compiling, linking, running tests) and a line every 30 seconds with the time so far, then one result line per app. Full output goes to `.geeknative/logs/<platform>.log`; on failure, the most relevant lines are printed (up to 25). The exit code is 1 if anything failed.
 
 | Target | What runs |
 |---|---|
@@ -115,10 +118,10 @@ npx geeknative doctor [--fix]   # or: make doctor, make doctor FIX=1
 | deps | `node_modules/` exists | Runs `npm install` |
 | geeknative | Says where the CLI comes from: npm, a pinned snapshot, or a checkout. A live link to a checkout is a warning, naming the branch and commit it's on now. If `.geeknative/lock.json` is from an older version, it warns to run `npx geeknative@latest upgrade`. | Pins the project to a snapshot of that checkout and runs `npm install` |
 | contracts | Contracts are valid and generated files are current | |
-| xcode | Xcode 26 or later (macOS only) | |
+| xcode | Xcode 26 or later (macOS only). Skipped when iOS is not in `platforms`. | |
 | simulator | An iPhone simulator is available | |
 | java | A JDK can start Gradle | |
-| android | An Android SDK is found (and `local.properties` is written) | |
+| android | An Android SDK is found (and `local.properties` is written). Skipped when Android is not in `platforms`. | |
 | secrets | Every secret in `contracts/config.json` has a value in `.env`. This is a warning, not a failure, and is skipped when none are declared. | Copies `.env.example` to `.env` if there is no `.env` |
 | platform | The Android API level the app compiles against (37) is installed | Accepts the SDK licenses and installs it with `sdkmanager` |
 
@@ -279,7 +282,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make gen` | `geeknative gen` |
 | `make import-api SPEC=openapi.json` | `geeknative import-api openapi.json` |
 | `make font FAMILY="Open Sans"` | `geeknative font "Open Sans"` |
-| `make check` | `geeknative check all` |
+| `make check` | `geeknative check all` (every app in `contracts/app.json` `platforms`) |
 | `make check-contracts` | `geeknative check contracts` |
 | `make check-ios`, `check-android`, `check-web` | `geeknative check <platform>` |
 | `make pin` | `geeknative pin` |

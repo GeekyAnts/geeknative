@@ -11,7 +11,7 @@ description: Create a geeknative project, check your toolchains, build all three
 
    `--name` is the display name and `--id` is the bundle ID on iOS and the application ID on Android. Both are written to `contracts/app.json`, the only place they live. Without them, the name comes from the folder (`my-app` becomes "My App") and the ID is `com.example.myapp`.
 
-   The command copies the template, generates the platform code, installs dependencies with npm and makes a first git commit. Add `--no-install` or `--no-git` to skip those steps.
+   The command copies the template, generates the platform code, installs dependencies with npm and makes a first git commit. In a terminal it asks which of iOS, Android, and web you will maintain. Pass `--platforms ios,web` to choose without the prompt. Add `--no-install` or `--no-git` to skip those steps.
 
    You can also run the CLI directly: `npx geeknative@latest create my-app --name "My App" --id com.acme.myapp`.
 
