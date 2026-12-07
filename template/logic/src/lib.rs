@@ -6,9 +6,9 @@
 //! user event changes state. Both are pure. `<Name>Store` keeps the current
 //! snapshot: `new` calls `load`, `dispatch` calls `reduce` and returns the
 //! effects. `make gen` writes the view model that copies `state()` and performs
-//! the effects. The view model does not compute the next state. Shared HTTP and
-//! realtime work can also live in a `pub mod <task>;` submodule as a `pub`
-//! function or `pub async fn`.
+//! the effects. It does not compute the next state. Shared HTTP and realtime
+//! work can also live in a `pub mod <task>;` submodule as a `pub` function or
+//! `pub async fn`.
 //!
 //! Screens, navigation chrome, and storage stay in the apps. `make gen` also
 //! writes the repository interface: one read per `new` argument, one method per

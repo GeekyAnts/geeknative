@@ -79,7 +79,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     try {
       runCargo(root, ['test'])
       runCargo(root, ['build', '--lib'])
-      sources = [...bridge, ...mobileBindings(root, hostLibrary(root))]
+      sources = [...bridge, ...mobileBindings(root, hostLibrary(root)), ...viewModels]
       if (includeWeb) {
         const web = webBindings(root)
         sources.push(...web.sources)
