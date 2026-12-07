@@ -46,22 +46,27 @@ test('a store becomes a view model and repository interface on each platform', (
   assert.match(swift, /snapshot = store\.state\(\)/)
   assert.match(swift, /repository\.persistAppearance\(id: id\)/)
 
+  assert.ok(outputs.some((output) => output.path === 'apps/ios/App/Features/Settings/SettingsViewModel.swift'))
+  assert.ok(outputs.some((output) => output.path === 'apps/web/src/features/settings/settingsViewModel.ts'))
+
   const kotlin = outputOf(outputs, 'SettingsViewModel.kt')
-  assert.match(kotlin, /package app\.generated\.viewmodels/)
+  assert.match(kotlin, /package app\.features\.settings/)
+  assert.ok(outputs.some((output) => output.path.endsWith('features/settings/SettingsViewModel.kt')))
   assert.match(kotlin, /val stored: Flow<String\?>/)
   assert.match(kotlin, /suspend fun persistAppearance\(id: String\)/)
   assert.match(kotlin, /repository\.stored\.first\(\)/)
   assert.match(kotlin, /app\.generated\.selectAppearance\(appearance\)/)
   assert.match(kotlin, /is SettingsEffect\.PersistAppearance -> repository\.persistAppearance\(effect\.id\)/)
 
-  const web = outputOf(outputs, 'settings.ts')
+  const web = outputOf(outputs, 'settingsViewModel.ts')
   assert.match(web, /export function useSettingsViewModel\(\)/)
   assert.match(web, /getStored\(\): Promise<string \| null>/)
   assert.match(web, /persistAppearance\(id: string\): Promise<void>/)
   assert.match(web, /container\.settingsRepository/)
   assert.match(web, /case 'PersistAppearance'/)
   assert.match(web, /export const settingsStoredQuery/)
-  assert.ok(outputs.some((output) => output.path.endsWith('viewmodels/hydrated.ts')))
+  assert.ok(outputs.some((output) => output.path.endsWith('generated/hydrated.ts')))
+  assert.match(web, /#\/generated\/hydrated/)
 })
 
 test('a store that is missing dispatch fails gen', () => {

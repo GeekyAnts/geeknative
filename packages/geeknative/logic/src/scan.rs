@@ -11,12 +11,19 @@ struct ParsedModule {
     file: syn::File,
 }
 
-/// Reads `src/lib.rs` and any `pub mod <name>;` submodules inside `src_dir`.
+/// Reads `src/lib.rs`, any `pub mod <name>;` submodules, and items a root
+/// `pub use` re-exports from a module declared in that file.
+///
+/// A feature file is `mod settings; pub use settings::*;`. Those items are
+/// exported at the crate root (`crate::SettingsStore`). A `pub mod` keeps its
+/// module path (`crate::posts::list_posts`). A private module that `lib.rs`
+/// does not re-export stays off the bridge.
 pub fn scan_crate(src_dir: &Path) -> anyhow::Result<Abi> {
     let root_path = src_dir.join("lib.rs");
     let source = fs::read_to_string(&root_path)?;
     let mut modules = Vec::new();
     collect_modules(src_dir, &root_path, Vec::new(), &source, &mut modules)?;
+    pull_root_reexports(src_dir, &mut modules)?;
     lower_modules(&modules)
 }
 
@@ -463,6 +470,191 @@ struct Known<'a> {
 
 fn is_pub(vis: &Visibility) -> bool {
     matches!(vis, Visibility::Public(_))
+}
+
+fn is_cfg_test(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|attr| {
+        if !attr.path().is_ident("cfg") {
+            return false;
+        }
+        let mut test = false;
+        let _ = attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("test") {
+                test = true;
+            }
+            Ok(())
+        });
+        test
+    })
+}
+
+/// Splices `pub use` targets onto the crate root so glue calls `crate::Item`.
+/// `pub mod` modules are already in `modules` and are not copied again.
+fn pull_root_reexports(src_dir: &Path, modules: &mut Vec<ParsedModule>) -> anyhow::Result<()> {
+    let Some(root_index) = modules.iter().position(|module| module.path.is_empty()) else {
+        return Ok(());
+    };
+    let root_items = modules[root_index].file.items.clone();
+
+    let mut declared: BTreeMap<String, Vec<Item>> = BTreeMap::new();
+    for item in &root_items {
+        let Item::Mod(item_mod) = item else {
+            continue;
+        };
+        if is_cfg_test(&item_mod.attrs) {
+            continue;
+        }
+        let name = item_mod.ident.to_string();
+        if name == "glue" || name == "sdk" {
+            continue;
+        }
+        let items = match &item_mod.content {
+            Some((_, items)) => items.clone(),
+            None => module_items(src_dir, modules, &name)?,
+        };
+        declared.insert(name, items);
+    }
+
+    let mut extra = Vec::new();
+    let mut used = BTreeSet::new();
+    for item in &root_items {
+        let Item::Use(use_item) = item else {
+            continue;
+        };
+        if !is_pub(&use_item.vis) || is_cfg_test(&use_item.attrs) {
+            continue;
+        }
+        let (modules_used, exported) = resolve_use(&use_item.tree, &declared)?;
+        used.extend(modules_used);
+        extra.extend(exported);
+    }
+    for module in &used {
+        if modules.iter().any(|parsed| parsed.path == [module.clone()]) {
+            continue;
+        }
+        for item in &declared[module] {
+            if matches!(item, Item::Impl(_)) {
+                extra.push(item.clone());
+            }
+        }
+    }
+    modules[root_index].file.items.extend(extra);
+    Ok(())
+}
+
+fn module_items(
+    src_dir: &Path,
+    modules: &[ParsedModule],
+    name: &str,
+) -> anyhow::Result<Vec<Item>> {
+    if let Some(existing) = modules.iter().find(|module| module.path == [name.to_string()]) {
+        return Ok(existing.file.items.clone());
+    }
+    let (child_file, _) = resolve_mod_file(src_dir, name)?;
+    let child_source = fs::read_to_string(&child_file)?;
+    syn::parse_file(&child_source)
+        .map_err(|err| anyhow::anyhow!("{}: {err}", child_file.display()))
+        .map(|file| file.items)
+}
+
+fn resolve_use(
+    tree: &syn::UseTree,
+    modules: &BTreeMap<String, Vec<Item>>,
+) -> anyhow::Result<(BTreeSet<String>, Vec<Item>)> {
+    match tree {
+        syn::UseTree::Path(path) => {
+            let module = path.ident.to_string();
+            let Some(items) = modules.get(&module) else {
+                anyhow::bail!("pub use {module} must name a module declared in lib.rs");
+            };
+            let mut used = BTreeSet::new();
+            used.insert(module);
+            Ok((used, resolve_in_module(&path.tree, items)?))
+        }
+        syn::UseTree::Group(group) => {
+            let mut used = BTreeSet::new();
+            let mut exported = Vec::new();
+            for tree in &group.items {
+                let (next_used, next) = resolve_use(tree, modules)?;
+                used.extend(next_used);
+                exported.extend(next);
+            }
+            Ok((used, exported))
+        }
+        _ => anyhow::bail!("pub use must re-export a module declared in lib.rs"),
+    }
+}
+
+fn resolve_in_module(tree: &syn::UseTree, items: &[Item]) -> anyhow::Result<Vec<Item>> {
+    match tree {
+        syn::UseTree::Glob(_) => Ok(public_items(items)),
+        syn::UseTree::Name(name) => Ok(vec![take_pub_item(items, &name.ident.to_string())?]),
+        syn::UseTree::Rename(rename) => {
+            anyhow::bail!(
+                "{}: renamed re-exports cannot cross the SDK boundary",
+                rename.rename
+            );
+        }
+        syn::UseTree::Group(group) => {
+            let mut exported = Vec::new();
+            for tree in &group.items {
+                exported.extend(resolve_in_module(tree, items)?);
+            }
+            Ok(exported)
+        }
+        syn::UseTree::Path(path) => {
+            anyhow::bail!(
+                "{}: nested modules cannot cross the SDK boundary",
+                path.ident
+            );
+        }
+    }
+}
+
+fn public_items(items: &[Item]) -> Vec<Item> {
+    items
+        .iter()
+        .filter(|item| exported_name(item).is_some())
+        .cloned()
+        .collect()
+}
+
+fn take_pub_item(items: &[Item], name: &str) -> anyhow::Result<Item> {
+    let mut private = false;
+    for item in items {
+        let Some(found) = item_name(item) else {
+            continue;
+        };
+        if found != name {
+            continue;
+        }
+        if exported_name(item).is_some() {
+            return Ok(item.clone());
+        }
+        private = true;
+    }
+    if private {
+        anyhow::bail!("{name}: a re-exported item must be pub");
+    }
+    anyhow::bail!("{name}: not found in the module");
+}
+
+fn exported_name(item: &Item) -> Option<String> {
+    match item {
+        Item::Fn(func) if is_pub(&func.vis) => Some(func.sig.ident.to_string()),
+        Item::Struct(item) if is_pub(&item.vis) => Some(item.ident.to_string()),
+        Item::Enum(item) if is_pub(&item.vis) => Some(item.ident.to_string()),
+        _ => None,
+    }
+}
+
+fn item_name(item: &Item) -> Option<String> {
+    match item {
+        Item::Fn(func) => Some(func.sig.ident.to_string()),
+        Item::Struct(item) => Some(item.ident.to_string()),
+        Item::Enum(item) => Some(item.ident.to_string()),
+        _ => None,
+    }
 }
 
 fn lower_fn(func: &syn::ItemFn, module_path: &[String], known: Known) -> anyhow::Result<Function> {

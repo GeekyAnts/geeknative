@@ -14,7 +14,7 @@ import app.core.LocalAppContainer
 import app.features.notifications.NotificationRoutes
 import app.features.home.HomeScreen
 import app.features.settings.SettingsScreen
-import app.generated.viewmodels.SettingsViewModel
+import app.features.settings.SettingsViewModel
 
 /** The navigation root: one back stack, starting at Home. */
 @Composable

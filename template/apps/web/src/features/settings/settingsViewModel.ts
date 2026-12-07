@@ -3,7 +3,7 @@ import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanst
 import { useRouteContext } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { SettingsStore, selectAppearance, settingsLoad, type Appearance, type SettingsAction, type SettingsEffect } from '#/generated/logic/logic'
-import { useHydrated } from '#/generated/viewmodels/hydrated'
+import { useHydrated } from '#/generated/hydrated'
 
 /** Stores the raw values Settings effects name. Implementations stay in the app. */
 export interface SettingsRepository {
