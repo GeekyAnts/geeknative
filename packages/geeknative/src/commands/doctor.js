@@ -1,6 +1,7 @@
 // @ts-check
 import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { readApp } from '../codegen/app.js'
 import { readConfig, resolveSecrets } from '../codegen/config.js'
 import { readEnvFile } from '../lib/env.js'
 import { capture, runInherit, runLogged } from '../lib/exec.js'
@@ -112,6 +113,14 @@ export async function doctor(root, { fix = false }) {
   await checkGeeknativeSource(root, fix)
   checkLockVersion(root)
 
+  /** @type {import('../codegen/app.js').PlatformId[]} */
+  let platforms = ['ios', 'android', 'web']
+  try {
+    platforms = readApp(root).platforms
+  } catch {
+    // The contracts step below reports an unreadable app.json.
+  }
+
   // Contracts
   try {
     gen(root, { check: true })
@@ -123,7 +132,9 @@ export async function doctor(root, { fix = false }) {
   checkSecrets(root, fix)
 
   // iOS
-  if (process.platform !== 'darwin') {
+  if (!platforms.includes('ios')) {
+    log.ok('ios', 'not in this project')
+  } else if (process.platform !== 'darwin') {
     log.warn('ios', 'skipped: iOS builds need macOS with Xcode')
   } else {
     const xcode = xcodeMajorVersion()
@@ -138,6 +149,9 @@ export async function doctor(root, { fix = false }) {
   }
 
   // Android
+  if (!platforms.includes('android')) {
+    log.ok('android', 'not in this project')
+  } else {
   const java = capture('java', ['-version'], { input: '' }) !== null || existsSync(process.env.JAVA_HOME ?? '/nonexistent')
   if (java) log.ok('java', 'found (Gradle downloads JDK 21 for the build itself)')
   else problem('java', 'no JDK found', 'Install a JDK 17 or later (for example `brew install --cask temurin`) so Gradle can start.')
@@ -161,6 +175,7 @@ export async function doctor(root, { fix = false }) {
     } else {
       problem('platform', `Android API ${ANDROID_COMPILE_SDK} is not installed`, 'Run `make doctor FIX=1` to install it.')
     }
+  }
   }
 
   log.info('')

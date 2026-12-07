@@ -13,7 +13,7 @@ import { run } from './commands/run.js'
 import { migrate } from './commands/migrate.js'
 import { upgrade } from './commands/upgrade.js'
 import { CliError, color } from './lib/log.js'
-import { parsePlatformsFlag } from './codegen/app.js'
+import { parsePlatformsFlag, readApp } from './codegen/app.js'
 import { promptPlatforms } from './lib/platform-prompt.js'
 import { findProjectRoot, packageVersion } from './lib/project.js'
 
@@ -107,9 +107,15 @@ export async function main(argv) {
       // `lint ios` checks one app's code only; plain `lint` checks every app and the specs.
       const platforms = rest.filter((p) => ['ios', 'android', 'web'].includes(p))
       if (rest.length !== platforms.length) throw new CliError('Usage: geeknative lint [ios | android | web ...]')
+      const root = findProjectRoot()
+      const projectPlatforms = readApp(root).platforms
+      const missing = platforms.filter((platform) => !projectPlatforms.includes(/** @type {'ios' | 'android' | 'web'} */ (platform)))
+      if (missing.length) {
+        throw new CliError(`${missing.join(', ')} is not in this project. contracts/app.json platforms: ${projectPlatforms.join(', ')}.`)
+      }
       const ok = platforms.length
-        ? lint(findProjectRoot(), { platforms: /** @type {('ios' | 'android' | 'web')[]} */ (platforms), specs: false })
-        : lint(findProjectRoot())
+        ? lint(root, { platforms: /** @type {('ios' | 'android' | 'web')[]} */ (platforms), specs: false })
+        : lint(root)
       if (!ok) process.exitCode = 1
       return
     }
