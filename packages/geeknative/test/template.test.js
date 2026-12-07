@@ -68,7 +68,7 @@ test('the same storage key and values are used on every platform', () => {
   const repositories = [
     'apps/ios/App/Features/Settings/SettingsRepository.swift',
     'apps/android/app/src/main/kotlin/app/features/settings/SettingsRepository.kt',
-    'apps/web/src/features/settings/SettingsRepository.ts',
+    'apps/web/src/features/settings/LocalStorageSettingsRepository.ts',
   ].map((file) => readFileSync(path.join(TEMPLATE, file), 'utf8'))
   for (const source of repositories) {
     assert.ok(source.includes('"settings.appearance"') || source.includes("'settings.appearance'"))

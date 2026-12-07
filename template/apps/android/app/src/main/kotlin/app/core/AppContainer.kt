@@ -5,7 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.datastore.preferences.preferencesDataStore
 import app.features.settings.DataStoreSettingsRepository
 import app.features.settings.InMemorySettingsRepository
-import app.features.settings.SettingsRepository
+import app.generated.viewmodels.SettingsRepository
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 

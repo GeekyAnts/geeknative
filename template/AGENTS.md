@@ -54,11 +54,11 @@ Before changing anything, decide what kind of request it is. State it as the fir
 | Colors, spacing, radii, icon sizes and type | contracts/tokens.json |
 | The typeface, one for all three apps | contracts/tokens.json `font`, with the files in contracts/fonts (`make font FAMILY=...`) |
 | All user-facing text | `contracts/strings/<locale>.json` |
-| Shared business rules, models, and HTTP calls | Business rules stay in `logic/src/<task>.rs`. A dropped OpenAPI document is imported with `geeknative import-api <file>`, which writes `logic/src/api/<segment>.rs` (`sdk::http`) and `pub mod api;` in `logic/src/lib.rs`. The server address is `apiBaseUrl` in `contracts/config.json`. The geeknative-logic SDK owns the bridge. `make gen` writes the bridges and the bindings. Do not add `ffi.rs`, `wasm.rs`, or edit `glue.rs`. |
+| Shared business rules, models, and HTTP calls | Business rules stay in `logic/src/<task>.rs`. A dropped OpenAPI document is imported with `geeknative import-api <file>`, which writes `logic/src/api/<segment>.rs` (`sdk::http`) and `pub mod api;` in `logic/src/lib.rs`. The server address is `apiBaseUrl` in `contracts/config.json`. The geeknative-logic SDK owns the bridge. `make gen` writes the bridges, the bindings, and each store's view model and repository interface. Do not add `ffi.rs`, `wasm.rs`, or edit `glue.rs` or a generated view model. |
 | Icons (Lucide names, or your own SVGs in contracts/icons) | contracts/icons.json |
 | Which platform has what | feature front matter → `make parity` → spec/parity.md |
 
-`make gen` compiles contracts/ into each app (`Generated/` with `Icons.xcassets` and `Fonts/`, `generated/` including `AppConfig`, `generated_*.xml`, `res/drawable/generated_*`, `res/font/generated_*`, `Identity.xcconfig`, `identity.properties`, `.env.example`). It also reads `logic/src/lib.rs` and, through the geeknative-logic SDK, writes `logic/src/glue.rs` and stamps that SDK version, then `Logic.kt`, `Logic.swift`, and the web glue under `apps/web/src/generated/logic/`. `AppSecrets.swift` and `AppSecrets.kt` are built from `.env` and git-ignored. Never edit generated files: change the contract or the Rust, then regenerate.
+`make gen` compiles contracts/ into each app (`Generated/` with `Icons.xcassets` and `Fonts/`, `generated/` including `AppConfig`, `generated_*.xml`, `res/drawable/generated_*`, `res/font/generated_*`, `Identity.xcconfig`, `identity.properties`, `.env.example`). It also reads `logic/src/lib.rs` and, through the geeknative-logic SDK, writes `logic/src/glue.rs` and stamps that SDK version, then `Logic.kt`, `Logic.swift`, and the web glue under `apps/web/src/generated/logic/`. For each `<Name>Store` it writes `<Name>ViewModel` and the `<Name>Repository` interface (`use<Name>ViewModel` on web) under `viewmodels/`. Screens call that view model. Repository implementations stay in the feature folder. `AppSecrets.swift` and `AppSecrets.kt` are built from `.env` and git-ignored. Never edit generated files: change the contract or the Rust, then regenerate.
 
 ## 4. The loop
 
@@ -74,7 +74,7 @@ Before changing anything, decide what kind of request it is. State it as the fir
 ## 5. Keeping the apps aligned
 
 - **Build from the spec, not by porting.** Don't translate another app's code. If you had to read another app's code to know how something should behave, the spec has a gap: fix the spec first.
-- **Same names everywhere.** A feature `notes` is `NotesScreen`, `NotesViewModel` and `NotesRepository` in every app, in each app's notes feature folder. One search finds all three.
+- **Same names everywhere.** A feature `notes` is `NotesScreen`, `NotesViewModel` and `NotesRepository` in every app. `make gen` writes the view model and the repository interface from `NotesStore`. The screen and the repository implementation live in each app's notes feature folder.
 - **Same IDs everywhere.** Test IDs (`notes.addButton`), storage keys and stored values match across apps.
 - **Tests name acceptance criteria.** Put the ID (for example `AC-notes-2`) in each test's name, so `make parity` can show coverage.
 - **Native, not identical.** Features, flows, data, copy and brand match. Navigation chrome, controls, gestures and system conventions follow each platform. DESIGN.md says which is which. How far layouts may diverge is Consistency above.

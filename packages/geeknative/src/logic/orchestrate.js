@@ -5,6 +5,7 @@ import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
+import { viewModelOutputs } from '../codegen/viewmodels.js'
 import { prepareGlue, readLogicSdk, sdkManifest } from './sdk.js'
 
 /**
@@ -50,7 +51,8 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   ]) : null
   try {
     retireGeneratedApi(root)
-    prepareGlue(root)
+    const abi = prepareGlue(root)
+    const viewModels = viewModelOutputs(abi)
     const bridge = [
       { path: 'logic/src/sdk.rs', content: readFileSync(sdkFile, 'utf8') },
       { path: 'logic/src/glue.rs', content: readFileSync(glueFile, 'utf8') },
@@ -64,7 +66,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     try {
       runCargo(root, ['test'])
       runCargo(root, ['build', '--lib'])
-      sources = [...bridge, ...mobileBindings(root, hostLibrary(root))]
+      sources = [...bridge, ...mobileBindings(root, hostLibrary(root)), ...viewModels]
       if (includeWeb) {
         const web = webBindings(root)
         sources.push(...web.sources)
