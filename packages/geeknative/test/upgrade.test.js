@@ -22,6 +22,20 @@ test('decide: replace untouched, keep only-ours, merge when both changed', () =>
   assert.equal(decide(lock, 'local\n', undefined), 'keep')
 })
 
+test('upgrade does not restore apps the project left out', async () => {
+  const dir = path.join(tempDir(), 'web-only')
+  await create(dir, { platforms: ['web'], install: false, git: false })
+  const incoming = copyManaged(tempDir())
+  writeFileSync(path.join(incoming, '.geeknative', 'framework.mk'), '# incoming framework\n')
+
+  const result = await upgrade(dir, { ...quiet, incoming, previous: TEMPLATE })
+  assert.ok(result.changed.includes('.geeknative/framework.mk'))
+  assert.ok(!existsSync(path.join(dir, '.claude', 'agents', 'ios-engineer.md')))
+  assert.ok(!existsSync(path.join(dir, 'apps', 'ios')))
+  assert.equal(readLock(dir)?.files['.claude/agents/ios-engineer.md'], undefined)
+  assert.equal(readLock(dir)?.blocks['apps/ios/AGENTS.md'], undefined)
+})
+
 test('upgrade refuses a project without lock.json', async () => {
   const dir = tempDir()
   mkdirSync(path.join(dir, 'contracts'))

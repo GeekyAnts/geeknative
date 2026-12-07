@@ -31,6 +31,14 @@ test('menu names every key and says native reload is a rebuild', () => {
   assert.match(text, /does not live-reload/)
 })
 
+test('menu lists only the apps in the project', () => {
+  const text = plain(menu(['web']))
+  assert.match(text, /^w  /m)
+  assert.doesNotMatch(text, /^a  /m)
+  assert.doesNotMatch(text, /^i  /m)
+  assert.match(text, /stop web and exit/)
+})
+
 test('sessionBanner shows the wordmark and what is running', () => {
   const down = plain(sessionBanner({ name: 'Notes', url: 'http://localhost:3000', webUp: false, ios: false, android: false }))
   assert.match(down, /\/___\//)
@@ -57,7 +65,7 @@ test('sessionBanner shows the wordmark and what is running', () => {
 })
 
 test('menu with hot says i and a hot-reload the native apps', () => {
-  const text = plain(menu({ hot: true }))
+  const text = plain(menu(['ios', 'android', 'web'], { hot: true }))
   assert.match(text, /build, install, and hot reload/)
   assert.match(text, /restart native hot reload already launched/)
   assert.match(text, /i and a hot-reload the native apps/)

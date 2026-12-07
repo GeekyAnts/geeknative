@@ -1,6 +1,7 @@
 // @ts-check
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { readApp } from '../codegen/app.js'
 import { readConfig } from '../codegen/config.js'
 import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { runLogged } from '../lib/exec.js'
@@ -21,11 +22,15 @@ export const PLATFORMS = ['ios', 'android', 'web']
  * @param {string[]} targets "all", "contracts", or platform names
  */
 export async function check(root, targets) {
+  const projectPlatforms = readApp(root).platforms
   const everything = !targets.length || targets.includes('all')
-  const wanted = everything ? PLATFORMS : targets
+  const wanted = everything ? [...projectPlatforms] : targets
   for (const target of wanted) {
     if (target !== 'contracts' && !PLATFORMS.includes(target)) {
       throw new CliError(`Unknown check "${target}". Use: all, contracts, ${PLATFORMS.join(', ')}.`)
+    }
+    if (PLATFORMS.includes(target) && !projectPlatforms.includes(target)) {
+      throw new CliError(`${target} is not in this project. contracts/app.json platforms: ${projectPlatforms.join(', ')}.`)
     }
   }
 
