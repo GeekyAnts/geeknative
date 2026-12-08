@@ -29,7 +29,7 @@ description: The format of every file in contracts/, its validation rules, and t
 | `defaultLocale` | A language code like `en` or `pt-BR`; defaults to `en` | The source locale for strings |
 | `consistency` | `"strict"` or `"adapted"`; defaults to `"adapted"` | How closely the apps in `platforms` must match. `strict`: same features, screens and behavior, no `n/a`, native controls. `adapted`: same flows, data, copy and brand; `n/a` is allowed. See AGENTS.md, Consistency. |
 | `platforms` | `"ios"`, `"android"`, and `"web"`, at least one; defaults to all three | Which apps this project maintains. `make gen` writes code only for these, and `make check` builds only these. Set at `geeknative create`. Add one later with `geeknative add`. |
-| `logic` | `"native"` or `"shared"`; a missing field means `"shared"` | Where product state lives. `shared` keeps `logic/src/` and the generated view models. `native` implements the view model in each app and rejects `"sdks"`. `create` writes the field. |
+| `logic` | `"native"` or `"shared"`; a missing field means `"shared"` | Where product state lives. `shared` keeps `logic/src/` and the generated view models. `native` implements the view model in each app and rejects `"sdks"`. `create` writes the field. Change it later with `geeknative logic`. |
 
 In code: `AppIdentity.name` and `AppIdentity.version` (iOS), `AppIdentity.NAME` and `AppIdentity.VERSION` (Android), `AppIdentity.name` and `AppIdentity.version` (web).
 

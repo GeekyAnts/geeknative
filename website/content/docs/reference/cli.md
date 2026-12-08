@@ -10,6 +10,7 @@ geeknative <command>
 
   create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --logic native|shared --consistency <strict|adapted> --no-install --no-git
   add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
+  logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document
   gen                  Regenerate platform code from contracts/
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
@@ -70,6 +71,19 @@ Copies an app that `create` left out back from this CLI's template, and adds it 
 README, PRODUCT.md, and DESIGN.md are updated only when they still match what `create` wrote. An edited file is left as it is. The managed block of AGENTS.md is replaced from the template and then trimmed to the project's apps. Text under Project rules stays.
 
 Naming an app the project already has fails before anything is written.
+
+## logic
+
+```sh
+npx geeknative logic shared
+npx geeknative logic native
+```
+
+Switches `contracts/app.json` `logic` after create. `shared` puts the template crate back when `logic/Cargo.toml` is missing, restores the host files `make gen` does not write, and generates Settings from `logic/src/settings.rs`. `native` removes the crate and the Rust bindings, then copies the Settings starter into each app the project maintains.
+
+A host file is restored only when it is missing or still matches the native starter. An edited `AppContainer` is left as it is. Switching to the mode the project already uses fails before anything is written. Switching to `native` while `"sdks"` is set also fails: those calls live in `logic/src/`.
+
+Settings moves with the command. Other features are copied to `.geeknative/logic-previous/`. Follow `.geeknative/playbooks/logic.md` to port them, then delete that folder. Do not commit it.
 
 ## gen
 
