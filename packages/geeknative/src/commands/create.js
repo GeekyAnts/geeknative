@@ -42,10 +42,7 @@ export async function create(dir, { name, id, consistency, platforms, logic, ins
   log.step('create', `${appName} (${appId}) in ${dir}`)
   copyTemplate(templateDir(), root)
   omitPlatforms(root, chosenPlatforms)
-  if (chosenLogic === 'native') {
-    omitSharedLogic(root)
-    omitPlatforms(root, chosenPlatforms)
-  }
+  if (chosenLogic === 'native') applyNativeLogic(root, chosenPlatforms)
 
   // App identity: the one place the name and ID live. Everything else is generated from it.
   const appFile = path.join(root, 'contracts', 'app.json')
@@ -123,8 +120,18 @@ and describe the app you want. AGENTS.md tells it how to build it for ${formatPl
 const AGENT_FILES = { ios: 'ios-engineer.md', android: 'android-engineer.md', web: 'web-engineer.md' }
 
 /**
+ * Drops the crate, overlays the native Settings starter, then drops apps this project does not maintain.
+ * The starter tree has every app, so the second pass removes the ones that were left out.
+ * @param {string} root
+ * @param {import('../codegen/app.js').PlatformId[]} platforms
+ */
+export function applyNativeLogic(root, platforms) {
+  omitSharedLogic(root)
+  omitPlatforms(root, platforms)
+}
+
+/**
  * Drops the crate, then overlays the native Settings starter.
- * The starter tree has every app, so the caller drops omitted apps again afterwards.
  * @param {string} root
  */
 function omitSharedLogic(root) {

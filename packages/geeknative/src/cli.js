@@ -7,6 +7,7 @@ import { doctor } from './commands/doctor.js'
 import { font } from './commands/font.js'
 import { gen } from './commands/gen.js'
 import { importApi } from './commands/import-api.js'
+import { switchLogic } from './commands/logic.js'
 import { lint } from './commands/lint.js'
 import { parity } from './commands/parity.js'
 import { pin } from './commands/pin.js'
@@ -26,6 +27,7 @@ Usage: geeknative <command>
   create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --logic native|shared --consistency <strict|adapted> --no-install --no-git
                        (from a geeknative checkout, --link follows the checkout instead of pinning a snapshot)
   add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
+  logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
                        With no path, reads openapi.json or contracts/openapi.json. Then run gen.
   gen [ios|android|web ...] [--check]
@@ -101,6 +103,8 @@ export async function main(argv) {
     }
     case 'add':
       return add(findProjectRoot(), rest)
+    case 'logic':
+      return switchLogic(findProjectRoot(), rest)
     case 'import-api':
       return importApi(findProjectRoot(), rest[0])
     case 'gen': {
