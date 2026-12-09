@@ -15,6 +15,7 @@ import { run } from './commands/run.js'
 import { migrate } from './commands/migrate.js'
 import { upgrade } from './commands/upgrade.js'
 import { CliError, color } from './lib/log.js'
+import { createParseArgsOptions } from './lib/create-schema.js'
 import { parseLogicFlag, parsePlatformsFlag, readApp } from './codegen/app.js'
 import { promptLogic } from './lib/logic-prompt.js'
 import { promptPlatforms } from './lib/platform-prompt.js'
@@ -53,14 +54,7 @@ export async function main(argv) {
     args: argv,
     allowPositionals: true,
     options: {
-      name: { type: 'string' },
-      id: { type: 'string' },
-      consistency: { type: 'string' },
-      platforms: { type: 'string' },
-      logic: { type: 'string' },
-      'no-install': { type: 'boolean' },
-      'no-git': { type: 'boolean' },
-      link: { type: 'boolean' },
+      ...createParseArgsOptions(),
       fix: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       force: { type: 'boolean' },

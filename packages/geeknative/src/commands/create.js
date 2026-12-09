@@ -8,10 +8,17 @@ import { extractBlock, hashContent, readLock, writeLock } from '../lib/managed.j
 import { knownMigrationIds } from '../migrations/registry.js'
 import { isLocalCheckout, PACKAGE_DIR, packCheckout, packageVersion, templateDir } from '../lib/project.js'
 import { findAndroidSdk, writeLocalProperties } from '../lib/toolchains.js'
+import {
+  CLI_DEFAULT_ID_DOMAIN,
+  derivedIdentity,
+  doctorChecks,
+} from '../lib/create-schema.js'
 import { normalizePlatforms, parseLogicFlag, PLATFORM_IDS, readApp, validateApp } from '../codegen/app.js'
 import { formatPlatformList } from '../lib/platform-prompt.js'
 import { gen } from './gen.js'
 import { parity } from './parity.js'
+
+export { doctorChecks }
 
 /**
  * Creates a new project from the template.
@@ -31,9 +38,10 @@ export async function create(dir, { name, id, consistency, platforms, logic, ins
   const chosenPlatforms = normalizePlatforms(platforms)
   const chosenLogic = logic === undefined ? 'native' : parseLogicFlag(logic)
 
-  const slug = path.basename(root).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'app'
-  const appName = name?.trim() || titleCase(slug)
-  const appId = id ?? `com.example.${slug.replace(/-/g, '')}`
+  const derived = derivedIdentity(path.basename(root), { idDomain: CLI_DEFAULT_ID_DOMAIN })
+  const slug = derived.slug
+  const appName = name?.trim() || derived.name
+  const appId = id ?? derived.id
   const version = packageVersion()
 
   // Fail before writing anything if the name, ID, consistency or platform list can't work.
@@ -416,24 +424,3 @@ function localDependency(root, link) {
   log.ok('geeknative', `pinned to a snapshot of the local checkout${source}: .geeknative/${snapshot.file}`)
   return `file:.geeknative/${snapshot.file}`
 }
-
-/**
- * Toolchains `make doctor` checks for these apps: Xcode, the Android SDK, then Node.
- * Java is included only for the README, and only when Android is selected.
- * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
- * @param {{ java?: boolean }} [options]
- */
-export function doctorChecks(platforms, { java = false } = {}) {
-  /** @type {string[]} */
-  const parts = []
-  if (platforms.includes('ios')) parts.push('Xcode')
-  if (platforms.includes('android')) parts.push('the Android SDK')
-  if (java && platforms.includes('android')) parts.push('Java')
-  parts.push('Node')
-  if (parts.length === 1) return parts[0]
-  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`
-  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
-}
-
-/** @param {string} slug */
-const titleCase = (slug) => slug.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')

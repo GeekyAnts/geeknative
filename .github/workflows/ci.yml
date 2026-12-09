@@ -28,7 +28,7 @@ jobs:
       - name: Run the CLI test suite
         run: npm test
       - name: Run the publish and showcase script tests
-        run: node --test scripts/publish-demo-app.test.mjs website/scripts/sync-showcase.test.mjs
+        run: node --test scripts/publish-demo-app.test.mjs website/scripts/sync-showcase.test.mjs website/scripts/create-command.test.mjs
 
   smoke:
     name: Create a project
