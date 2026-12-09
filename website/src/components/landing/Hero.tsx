@@ -1,8 +1,9 @@
 import { ColonyStage } from "@/components/colony/ColonyStage";
 import { DeviceLabels, DevicesFallback } from "@/components/colony/StageOverlays";
+import Link from "next/link";
 import { CopyCommand } from "@/components/ui/CopyCommand";
 import { Reveal, Words } from "@/components/ui/Reveal";
-import { Button, Dot, Stop, TextLink, wrap } from "@/components/ui/primitives";
+import { Arrow, Button, Dot, Stop, TextLink, wrap } from "@/components/ui/primitives";
 import { ColonyCount, ColonyHint } from "@/components/ui/live";
 import { createCommand } from "@/content/site";
 
@@ -43,6 +44,14 @@ export function Hero() {
           </Reveal>
           <Reveal delay={550} className="mt-8 max-w-[36rem]">
             <CopyCommand command={createCommand} />
+          </Reveal>
+          <Reveal delay={620} className="mt-4">
+            <Link href="/create/" className="group inline-flex items-center gap-2 text-[15px] font-medium text-ink/80 hover:text-ink">
+              <span className="bg-[linear-gradient(currentColor,currentColor)] bg-[length:0%_1px] bg-left-bottom bg-no-repeat pb-0.5 transition-[background-size] duration-500 ease-[var(--ease-expo)] group-hover:bg-[length:100%_1px]">
+                Choose apps, logic, and flags
+              </span>
+              <Arrow className="transition-transform duration-500 ease-[var(--ease-expo)] group-hover:translate-x-1" />
+            </Link>
           </Reveal>
         </div>
 
