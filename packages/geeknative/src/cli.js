@@ -9,6 +9,7 @@ import { gen } from './commands/gen.js'
 import { importApi } from './commands/import-api.js'
 import { switchLogic } from './commands/logic.js'
 import { lint } from './commands/lint.js'
+import { nativeModule } from './commands/native-module.js'
 import { parity } from './commands/parity.js'
 import { pin } from './commands/pin.js'
 import { run } from './commands/run.js'
@@ -31,6 +32,7 @@ Usage: geeknative <command>
   logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
                        With no path, reads openapi.json or contracts/openapi.json. Then run gen.
+  native-module <fn>   Scaffold a native function across iOS, Android, Web and logic/src/native.rs, then run gen.
   gen [ios|android|web ...] [--check]
                        Regenerate contracts. When logic/ exists, also write the Android, iOS, and web bindings.
                        Naming ios or android also compiles that library (.a, .so). Web's .wasm is part of a plain gen.
@@ -101,6 +103,8 @@ export async function main(argv) {
       return switchLogic(findProjectRoot(), rest)
     case 'import-api':
       return importApi(findProjectRoot(), rest[0])
+    case 'native-module':
+      return void nativeModule(findProjectRoot(), rest[0])
     case 'gen': {
       const platforms = rest.filter((p) => ['ios', 'android', 'web'].includes(p))
       if (rest.length !== platforms.length) throw new CliError('Usage: geeknative gen [ios | android | web ...] [--check]')

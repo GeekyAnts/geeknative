@@ -12,6 +12,7 @@ geeknative <command>
   add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
   logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document
+  native-module <fn>   Scaffold a native function across iOS, Android, Web and logic/src/native.rs
   gen                  Regenerate platform code from contracts/
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
   check [targets]      Verify contracts, then build and test. Targets: all (default), contracts, ios, android, web
@@ -106,6 +107,24 @@ npx geeknative import-api                       # reads openapi.json, then contr
 Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `logic/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `stories.rs`). A schema used by more than one module goes in `common.rs`. Each operation becomes a `pub async fn` that calls `sdk::http`. The command adds `pub mod api;` to `logic/src/lib.rs` when it is missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `apiBaseUrl` in `contracts/config.json` before a repository calls the function. The project needs `"logic": "shared"` and a `logic/` crate. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
 
 Files built from `.env` (`AppSecrets.swift` and `AppSecrets.kt`) are always written, even by `check`, and are never compared, because they are not committed. If `.env` lacks a declared key, `gen` prints a warning.
+
+## native-module
+
+```sh
+npx geeknative native-module vibrate             # or: make native-module NAME=vibrate
+npx geeknative native-module get-battery-level
+```
+
+Scaffolds a custom native function across all platforms and registers it in `contracts/native-modules.json`. The command:
+
+1. adds a `pub async fn <snake_name>(payload_json: &str) -> Result<String, SdkError>` to `logic/src/native.rs` (calling `sdk::plugin::invoke_raw("native", "<snake_name>", payload_json)`) and declares `pub mod native;` in `logic/src/lib.rs`;
+2. creates a user-owned skeleton file on each platform present in the project:
+   - iOS: `apps/ios/App/Native/<PascalName>NativeModule.swift`
+   - Android: `apps/android/app/src/main/kotlin/app/nativemodules/<PascalName>NativeModule.kt`
+   - Web: `apps/web/src/native/<camelName>NativeModule.ts`
+3. runs `gen` so `AppSdks` (`AppSdks.swift`, `AppSdks.kt`, `generated/sdks.ts`) automatically registers and dispatches the function under the `"native"` plugin namespace.
+
+Other Rust modules in `logic/src/` can call `crate::native::<snake_name>(payload_json).await` directly, and `cargo test` can mock it with `sdk::plugin::install_mock_plugin("native", ...)`.
 
 ## font
 
@@ -312,6 +331,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make doctor` | `geeknative doctor` (`FIX=1` adds `--fix`) |
 | `make gen` | `geeknative gen` |
 | `make import-api SPEC=openapi.json` | `geeknative import-api openapi.json` |
+| `make native-module NAME=vibrate` | `geeknative native-module vibrate` |
 | `make font FAMILY="Open Sans"` | `geeknative font "Open Sans"` |
 | `make check` | `geeknative check all` (every app in `contracts/app.json` `platforms`) |
 | `make check-contracts` | `geeknative check contracts` |
