@@ -13,6 +13,8 @@ description: Create a geeknative project, check your toolchains, build all three
 
    The command copies the template, generates the platform code, installs dependencies with npm and makes a first git commit. In a terminal it asks which of iOS, Android, and web you will maintain. Pass `--platforms ios,web` to choose without the prompt. Pass `--logic shared` to keep the shared Rust crate. Without that flag, a terminal asks, and scripts keep product state in each app. Add `--no-install` or `--no-git` to skip those steps.
 
+   To pick the apps, product state, consistency, and the other flags on a form, use the [create page](/create/). It builds the same command with every flag filled in.
+
    You can also run the CLI directly: `npx geeknative@latest create my-app --name "My App" --id com.acme.myapp`.
 
 2. **Check your toolchains.**
