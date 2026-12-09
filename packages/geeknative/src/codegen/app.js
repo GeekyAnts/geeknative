@@ -3,15 +3,22 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { readJson } from '../lib/fsutil.js'
 import { CliError } from '../lib/log.js'
+import {
+  normalizeConsistency as normalizeSchemaConsistency,
+  normalizeLogic as normalizeSchemaLogic,
+  normalizePlatforms as normalizeSchemaPlatforms,
+  parseLogicFlag as parseSchemaLogicFlag,
+  parsePlatformsFlag as parseSchemaPlatformsFlag,
+  PLATFORM_IDS,
+} from '../lib/create-schema.js'
 import { banner, kotlinString, OUT, swiftString, xcodeJson } from './util.js'
 
-/** Known apps, in the order contracts and commands store them. */
-export const PLATFORM_IDS = /** @type {const} */ (['ios', 'android', 'web'])
+export { PLATFORM_IDS }
 
 /**
- * @typedef {'ios' | 'android' | 'web'} PlatformId
- * @typedef {'strict' | 'adapted'} ConsistencyLevel
- * @typedef {'native' | 'shared'} LogicMode
+ * @typedef {import('../lib/create-schema.js').PlatformId} PlatformId
+ * @typedef {import('../lib/create-schema.js').ConsistencyLevel} ConsistencyLevel
+ * @typedef {import('../lib/create-schema.js').LogicMode} LogicMode
  * @typedef {'default' | 'portrait' | 'landscape'} Orientation
  * @typedef {'automatic' | 'light' | 'dark'} UserInterfaceStyle
  * @typedef {'contain' | 'cover'} SplashResizeMode
@@ -119,10 +126,7 @@ export function validateApp(app) {
   const build = wholeNumber(app.build, `${WHERE} "build"`, 1)
   const defaultLocale = app.defaultLocale ?? 'en'
   localeCode(defaultLocale, `${WHERE} "defaultLocale"`)
-  const consistency = app.consistency ?? 'adapted'
-  if (typeof consistency !== 'string' || !['strict', 'adapted'].includes(consistency)) {
-    throw new CliError(`${WHERE} "consistency", when given, must be "strict" or "adapted".`)
-  }
+  const consistency = normalizeSchemaConsistency(app.consistency, WHERE, CliError)
   const description = app.description === undefined ? null : prose(app.description, `${WHERE} "description"`)
   const schemes = schemesOf(app.scheme, `${WHERE} "scheme"`)
   const orientation = oneOf(app.orientation, ['default', 'portrait', 'landscape'], `${WHERE} "orientation"`, 'default')
@@ -174,20 +178,7 @@ export function validateApp(app) {
  * @returns {PlatformId[]}
  */
 export function normalizePlatforms(value, where = 'contracts/app.json') {
-  if (value === undefined) return [...PLATFORM_IDS]
-  if (!Array.isArray(value) || value.some((platform) => typeof platform !== 'string')) {
-    throw new CliError(`${where} "platforms" must be a list of "ios", "android" and "web", with at least one.`)
-  }
-  const unknown = value.filter((platform) => !PLATFORM_IDS.includes(/** @type {PlatformId} */ (platform)))
-  if (unknown.length) {
-    throw new CliError(`${where} "platforms" has ${unknown.map((platform) => JSON.stringify(platform)).join(', ')}. Use "ios", "android" and "web".`)
-  }
-  const platforms = PLATFORM_IDS.filter((platform) => value.includes(platform))
-  if (!platforms.length) throw new CliError(`${where} "platforms" must include at least one of "ios", "android" and "web".`)
-  if (platforms.length !== value.length) {
-    throw new CliError(`${where} "platforms" lists a platform more than once.`)
-  }
-  return [...platforms]
+  return normalizeSchemaPlatforms(value, where, CliError)
 }
 
 /**
@@ -196,8 +187,7 @@ export function normalizePlatforms(value, where = 'contracts/app.json') {
  * @returns {PlatformId[]}
  */
 export function parsePlatformsFlag(text) {
-  const parts = text.split(',').map((part) => part.trim()).filter(Boolean)
-  return normalizePlatforms(parts, '--platforms')
+  return parseSchemaPlatformsFlag(text, CliError)
 }
 
 /**
@@ -207,18 +197,12 @@ export function parsePlatformsFlag(text) {
  * @returns {LogicMode}
  */
 export function normalizeLogic(value, where = 'contracts/app.json') {
-  if (value === undefined) return 'shared'
-  if (value !== 'native' && value !== 'shared') {
-    throw new CliError(`${where} "logic", when given, must be "native" or "shared".`)
-  }
-  return value
+  return normalizeSchemaLogic(value, where, CliError)
 }
 
 /** Parses `--logic native` or `--logic shared`. @param {string} text @returns {LogicMode} */
 export function parseLogicFlag(text) {
-  const value = text.trim()
-  if (value !== 'native' && value !== 'shared') throw new CliError('--logic must be "native" or "shared".')
-  return value
+  return parseSchemaLogicFlag(text, CliError)
 }
 
 /** @param {Record<string, unknown>} value @param {Set<string>} allowed @param {string} where */

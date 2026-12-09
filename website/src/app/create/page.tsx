@@ -6,9 +6,9 @@ import { Arrow, Eyebrow, Stop } from "@/components/ui/primitives";
 import { absoluteUrl, breadcrumbs, ogImage } from "@/lib/seo";
 
 const title = "Create";
-const heading = "Build the create command";
+const heading = "Create your next native app";
 const description =
-  "Choose the apps, where product state lives, and how closely the apps match. Copy a geeknative create command with every flag filled in.";
+  "Configure your project, choose your platforms and state architecture, and copy a ready-to-run geeknative create command.";
 
 export const metadata: Metadata = {
   title,
