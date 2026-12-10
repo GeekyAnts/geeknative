@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "bindgen"]
+members = [".", "bindgen", "sdk-core"]
 resolver = "2"
 
 [package]

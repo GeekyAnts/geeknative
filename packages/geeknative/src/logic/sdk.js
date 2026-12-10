@@ -10,16 +10,28 @@ import { BRIDGE_DIR, sdkManifest } from './manifest.js'
 export { BRIDGE_DIR, readLogicSdk, sdkManifest } from './manifest.js'
 
 /**
+ * One installed capability package, as recorded in contracts/packages.json.
+ * @typedef {{
+ *   id: string,
+ *   rust: { crate: string, version: string, sdkCore: string },
+ * }} InstalledPackage
+ */
+
+/**
  * Writes logic/src/glue.rs, logic/uniffi.toml, and the SDK stamp.
  * Returns the scanned ABI so gen can emit view models from the same read.
+ * Installed packages depend on crates.io versions of `geeknative-sdk-core` and each capability crate,
+ * so `sdk.rs` uses that shared crate instead of an inlined copy.
  * @param {string} root
+ * @param {InstalledPackage[]} [packages]
  */
-export function prepareGlue(root) {
+export function prepareGlue(root, packages = []) {
   const sdk = sdkManifest()
   const env = cargoEnv()
   delete env.CARGO_TARGET_DIR
   const dir = mkdtempSync(path.join(os.tmpdir(), 'geeknative-abi-'))
   const abiFile = path.join(dir, 'abi.json')
+  const sdkCore = packages[0]?.rust.sdkCore
   try {
     const result = spawnSync(
       'cargo',
@@ -46,6 +58,8 @@ export function prepareGlue(root) {
         sdk.serdeJson,
         '--async-trait',
         sdk.asyncTrait,
+        ...packages.flatMap((pkg) => ['--sdk', pkg.id, '--sdk-crate', `${pkg.rust.crate}=${pkg.rust.version}`]),
+        ...(sdkCore ? ['--sdk-core', sdkCore] : []),
         '--abi-out',
         abiFile,
       ],
@@ -59,4 +73,14 @@ export function prepareGlue(root) {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+}
+
+/**
+ * Capability crates are crates.io dependencies stamped onto logic/Cargo.toml.
+ * Nothing is copied into `.geeknative/sdks`.
+ * @param {InstalledPackage[]} [_packages]
+ * @returns {{ path: string, content: string }[]}
+ */
+export function sdkCrateSources(_packages = []) {
+  return []
 }

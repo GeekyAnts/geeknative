@@ -28,6 +28,9 @@ fn run() -> anyhow::Result<()> {
             let mut serde = None;
             let mut serde_json = None;
             let mut async_trait = None;
+            let mut sdks: Vec<String> = Vec::new();
+            let mut sdk_core: Option<String> = None;
+            let mut crates: Vec<(String, String)> = Vec::new();
             let mut abi_out = None;
             while let Some(arg) = args.next() {
                 match arg.as_str() {
@@ -40,6 +43,22 @@ fn run() -> anyhow::Result<()> {
                     "--serde" => serde = args.next(),
                     "--serde-json" => serde_json = args.next(),
                     "--async-trait" => async_trait = args.next(),
+                    "--sdk" => {
+                        if let Some(id) = args.next() {
+                            sdks.push(id);
+                        }
+                    }
+                    "--sdk-core" => sdk_core = args.next(),
+                    "--sdk-crate" => {
+                        let spec = args.next().unwrap_or_default();
+                        let Some((name, version)) = spec.split_once('=') else {
+                            anyhow::bail!("--sdk-crate expects name=version, got {spec}");
+                        };
+                        if name.is_empty() || version.is_empty() {
+                            anyhow::bail!("--sdk-crate expects name=version, got {spec}");
+                        }
+                        crates.push((name.to_string(), version.to_string()));
+                    }
                     "--abi-out" => abi_out = args.next().map(PathBuf::from),
                     other => anyhow::bail!("unknown argument {other}"),
                 }
@@ -49,6 +68,10 @@ fn run() -> anyhow::Result<()> {
                     "usage: geeknative-logic prepare --logic-dir <dir> --sdk-version <version> --uniffi <pin> --wasm-bindgen <pin> --wasm-bindgen-futures <pin> --js-sys <pin> --serde <pin> --serde-json <pin> --async-trait <pin> [--abi-out <file>]"
                 )
             })?;
+            let crate_refs: Vec<(&str, &str)> = crates
+                .iter()
+                .map(|(name, version)| (name.as_str(), version.as_str()))
+                .collect();
             let sdk = SdkStamp {
                 version: &sdk_version
                     .ok_or_else(|| anyhow::anyhow!("prepare requires --sdk-version"))?,
@@ -63,6 +86,9 @@ fn run() -> anyhow::Result<()> {
                     .ok_or_else(|| anyhow::anyhow!("prepare requires --serde-json"))?,
                 async_trait: &async_trait
                     .ok_or_else(|| anyhow::anyhow!("prepare requires --async-trait"))?,
+                sdks: &sdks,
+                sdk_core: sdk_core.as_deref(),
+                crates: &crate_refs,
             };
             let abi = scan_crate(&logic_dir.join("src"))?;
             if let Some(path) = abi_out {
