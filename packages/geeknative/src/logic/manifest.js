@@ -41,6 +41,14 @@ export function sdkManifest() {
   return { version, uniffi, wasmBindgen, wasmBindgenFutures, jsSys, serde, serdeJson, asyncTrait }
 }
 
+/** crates.io version of `geeknative-sdk-core` shipped with this CLI. */
+export function sdkCoreVersion() {
+  const text = readFileSync(path.join(BRIDGE_DIR, 'sdk-core', 'Cargo.toml'), 'utf8')
+  const version = text.match(/^version = "([^"]+)"/m)?.[1]
+  if (!version) throw new CliError('logic: geeknative-sdk-core Cargo.toml is missing a version.')
+  return version
+}
+
 /**
  * `logic-sdk` value recorded in an app's logic/Cargo.toml.
  * @param {string} text

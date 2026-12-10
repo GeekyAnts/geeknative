@@ -1,13 +1,14 @@
 // @ts-check
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { readApp } from '../codegen/app.js'
+import { readInstalledPackages } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
-import { prepareGlue, readLogicSdk, sdkManifest } from './sdk.js'
+import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.js'
 
 /**
  * Builds the shared crate and returns binding sources for gen to write or compare.
@@ -43,6 +44,9 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   const cargoFile = path.join(root, 'logic', 'Cargo.toml')
   const lockFile = path.join(root, 'logic', 'Cargo.lock')
   const sdk = sdkManifest()
+  const enabled = existsSync(path.join(root, 'contracts', 'app.json')) ? readApp(root).sdks : []
+  const packages = readInstalledPackages(root).filter((pkg) => enabled.includes(pkg.id))
+  const vendoredSdks = sdkCrateSources(packages)
   const projectSdk = readLogicSdk(existsSync(cargoFile) ? readFileSync(cargoFile, 'utf8') : '')
   if (check && projectSdk !== sdk.version) {
     throw new CliError(
@@ -59,7 +63,12 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   ]) : null
   try {
     retireGeneratedApi(root)
-    const abi = prepareGlue(root)
+    for (const item of vendoredSdks) {
+      const full = path.join(root, item.path)
+      mkdirSync(path.dirname(full), { recursive: true })
+      writeFileSync(full, item.content)
+    }
+    const abi = prepareGlue(root, packages)
     const viewModels = viewModelOutputs(abi)
     const bridge = [
       { path: 'logic/src/sdk.rs', content: readFileSync(sdkFile, 'utf8') },
