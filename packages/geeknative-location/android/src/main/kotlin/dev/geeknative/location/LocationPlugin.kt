@@ -1,14 +1,78 @@
 package dev.geeknative.location
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.json.JSONObject
+import kotlin.coroutines.resume
 
 /**
- * Host plugin for `geeknative_location`. Returns the same JSON envelope as a native module.
+ * Host plugin for `geeknative_location`. One `invoke` entry, same JSON envelope as a native module.
  */
 object LocationPlugin {
-    @Suppress("UNUSED_PARAMETER")
     suspend fun invoke(context: Context, method: String, payloadJson: String): String {
-        val escaped = method.replace("\\", "\\\\").replace("\"", "\\\"")
-        return """{"ok":false,"code":"unimplemented","message":"location method '$escaped' is not implemented on Android"}"""
+        return when (method) {
+            "request_permission" -> ok(permission(context))
+            "get_permission" -> ok(permission(context))
+            "get_current_location" -> current(context, payloadJson)
+            "get_last_known_location" -> ok(lastKnown(context))
+            else -> err("method_not_found", "Unknown location method '$method'")
+        }
     }
+
+    private fun permission(context: Context): String {
+        val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        return if (fine || coarse) "granted" else "denied"
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun current(context: Context, payloadJson: String): String {
+        if (permission(context) != "granted") return err("permission_denied", "location permission was denied")
+        val manager = context.getSystemService(LocationManager::class.java)
+        val high = payloadJson.contains("\"high\"")
+        val provider = when {
+            high && manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            else -> return err("location_unavailable", "No location provider is enabled")
+        }
+        val location = suspendCancellableCoroutine { continuation ->
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    manager.removeUpdates(this)
+                    if (continuation.isActive) continuation.resume(location)
+                }
+            }
+            continuation.invokeOnCancellation { manager.removeUpdates(listener) }
+            manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+        }
+        return ok(fix(location))
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun lastKnown(context: Context): JSONObject? {
+        if (permission(context) != "granted") return null
+        val manager = context.getSystemService(LocationManager::class.java)
+        val location = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+            .maxByOrNull { it.time }
+        return location?.let { fix(it) }
+    }
+
+    private fun fix(location: Location): JSONObject = JSONObject()
+        .put("latitude", location.latitude)
+        .put("longitude", location.longitude)
+        .put("accuracy", location.accuracy.toDouble().coerceAtLeast(0.0))
+
+    private fun ok(value: Any?): String = JSONObject().put("ok", true).put("data", value ?: JSONObject.NULL).toString()
+
+    private fun err(code: String, message: String): String =
+        JSONObject().put("ok", false).put("code", code).put("message", message).toString()
 }

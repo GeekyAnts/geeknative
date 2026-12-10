@@ -1,0 +1,37 @@
+---
+title: Capability packages
+description: How a geeknative package is installed, how Rust calls it, and how the four registries link.
+---
+
+A capability package is a device API the three apps share. Location is the first one. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
+
+```sh
+npx geeknative add-package geeknative-location
+```
+
+The project must use `"logic": "shared"`. The command reads `geeknative.module.json` and writes the coordinates:
+
+| Registry | What it installs | What links it |
+|---|---|---|
+| crates.io | `geeknative-location` and `geeknative-sdk-core` | Cargo, into `liblogic` |
+| npm | `@geeknative/location` | the web app |
+| Swift Package Manager | `GeeknativeLocation` | Xcode, through `apps/ios/GeeknativePackages` |
+| Maven | `dev.geeknative:location` | Gradle, through `geeknative.packages.gradle.kts` |
+
+`make gen` registers `LocationPlugin` in `AppSdks`. It does not copy the Swift, Kotlin, or TypeScript into the app.
+
+From `logic/src/`:
+
+```rust
+let fix = geeknative_location::get_current_location(
+    &geeknative_location::LocationOptions::high(),
+).await?;
+```
+
+`geeknative_location::get_current_location` calls `geeknative_sdk_core::invoke`. The app installs one plugin host into that crate at launch. The package looks the host up in the same crate, so both sides must depend on the same `geeknative-sdk-core` version. `add-package` refuses a mismatch.
+
+The host returns the same JSON envelope as `geeknative native-module`: `{"ok":true,"data":...}` or `{"ok":false,"code","message"}`.
+
+Location still needs a usage string and Android permissions. `add-package` prints them. Set `INFOPLIST_KEY_NSLocationWhenInUseUsageDescription` in `apps/ios/Config/App.xcconfig`. Add `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION` to `AndroidManifest.xml` until the published Android archive merges them.
+
+`geeknative native-module` remains the tool for a function that belongs to one app. Those files are written once and are not updated when the framework is. A package is updated by publishing a new version and running `add-package` again.
