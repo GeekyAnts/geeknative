@@ -12,6 +12,7 @@ import {
   PLATFORM_IDS,
 } from '../lib/create-schema.js'
 import { normalizeNativeModuleName } from './native-modules.js'
+import { hostExportName, readInstalledPackages } from './packages.js'
 import { banner, kotlinString, OUT, swiftString, xcodeJson } from './util.js'
 
 export { PLATFORM_IDS }
@@ -87,6 +88,7 @@ export { PLATFORM_IDS }
  *   },
  *   platforms: PlatformId[],
  *   logic: LogicMode,
+ *   sdks: string[],
  * }} AppIdentity
  * @typedef {{ path: string, content: string | Buffer }} Output
  */
@@ -101,12 +103,13 @@ const WEB_PATH = /^\/[^\s]*$/
 
 const TOP_KEYS = new Set([
   'name', 'id', 'version', 'build', 'defaultLocale', 'consistency', 'description', 'scheme',
-  'orientation', 'userInterfaceStyle', 'splash', 'icon', 'ios', 'android', 'web', 'platforms', 'logic',
+  'orientation', 'userInterfaceStyle', 'splash', 'icon', 'ios', 'android', 'web', 'platforms', 'logic', 'sdks',
 ])
 
 /** @param {string} root @returns {AppIdentity} */
 export function readApp(root) {
-  return validateApp(readJson(path.join(root, 'contracts', 'app.json'), WHERE))
+  const known = readInstalledPackages(root).map((pkg) => pkg.id)
+  return validateApp(readJson(path.join(root, 'contracts', 'app.json'), WHERE), known)
 }
 
 /**
@@ -114,7 +117,7 @@ export function readApp(root) {
  * @param {any} app
  * @returns {AppIdentity}
  */
-export function validateApp(app) {
+export function validateApp(app, knownSdks = []) {
   if (!app || typeof app !== 'object' || Array.isArray(app)) {
     throw new CliError(`${WHERE} must be a JSON object.`)
   }
@@ -150,6 +153,20 @@ export function validateApp(app) {
   }
   const platforms = normalizePlatforms(app.platforms, WHERE)
   const logic = normalizeLogic(app.logic, WHERE)
+  const rawSdks = app.sdks ?? []
+  if (!Array.isArray(rawSdks) || rawSdks.some((sdk) => typeof sdk !== 'string')) {
+    throw new CliError(`${WHERE} "sdks", when given, must be an array of package ids installed with \`geeknative add-package\`.`)
+  }
+  for (const sdk of rawSdks) {
+    if (!knownSdks.includes(sdk)) {
+      throw new CliError(`${WHERE} "sdks" lists "${sdk}", which is not installed. Run \`geeknative add-package\`.`)
+    }
+  }
+  const seenSdks = new Set()
+  for (const sdk of rawSdks) {
+    if (seenSdks.has(sdk)) throw new CliError(`${WHERE} "sdks" lists "${sdk}" more than once.`)
+    seenSdks.add(sdk)
+  }
   return {
     name,
     id,
@@ -168,6 +185,7 @@ export function validateApp(app) {
     web,
     platforms,
     logic,
+    sdks: rawSdks,
   }
 }
 
@@ -687,7 +705,7 @@ export function installsCollection(id) {
  * @param {string[]} [nativeModules]
  * @returns {Output[]}
  */
-export function appOutputs(app, root, nativeModules = []) {
+export function appOutputs(app, root, nativeModules = [], packages = []) {
   const source = 'contracts/app.json'
   const orientations = ORIENTATIONS[app.orientation]
   /** @type {Output[]} */
@@ -737,7 +755,8 @@ APP_ORIENTATIONS_IPAD = ${orientations.ipad}
   }
   if (app.web.manifest) outputs.push({ path: WEB_MANIFEST, content: webManifest(app, source) })
   outputs.push(...splashOutputs(app, root, source))
-  outputs.push(...sdkRegistryOutputs(nativeModules, source))
+  const enabled = (app.sdks ?? []).map((id) => packages.find((pkg) => pkg.id === id)).filter((pkg) => pkg != null)
+  outputs.push(...sdkRegistryOutputs(app.sdks ?? [], nativeModules, enabled, source))
   return outputs
 }
 
@@ -977,8 +996,8 @@ function splashOutputs(app, root, source) {
   ]
 }
 
-/** @param {string[]} nativeModules @param {string} source @returns {Output[]} */
-function sdkRegistryOutputs(nativeModules, source) {
+/** @param {string[]} sdks @param {string[]} nativeModules @param {import('./packages.js').CapabilityPackage[]} packages @param {string} source @returns {Output[]} */
+function sdkRegistryOutputs(sdks, nativeModules, packages, source) {
   const parsedNative = nativeModules.map((name) => normalizeNativeModuleName(name))
   const hasNative = parsedNative.length > 0
 
@@ -995,12 +1014,19 @@ function sdkRegistryOutputs(nativeModules, source) {
       `        register("native") { method, payloadJson in\n            switch method {\n${cases}\n            default:\n                let escaped = method.replacingOccurrences(of: "\\\\", with: "\\\\\\\\").replacingOccurrences(of: "\\"", with: "\\\\\\"")\n                return "{\\"ok\\":false,\\"code\\":\\"method_not_found\\",\\"message\\":\\"Unknown native module method '\\(escaped)'\\"}"\n            }\n        }`,
     )
   }
+  for (const pkg of packages) {
+    swiftRegistrations.push(
+      `        register(${swiftString(pkg.id)}) { method, payloadJson in\n            await ${pkg.ios.type}.invoke(method: method, payloadJson: payloadJson)\n        }`,
+    )
+  }
+  const swiftImport = packages.length ? 'import GeeknativePackages\n\n' : ''
   const swiftBody = swiftRegistrations.length ? swiftRegistrations.join('\n') : '        _ = register'
 
   const kotlinImports = [
     'import android.content.Context',
     'import androidx.activity.ComponentActivity',
     ...parsedNative.map(({ pascal }) => `import app.nativemodules.${pascal}NativeModule`),
+    ...packages.map((pkg) => `import ${pkg.android.type}`),
   ].join('\n')
   const kotlinAttach = `    @Suppress("UNUSED_PARAMETER")\n    fun attach(activity: ComponentActivity) = Unit`
   /** @type {string[]} */
@@ -1016,13 +1042,20 @@ function sdkRegistryOutputs(nativeModules, source) {
       `        register("native") { method, payloadJson ->\n            when (method) {\n${branches}\n                else -> "{\\"ok\\":false,\\"code\\":\\"method_not_found\\",\\"message\\":\\"Unknown native module method '\${method.replace("\\\\", "\\\\\\\\").replace("\\"", "\\\\\\"")}'\\"}"\n            }\n        }`,
     )
   }
+  for (const pkg of packages) {
+    const typeName = pkg.android.type.split('.').pop()
+    kotlinRegistrations.push(
+      `        register(${kotlinString(pkg.id)}) { method, payloadJson ->\n            ${typeName}.invoke(context, method, payloadJson)\n        }`,
+    )
+  }
   const kotlinRegister = kotlinRegistrations.length
     ? `    fun registerLivePlugins(\n        context: Context,\n        register: (String, suspend (String, String) -> String) -> Unit,\n    ) {\n${kotlinRegistrations.join('\n')}\n    }`
     : `    @Suppress("UNUSED_PARAMETER")\n    fun registerLivePlugins(\n        context: Context,\n        register: (String, suspend (String, String) -> String) -> Unit,\n    ) = Unit`
 
-  const tsImportLines = parsedNative.map(
-    ({ camel }) => `import { ${camel}NativeModule } from '../native/${camel}NativeModule'`,
-  )
+  const tsImportLines = [
+    ...parsedNative.map(({ camel }) => `import { ${camel}NativeModule } from '../native/${camel}NativeModule'`),
+    ...packages.map((pkg) => `import { ${hostExportName(pkg.id)} } from ${JSON.stringify(pkg.npm.name)}`),
+  ]
   const tsImports = tsImportLines.length ? `${tsImportLines.join('\n')}\n\n` : ''
   /** @type {string[]} */
   const tsRegistrations = []
@@ -1037,18 +1070,28 @@ function sdkRegistryOutputs(nativeModules, source) {
       `  register('native', async (method, payloadJson) => {\n    switch (method) {\n${cases}\n      default:\n        return JSON.stringify({\n          ok: false,\n          code: 'method_not_found',\n          message: \`Unknown native module method '\${method}'\`,\n        })\n    }\n  })`,
     )
   }
+  for (const pkg of packages) {
+    const exportName = hostExportName(pkg.id)
+    tsRegistrations.push(
+      `  register(${JSON.stringify(pkg.id)}, (method, payloadJson) => ${exportName}(method, payloadJson))`,
+    )
+  }
   const tsRegister = tsRegistrations.length
     ? `export function registerLiveSdkPlugins(\n  register: (sdk: string, plugin: (method: string, payloadJson: string) => Promise<string> | string) => void,\n): void {\n${tsRegistrations.join('\n')}\n}`
     : `export function registerLiveSdkPlugins(\n  _register: (sdk: string, plugin: (method: string, payloadJson: string) => Promise<string> | string) => void,\n): void {}`
+
+  const swiftEnabled = sdks.map(swiftString).join(', ')
+  const kotlinEnabled = sdks.length ? `listOf(${sdks.map(kotlinString).join(', ')})` : 'emptyList()'
+  const tsEnabled = sdks.map((id) => JSON.stringify(id)).join(', ')
 
   return [
     {
       path: `${OUT.iosGenerated}/AppSdks.swift`,
       content: `// ${banner(source)}
 
-/// Capability SDKs enabled for this application in contracts/app.json.
+${swiftImport}/// Capability SDKs enabled for this application in contracts/app.json.
 nonisolated enum AppSdks {
-    static let enabled: [String] = []
+    static let enabled: [String] = [${swiftEnabled}]
 
     static func registerLivePlugins(
         _ register: (String, @escaping @Sendable (String, String) async -> String) -> Void
@@ -1067,7 +1110,7 @@ ${kotlinImports}
 
 /** Capability SDKs enabled for this application in contracts/app.json. */
 object AppSdks {
-    val ENABLED: List<String> = emptyList()
+    val ENABLED: List<String> = ${kotlinEnabled}
 
 ${kotlinAttach}
 
@@ -1080,7 +1123,7 @@ ${kotlinRegister}
       content: `// ${banner(source)}
 ${tsImports}/** Capability SDKs enabled for this application in contracts/app.json. */
 export const AppSdks = {
-  enabled: [] as const,
+  enabled: [${tsEnabled}] as const,
 } as const
 
 ${tsRegister}

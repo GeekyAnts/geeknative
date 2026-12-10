@@ -10,6 +10,7 @@ import { APP_OPTIONAL_FILES, appOutputs, readApp } from './app.js'
 import { configOutputs, ENV_EXAMPLE, readConfig, resolveSecrets } from './config.js'
 import { iconOutputs, readIcons } from './icons.js'
 import { readNativeModules } from './native-modules.js'
+import { readInstalledPackages } from './packages.js'
 import { readStrings, stringOutputs } from './strings.js'
 import { readTokens, tokenOutputs } from './tokens.js'
 import { OUT } from './util.js'
@@ -28,6 +29,7 @@ export function generateAll(root) {
   }
   const app = readApp(root)
   const nativeModules = readNativeModules(root)
+  const packages = readInstalledPackages(root)
   const config = readConfig(root)
   const secrets = resolveSecrets(config, Object.keys(config.secrets).length ? readEnvFile(root) : null)
   const launchers = launcherOutputs(root, app.icon)
@@ -43,7 +45,7 @@ export function generateAll(root) {
   ].filter((file) => Boolean(file))
   const includeLogic = app.logic === 'shared' && existsSync(path.join(root, 'logic', 'Cargo.toml'))
   const outputs = [
-    ...appOutputs(app, root, nativeModules),
+    ...appOutputs(app, root, nativeModules, packages),
     ...tokenOutputs(readTokens(root)),
     ...stringOutputs(readStrings(root, app.defaultLocale), app.name),
     ...iconOutputs(readIcons(root)),
