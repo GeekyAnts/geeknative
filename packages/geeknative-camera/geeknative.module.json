@@ -1,0 +1,27 @@
+{
+  "id": "camera",
+  "rust": { "crate": "geeknative-camera", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/camera", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-camera",
+    "from": "0.1.0",
+    "product": "GeeknativeCamera",
+    "type": "CameraPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:camera:0.1.0",
+    "type": "dev.geeknative.camera.CameraPlugin"
+  },
+  "methods": ["request_permission", "get_permission", "capture_photo"],
+  "permissions": {
+    "ios": [
+      {
+        "key": "INFOPLIST_KEY_NSCameraUsageDescription",
+        "reason": "Set this in apps/ios/Config/App.xcconfig so iOS can ask for the camera."
+      }
+    ],
+    "android": [
+      "android.permission.CAMERA"
+    ]
+  }
+}
