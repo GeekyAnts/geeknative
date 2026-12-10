@@ -30,7 +30,9 @@ fn run() -> anyhow::Result<()> {
             let mut async_trait = None;
             let mut sdks: Vec<String> = Vec::new();
             let mut sdk_core: Option<String> = None;
+            let mut sdk_core_path: Option<String> = None;
             let mut crates: Vec<(String, String)> = Vec::new();
+            let mut crate_paths: Vec<(String, String)> = Vec::new();
             let mut abi_out = None;
             while let Some(arg) = args.next() {
                 match arg.as_str() {
@@ -49,6 +51,17 @@ fn run() -> anyhow::Result<()> {
                         }
                     }
                     "--sdk-core" => sdk_core = args.next(),
+                    "--sdk-core-path" => sdk_core_path = args.next(),
+                    "--sdk-crate-path" => {
+                        let spec = args.next().unwrap_or_default();
+                        let Some((name, path)) = spec.split_once('=') else {
+                            anyhow::bail!("--sdk-crate-path expects name=path, got {spec}");
+                        };
+                        if name.is_empty() || path.is_empty() {
+                            anyhow::bail!("--sdk-crate-path expects name=path, got {spec}");
+                        }
+                        crate_paths.push((name.to_string(), path.to_string()));
+                    }
                     "--sdk-crate" => {
                         let spec = args.next().unwrap_or_default();
                         let Some((name, version)) = spec.split_once('=') else {
@@ -72,6 +85,10 @@ fn run() -> anyhow::Result<()> {
                 .iter()
                 .map(|(name, version)| (name.as_str(), version.as_str()))
                 .collect();
+            let crate_path_refs: Vec<(&str, &str)> = crate_paths
+                .iter()
+                .map(|(name, path)| (name.as_str(), path.as_str()))
+                .collect();
             let sdk = SdkStamp {
                 version: &sdk_version
                     .ok_or_else(|| anyhow::anyhow!("prepare requires --sdk-version"))?,
@@ -88,7 +105,9 @@ fn run() -> anyhow::Result<()> {
                     .ok_or_else(|| anyhow::anyhow!("prepare requires --async-trait"))?,
                 sdks: &sdks,
                 sdk_core: sdk_core.as_deref(),
+                sdk_core_path: sdk_core_path.as_deref(),
                 crates: &crate_refs,
+                crate_paths: &crate_path_refs,
             };
             let abi = scan_crate(&logic_dir.join("src"))?;
             if let Some(path) = abi_out {

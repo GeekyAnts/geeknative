@@ -9,7 +9,7 @@ A capability package is a device API the three apps share. Location is the first
 npx geeknative add-package geeknative-location
 ```
 
-The project must use `"logic": "shared"`. The command reads `geeknative.module.json` and writes the coordinates:
+The project must use `"logic": "shared"`. The command reads `geeknative.module.json` and writes the coordinates. A package found on disk is linked by path: a Cargo path for the crate and `geeknative-sdk-core`, a Swift package path, a Gradle project, and an npm `file:` link. A published package keeps the registry coordinates below.
 
 | Registry | What it installs | What links it |
 |---|---|---|

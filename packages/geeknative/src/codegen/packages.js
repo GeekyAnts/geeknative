@@ -15,6 +15,7 @@ export const PACKAGES_CONTRACT = 'contracts/packages.json'
  *   android: { coordinate: string, type: string },
  *   methods: string[],
  *   permissions?: { ios?: { key: string, reason: string }[], android?: string[] },
+ *   local?: { package: string, sdkCore: string },
  * }} CapabilityPackage
  */
 
@@ -73,6 +74,7 @@ export function validatePackage(entry) {
   if (permissions !== undefined && (typeof permissions !== 'object' || Array.isArray(permissions))) {
     throw new CliError(`Package "${id}" "permissions" must be an object.`)
   }
+  const local = readLocal(entry.local, id)
   return {
     id,
     rust: {
@@ -96,7 +98,62 @@ export function validatePackage(entry) {
     },
     methods: [...entry.methods],
     ...(permissions ? { permissions } : {}),
+    ...(local ? { local } : {}),
   }
+}
+
+/**
+ * Optional install-time paths. Absent on a published geeknative.module.json.
+ * Both paths are relative to the app root and may climb out of it with `..`.
+ * @param {any} value
+ * @param {string} id
+ * @returns {{ package: string, sdkCore: string } | null}
+ */
+function readLocal(value, id) {
+  if (value === undefined) return null
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new CliError(`Package "${id}" "local" must be an object.`)
+  }
+  return {
+    package: requireRelative(value.package, `${id} local.package`),
+    sdkCore: requireRelative(value.sdkCore, `${id} local.sdkCore`),
+  }
+}
+
+/** @param {unknown} value @param {string} label */
+function requireRelative(value, label) {
+  if (typeof value !== 'string' || !value || /[\n\r\\"]/.test(value) || value.startsWith('/') || /^[A-Za-z]:/.test(value)) {
+    throw new CliError(`Package field "${label}" must be a relative path.`)
+  }
+  return value
+}
+
+/**
+ * POSIX relative path from `fromDir` to `toPath`. Both are relative to the same root and may contain `..`.
+ * @param {string} fromDir
+ * @param {string} toPath
+ */
+export function posixRelative(fromDir, toPath) {
+  const from = splitRelative(fromDir)
+  const to = splitRelative(toPath)
+  let shared = 0
+  while (shared < from.length && shared < to.length && from[shared] === to[shared]) shared++
+  const parts = [...Array(from.length - shared).fill('..'), ...to.slice(shared)]
+  return parts.length ? parts.join('/') : '.'
+}
+
+/** @param {string} value */
+function splitRelative(value) {
+  /** @type {string[]} */
+  const parts = []
+  for (const part of value.split('/')) {
+    if (!part || part === '.') continue
+    if (part === '..') {
+      if (parts.length && parts.at(-1) !== '..') parts.pop()
+      else parts.push('..')
+    } else parts.push(part)
+  }
+  return parts
 }
 
 /**

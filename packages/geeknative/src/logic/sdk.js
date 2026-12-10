@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { posixRelative } from '../codegen/packages.js'
 import { CliError } from '../lib/log.js'
 import { cargoEnv } from './build.js'
 import { BRIDGE_DIR, sdkManifest } from './manifest.js'
@@ -14,6 +15,7 @@ export { BRIDGE_DIR, readLogicSdk, sdkManifest } from './manifest.js'
  * @typedef {{
  *   id: string,
  *   rust: { crate: string, version: string, sdkCore: string },
+ *   local?: { package: string, sdkCore: string },
  * }} InstalledPackage
  */
 
@@ -32,6 +34,7 @@ export function prepareGlue(root, packages = []) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'geeknative-abi-'))
   const abiFile = path.join(dir, 'abi.json')
   const sdkCore = packages[0]?.rust.sdkCore
+  const sdkCorePath = packages.find((pkg) => pkg.local?.sdkCore)?.local?.sdkCore
   try {
     const result = spawnSync(
       'cargo',
@@ -58,8 +61,15 @@ export function prepareGlue(root, packages = []) {
         sdk.serdeJson,
         '--async-trait',
         sdk.asyncTrait,
-        ...packages.flatMap((pkg) => ['--sdk', pkg.id, '--sdk-crate', `${pkg.rust.crate}=${pkg.rust.version}`]),
+        ...packages.flatMap((pkg) => [
+          '--sdk',
+          pkg.id,
+          '--sdk-crate',
+          `${pkg.rust.crate}=${pkg.rust.version}`,
+          ...(pkg.local?.package ? ['--sdk-crate-path', `${pkg.rust.crate}=${posixRelative('logic', pkg.local.package)}`] : []),
+        ]),
         ...(sdkCore ? ['--sdk-core', sdkCore] : []),
+        ...(sdkCorePath ? ['--sdk-core-path', posixRelative('logic', sdkCorePath)] : []),
         '--abi-out',
         abiFile,
       ],
