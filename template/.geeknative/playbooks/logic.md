@@ -8,8 +8,8 @@ When `.geeknative/logic-previous/` exists, port every saved feature, then delete
 
 For each saved view model under `.geeknative/logic-previous/`:
 
-1. Write `logic/src/<name>.rs`. Export `<Name>State`, `<Name>Action`, `<Name>Effect`, `<Name>Step`, `<Name>Store`, `<name>_load`, and `<name>_reduce`. `load` interprets stored input. `reduce` is the only place a user event changes state. `<Name>Store` keeps the snapshot: `new` calls `load`, and `dispatch` calls `reduce` and returns the effects.
-2. Re-export the module from `logic/src/lib.rs` (`mod <name>; pub use <name>::*`).
+1. Write `logic/src/<name>_logic.rs`. Export `<Name>State`, `<Name>Action`, `<Name>Effect`, `<Name>Step`, `<Name>Store`, `<name>_load`, and `<name>_reduce`. `load` interprets stored input. `reduce` is the only place a user event changes state. `<Name>Store` keeps the snapshot: `new` calls `load`, and `dispatch` calls `reduce` and returns the effects.
+2. Re-export the module from `logic/src/lib.rs` (`mod <name>_logic; pub use <name>_logic::*`).
 3. Run `make gen`. It replaces `<Name>ViewModel` in each app. Do not keep a second reducer in Swift, Kotlin, or TypeScript.
 
 ## To native

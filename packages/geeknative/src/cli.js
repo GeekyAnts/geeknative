@@ -32,7 +32,7 @@ Usage: geeknative <command>
   logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
                        With no path, reads openapi.json or contracts/openapi.json. Then run gen.
-  native-module <fn>   Scaffold a native function across iOS, Android, Web and logic/src/native.rs, then run gen.
+  native-module <fn>   Scaffold a native function across iOS, Android, Web and logic/src/native/<fn>_native_module.rs, then run gen.
   gen [ios|android|web ...] [--check]
                        Regenerate contracts. When logic/ exists, also write the Android, iOS, and web bindings.
                        Naming ios or android also compiles that library (.a, .so). Web's .wasm is part of a plain gen.

@@ -10,8 +10,9 @@ import { CliError, log } from '../lib/log.js'
 import { gen } from './gen.js'
 
 /**
- * Scaffolds a native module function across iOS, Android, Web, and `logic/src/native.rs`,
- * registers it in `contracts/native-modules.json`, and regenerates `AppSdks` bindings.
+ * Scaffolds a native module function across iOS, Android, Web, and
+ * `logic/src/native/<name>_native_module.rs`, registers it in `contracts/native-modules.json`,
+ * and regenerates `AppSdks` bindings.
  * @param {string} root
  * @param {string | undefined} rawName
  * @param {{ runGen?: boolean, quiet?: boolean }} [options]
@@ -33,21 +34,28 @@ export function nativeModule(root, rawName, { runGen = true, quiet = false } = {
   writeFileSync(contractFile, `${JSON.stringify({ modules: [...existing, name.snake] }, null, 2)}\n`)
   files.push(NATIVE_MODULES_CONTRACT)
 
-  // 2. Create or append to logic/src/native.rs and wire `pub mod native;` in logic/src/lib.rs
+  // 2. Create logic/src/native/<name>_native_module.rs, wire it in logic/src/native/mod.rs,
+  //    and declare `pub mod native;` in logic/src/lib.rs
   if (existsSync(path.join(root, 'logic', 'src'))) {
-    const nativeRsPath = 'logic/src/native.rs'
-    const nativeRsFile = path.join(root, nativeRsPath)
-    if (!existsSync(nativeRsFile)) {
-      writeFileSync(nativeRsFile, `${rustHeader()}\n${rustFunction(name.snake)}`)
-      files.push(nativeRsPath)
-    } else {
-      const current = readFileSync(nativeRsFile, 'utf8')
-      const fnRegex = new RegExp(`\\bpub\\s+async\\s+fn\\s+${name.snake}\\s*\\(`)
-      if (!fnRegex.test(current)) {
-        const sep = current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n'
-        writeFileSync(nativeRsFile, `${current}${sep}${rustFunction(name.snake)}`)
-        files.push(nativeRsPath)
-      }
+    const nativeDir = path.join(root, 'logic', 'src', 'native')
+    mkdirSync(nativeDir, { recursive: true })
+
+    const moduleName = `${name.snake}_native_module`
+    const moduleRsPath = `logic/src/native/${moduleName}.rs`
+    const moduleRsFile = path.join(root, moduleRsPath)
+    if (!existsSync(moduleRsFile)) {
+      writeFileSync(moduleRsFile, `${rustHeader(name.snake)}\n${rustFunction(name.snake)}`)
+      files.push(moduleRsPath)
+    }
+
+    const modRsPath = 'logic/src/native/mod.rs'
+    const modRsFile = path.join(root, modRsPath)
+    const modDecl = `pub mod ${moduleName};`
+    const modSrc = existsSync(modRsFile) ? readFileSync(modRsFile, 'utf8') : `${modHeader()}\n`
+    if (!new RegExp(`^\\s*pub\\s+mod\\s+${moduleName}\\s*;`, 'm').test(modSrc)) {
+      const sep = modSrc.endsWith('\n') ? '' : '\n'
+      writeFileSync(modRsFile, `${modSrc}${sep}${modDecl}\n`)
+      files.push(modRsPath)
     }
 
     const libRsFile = path.join(root, 'logic', 'src', 'lib.rs')
@@ -97,11 +105,18 @@ function writeIfAbsent(file, content) {
   return true
 }
 
-function rustHeader() {
-  return `//! Native platform functions bridged through \`sdk::plugin\` ("native" namespace).
+function modHeader() {
+  return `//! Native platform modules. Each \`<name>_native_module.rs\` here is a portable bridge to a
+//! platform implementation and can be copied to another project.
+`
+}
+
+/** @param {string} snake */
+function rustHeader(snake) {
+  return `//! Native platform function \`${snake}\`, bridged through \`sdk::plugin\` ("native" namespace).
 //!
-//! Call these async functions from anywhere in \`logic/src/\`.
-//! Each function dispatches to its platform implementation in:
+//! Call this async function from anywhere in \`logic/src/\`.
+//! It dispatches to its platform implementation in:
 //! - iOS: \`apps/ios/App/Native/<Name>NativeModule.swift\`
 //! - Android: \`apps/android/app/src/main/kotlin/app/nativemodules/<Name>NativeModule.kt\`
 //! - Web: \`apps/web/src/native/<name>NativeModule.ts\`
@@ -127,7 +142,7 @@ pub async fn ${snake}(payload_json: &str) -> Result<String, SdkError> {
 function swiftSkeleton({ snake, pascal }) {
   return `import Foundation
 
-/// Native iOS implementation for \`logic::native::${snake}\`.
+/// Native iOS implementation for \`logic::native::${snake}_native_module::${snake}\`.
 /// Auto-registered with \`LogicSdk\` by \`AppSdks\` on \`make gen\`.
 nonisolated enum ${pascal}NativeModule {
     static func invoke(payloadJson: String) async -> String {
@@ -147,7 +162,7 @@ function kotlinSkeleton({ snake, pascal }) {
 import android.content.Context
 
 /**
- * Native Android implementation for \`logic::native::${snake}\`.
+ * Native Android implementation for \`logic::native::${snake}_native_module::${snake}\`.
  * Auto-registered with \`LogicSdk\` by \`AppSdks\` on \`make gen\`.
  */
 object ${pascal}NativeModule {
@@ -164,7 +179,7 @@ object ${pascal}NativeModule {
 /** @param {{ snake: string, camel: string, pascal: string }} name */
 function webSkeleton({ snake, camel }) {
   return `/**
- * Native Web implementation for \`logic::native::${snake}\`.
+ * Native Web implementation for \`logic::native::${snake}_native_module::${snake}\`.
  * Auto-registered with \`LogicSdk\` by \`generated/sdks.ts\` on \`make gen\`.
  */
 export async function ${camel}NativeModule(payloadJson: string): Promise<string> {

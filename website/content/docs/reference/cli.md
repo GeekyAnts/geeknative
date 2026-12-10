@@ -12,7 +12,7 @@ geeknative <command>
   add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
   logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document
-  native-module <fn>   Scaffold a native function across iOS, Android, Web and logic/src/native.rs
+  native-module <fn>   Scaffold a native function across iOS, Android, Web and logic/src/native/<fn>_native_module.rs
   gen                  Regenerate platform code from contracts/
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
   check [targets]      Verify contracts, then build and test. Targets: all (default), contracts, ios, android, web
@@ -80,7 +80,7 @@ npx geeknative logic shared
 npx geeknative logic native
 ```
 
-Switches `contracts/app.json` `logic` after create. `shared` puts the template crate back when `logic/Cargo.toml` is missing, restores the host files `make gen` does not write, and generates Settings from `logic/src/settings.rs`. `native` removes the crate and the Rust bindings, then copies the Settings starter into each app the project maintains.
+Switches `contracts/app.json` `logic` after create. `shared` puts the template crate back when `logic/Cargo.toml` is missing, restores the host files `make gen` does not write, and generates Settings from `logic/src/settings_logic.rs`. `native` removes the crate and the Rust bindings, then copies the Settings starter into each app the project maintains.
 
 A host file is restored only when it is missing or still matches the native starter. An edited `AppContainer` is left as it is. Switching to the mode the project already uses fails before anything is written. Switching to `native` while `"sdks"` is set also fails: those calls live in `logic/src/`.
 
@@ -117,7 +117,7 @@ npx geeknative native-module get-battery-level
 
 Scaffolds a custom native function across all platforms and registers it in `contracts/native-modules.json`. The command:
 
-1. adds a `pub async fn <snake_name>(payload_json: &str) -> Result<String, SdkError>` to `logic/src/native.rs` (calling `sdk::plugin::invoke_raw("native", "<snake_name>", payload_json)`) and declares `pub mod native;` in `logic/src/lib.rs`;
+1. adds a `pub async fn <snake_name>(payload_json: &str) -> Result<String, SdkError>` to `logic/src/native/<snake_name>_native_module.rs` (calling `sdk::plugin::invoke_raw("native", "<snake_name>", payload_json)`), lists it in `logic/src/native/mod.rs` (`pub mod <snake_name>_native_module;`), and declares `pub mod native;` in `logic/src/lib.rs`;
 2. creates a user-owned skeleton file on each platform present in the project:
    - iOS: `apps/ios/App/Native/<PascalName>NativeModule.swift`
    - Android: `apps/android/app/src/main/kotlin/app/nativemodules/<PascalName>NativeModule.kt`
