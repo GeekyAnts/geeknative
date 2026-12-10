@@ -63,9 +63,6 @@ export function switchLogic(root, args) {
   if (app.logic === requested) {
     throw new CliError(`This project already uses "logic": "${requested}".`)
   }
-  if (requested === 'native' && app.sdks.length) {
-    throw new CliError(`"logic": "native" cannot keep "sdks" (${app.sdks.join(', ')}). Remove them after those calls no longer live in logic/src/.`)
-  }
 
   const kept = requested === 'shared' ? applySharedLogic(root, app.platforms) : []
   if (requested === 'shared') saveViewModels(root, app.platforms)
