@@ -973,7 +973,7 @@ function splashOutputs(app, root, source) {
 </resources>
 `,
     },
-    ...sdkRegistryOutputs([], nativeModules, source),
+    ...sdkRegistryOutputs(nativeModules, source),
   ]
 }
 
