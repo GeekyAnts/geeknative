@@ -8,7 +8,7 @@ import { describe, expect, test } from 'vitest'
 import type { AppContainer } from '#/core/AppContainer'
 import { InMemorySettingsRepository } from './InMemorySettingsRepository'
 import { SettingsScreen } from './SettingsScreen'
-import { settingsStoredQuery } from '#/generated/viewmodels/settings'
+import { settingsStoredQuery } from '#/features/settings/settingsViewModel'
 
 interface Context {
   queryClient: QueryClient

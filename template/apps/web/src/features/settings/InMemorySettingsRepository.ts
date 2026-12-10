@@ -1,4 +1,4 @@
-import type { SettingsRepository } from '#/generated/viewmodels/settings'
+import type { SettingsRepository } from '#/features/settings/settingsViewModel'
 
 /** Keeps settings in memory only. For tests and previews: nothing survives a restart. */
 export class InMemorySettingsRepository implements SettingsRepository {

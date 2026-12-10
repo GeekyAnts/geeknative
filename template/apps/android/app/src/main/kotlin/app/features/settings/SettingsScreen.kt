@@ -41,7 +41,6 @@ import app.generated.AppSpacing
 import app.generated.AppTypography
 import app.generated.appearanceOptions
 import app.generated.settingsLoad
-import app.generated.viewmodels.SettingsViewModel
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {

@@ -4,7 +4,7 @@ A dated log of product and technical decisions, and of assumptions made along th
 
 ## 2026-12-02: Settings state lives in Rust
 
-What the user sees does not change. `settings_load` and `settings_reduce` in `logic/src/lib.rs` own the appearance choice: the default for a missing or unknown stored value, the next choice after a tap, and the id to persist. Each view model calls those functions and performs the effects. Repositories store the raw string under `settings.appearance` and do not interpret it. Copy, the version line, and applying the choice to UIKit, the system night mode, or the document stay in the apps. The web document script that runs before the Rust module loads still matches `appearance_is_dark`, because the module is not available before the first paint.
+What the user sees does not change. `settings_load` and `settings_reduce` in `logic/src/settings.rs` own the appearance choice: the default for a missing or unknown stored value, the next choice after a tap, and the id to persist. Each view model calls those functions and performs the effects. Repositories store the raw string under `settings.appearance` and do not interpret it. Copy, the version line, and applying the choice to UIKit, the system night mode, or the document stay in the apps. The web document script that runs before the Rust module loads still matches `appearance_is_dark`, because the module is not available before the first paint.
 
 ## 2026-10-30: Cross-platform consistency audit
 

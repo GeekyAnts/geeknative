@@ -22,8 +22,8 @@ apps/android/
   app/src/main/kotlin/app/
     App.kt, MainActivity.kt      Creates AppContainer; applies the theme and appearance
     core/                        AppContainer, navigation/ (Route, AppNavigation), designsystem/ (AppTheme, AppCard)
-    features/<name>/             <Name>Screen.kt, <Name>Repository.kt (implementations), models
-    generated/                   From contracts/ and the Rust store by `make gen`. Never edit. viewmodels/ holds <Name>ViewModel.kt and the repository interface.
+    features/<name>/             <Name>Screen.kt, generated <Name>ViewModel.kt and the repository interface, <Name>Repository.kt (implementations), models
+    generated/                   From contracts/ and the Rust store by `make gen`. Never edit.
   app/src/main/res/              values/generated_*.xml, drawable/generated_* (icons) and font/generated_* are generated; everything else is yours
   app/src/test/kotlin/app/       Unit tests, named after acceptance criteria
 ```
@@ -37,7 +37,7 @@ Same names and responsibilities as the iOS and web apps.
 | Concept | Android |
 |---|---|
 | Screen | `@Composable fun NotesScreen(...)` in features/notes/, plus a stateless `NotesContent` for previews |
-| State and actions | Generated `NotesViewModel : ViewModel()` in `generated/viewmodels/`, exposing `uiState: StateFlow<NotesUiState>`. It owns `NotesStore`, copies `state()` into the flow after `dispatch`, and performs `NotesEffect`s. The view model does not compute the next state. |
+| State and actions | Generated `NotesViewModel : ViewModel()` in `features/notes/`, exposing `uiState: StateFlow<NotesUiState>`. It owns `NotesStore`, copies `state()` into the flow after `dispatch`, and performs `NotesEffect`s. The view model does not compute the next state. |
 | Data | `interface NotesRepository`, plus implementations such as `DataStoreNotesRepository` and `InMemoryNotesRepository` |
 | Dependencies | `AppContainer` from `LocalAppContainer.current`; ViewModels are created with `viewModel { NotesViewModel(container.notesRepository) }` |
 | Navigation | Add a `Route` object and an `entry<Route.Notes>` in AppNavigation; push with `backStack.add(Route.Notes)` |
