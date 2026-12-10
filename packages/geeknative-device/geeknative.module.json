@@ -1,0 +1,28 @@
+{
+  "id": "device",
+  "rust": { "crate": "geeknative-device", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/device", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-device",
+    "from": "0.1.0",
+    "product": "GeeknativeDevice",
+    "type": "DevicePlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:device:0.1.0",
+    "type": "dev.geeknative.device.DevicePlugin"
+  },
+  "methods": [
+    "get_info",
+    "get_device_type",
+    "get_uptime",
+    "get_max_memory",
+    "get_platform_features",
+    "has_platform_feature",
+    "is_rooted_experimental",
+    "is_sideloading_enabled"
+  ],
+  "permissions": {
+    "android": ["android.permission.REQUEST_INSTALL_PACKAGES"]
+  }
+}
