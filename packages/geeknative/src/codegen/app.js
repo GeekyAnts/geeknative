@@ -155,7 +155,7 @@ export const AppIdentity = {
 } as const
 `,
     },
-    ...sdkRegistryOutputs([], nativeModules, source),
+    ...sdkRegistryOutputs(nativeModules, source),
   ]
 }
 
