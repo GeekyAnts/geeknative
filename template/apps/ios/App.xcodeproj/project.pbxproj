@@ -74,6 +74,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1B2C3D4E5F6000000000092 /* GeeknativePackages in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -149,6 +150,7 @@
 			);
 			name = App;
 			packageProductDependencies = (
+				A1B2C3D4E5F6000000000091 /* GeeknativePackages */,
 			);
 			productName = App;
 			productReference = A1B2C3D4E5F6000000000007 /* App.app */;
@@ -236,6 +238,9 @@
 			productRefGroup = A1B2C3D4E5F6000000000003 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
+			packageReferences = (
+				A1B2C3D4E5F6000000000090 /* GeeknativePackages */,
+			);
 			targets = (
 				A1B2C3D4E5F6000000000020 /* App */,
 				A1B2C3D4E5F6000000000030 /* AppTests */,
@@ -243,6 +248,28 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXBuildFile section */
+		A1B2C3D4E5F6000000000092 /* GeeknativePackages in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = A1B2C3D4E5F6000000000091 /* GeeknativePackages */;
+		};
+/* End PBXBuildFile section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A1B2C3D4E5F6000000000090 /* GeeknativePackages */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = GeeknativePackages;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1B2C3D4E5F6000000000091 /* GeeknativePackages */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F6000000000090 /* GeeknativePackages */;
+			productName = GeeknativePackages;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin PBXResourcesBuildPhase section */
 		A1B2C3D4E5F6000000000023 /* Resources */ = {

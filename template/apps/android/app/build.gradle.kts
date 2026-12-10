@@ -87,7 +87,14 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+// Capability packages. `geeknative add-package` rewrites geeknative.packages.gradle.kts.
+// The app reads coordinates from that file. Gradle does not apply a second .kts script.
+val geeknativePackageCoordinates = rootProject.file("geeknative.packages.gradle.kts")
+    .readLines()
+    .mapNotNull { line -> Regex("""implementation\("([^"]+)"\)""").find(line.trim())?.groupValues?.get(1) }
+
 dependencies {
+    geeknativePackageCoordinates.forEach { implementation(it) }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
