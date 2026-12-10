@@ -3,7 +3,7 @@ title: Capability packages
 description: How a geeknative package is installed, how Rust calls it, and how the four registries link.
 ---
 
-A capability package is a device API the three apps share. Location, camera, haptic, and battery ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
+A capability package is a device API the three apps share. Location, camera, haptic, battery, and brightness ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
 
 ```sh
 npx geeknative add-package geeknative-location
@@ -40,5 +40,7 @@ Location still needs a usage string and Android permissions. `add-package` print
 Camera is the same shape. Install it with `npx geeknative add-package geeknative-camera`, then call `geeknative_camera::capture_photo` with `CameraOptions::back()` or `CameraOptions::front()`. The host returns one JPEG as `{ mime_type, width, height, base64 }`. Set `INFOPLIST_KEY_NSCameraUsageDescription` and add `CAMERA` on Android.
 
 Battery is the same shape. Install it with `npx geeknative add-package geeknative-battery`, then call `geeknative_battery::get_power_state`. It needs no permission.
+
+Brightness is the same shape. Install it with `npx geeknative add-package geeknative-brightness`, then call `geeknative_brightness::get_brightness` and `geeknative_brightness::set_brightness`. System brightness on Android needs `WRITE_SETTINGS`.
 
 `geeknative native-module` remains the tool for a function that belongs to one app. Those files are written once and are not updated when the framework is. A package is updated by publishing a new version and running `add-package` again.
