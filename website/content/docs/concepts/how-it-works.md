@@ -3,7 +3,7 @@ title: How it works
 description: The three layers that keep three codebases consistent, the loop every change follows, and what "done" means.
 ---
 
-Screens, navigation chrome, and storage stay in each app. Product state for a feature lives in `logic/src/<name>.rs`, re-exported from `logic/src/lib.rs`, as a pure `load` and `reduce`, plus a store that keeps the current snapshot. `make gen` writes the view model beside that feature's screen. The view model owns the store, copies `state()` after `dispatch`, and performs the effects. It does not decide the transitions. That crate also owns HTTP (`sdk::http`), key-value storage (`sdk::storage`), and the realtime socket protocol (`sdk::ws`). Each app only supplies the pipe. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into one Swift, Kotlin, and WebAssembly library. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
+Screens, navigation chrome, and storage stay in each app. Product state for a feature lives in `logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs`, as a pure `load` and `reduce`, plus a store that keeps the current snapshot. `make gen` writes the view model beside that feature's screen. The view model owns the store, copies `state()` after `dispatch`, and performs the effects. It does not decide the transitions. That crate also owns HTTP (`sdk::http`), key-value storage (`sdk::storage`), and the realtime socket protocol (`sdk::ws`). Each app only supplies the pipe. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into one Swift, Kotlin, and WebAssembly library. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
 
 {{architecture}}
 
@@ -32,7 +32,7 @@ These are written for agents and people alike. When an implementation reveals so
 | HTTP calls | `logic/src/api/<segment>.rs`, written by `geeknative import-api` from an OpenAPI document. Functions call `sdk::http`. The server address is `apiBaseUrl` in `contracts/config.json` |
 | All user-facing text | `contracts/strings/<locale>.json` |
 | Icons (Lucide names, or your own SVGs) | `contracts/icons.json` and `contracts/icons/` |
-| Product state (`<Name>State`, `<Name>Action`, `<Name>Effect`, `<name>_load`, `<name>_reduce`) and other shared rules | `logic/src/<name>.rs`, re-exported from `logic/src/lib.rs` |
+| Product state (`<Name>State`, `<Name>Action`, `<Name>Effect`, `<name>_load`, `<name>_reduce`) and other shared rules | `logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs` |
 
 `make gen` compiles them into Swift, Kotlin, Android resources, TypeScript and a Tailwind theme. Generated files are committed and never edited by hand, and `make check` fails if they're out of date or were produced by a different logic SDK than this CLI. See the [contracts reference](/docs/reference/contracts/).
 

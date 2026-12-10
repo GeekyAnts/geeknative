@@ -62,10 +62,18 @@ test('nativeModule scaffolds Rust + iOS + Android + Web skeletons and wires AppS
     // Duplicate is rejected
     assert.throws(() => nativeModule(root, 'vibrate', { runGen: false, quiet: true }), /already exists/)
 
-    // Rust common file + lib.rs module declaration
-    const nativeRs = readFileSync(path.join(root, 'logic', 'src', 'native.rs'), 'utf8')
-    assert.match(nativeRs, /pub async fn vibrate\(payload_json: &str\) -> Result<String, SdkError>/)
-    assert.match(nativeRs, /pub async fn get_battery_level\(payload_json: &str\) -> Result<String, SdkError>/)
+    // One Rust file per module under native/, wired in native/mod.rs and lib.rs
+    const vibrateRs = readFileSync(path.join(root, 'logic', 'src', 'native', 'vibrate_native_module.rs'), 'utf8')
+    assert.match(vibrateRs, /pub async fn vibrate\(payload_json: &str\) -> Result<String, SdkError>/)
+    const batteryRs = readFileSync(
+      path.join(root, 'logic', 'src', 'native', 'get_battery_level_native_module.rs'),
+      'utf8',
+    )
+    assert.match(batteryRs, /pub async fn get_battery_level\(payload_json: &str\) -> Result<String, SdkError>/)
+
+    const modRs = readFileSync(path.join(root, 'logic', 'src', 'native', 'mod.rs'), 'utf8')
+    assert.match(modRs, /pub mod vibrate_native_module;/)
+    assert.match(modRs, /pub mod get_battery_level_native_module;/)
 
     const libRs = readFileSync(path.join(root, 'logic', 'src', 'lib.rs'), 'utf8')
     assert.equal(libRs.match(/pub mod native;/g)?.length, 1)
