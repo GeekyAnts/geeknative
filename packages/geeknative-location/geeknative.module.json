@@ -1,0 +1,28 @@
+{
+  "id": "location",
+  "rust": { "crate": "geeknative-location", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/location", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-location",
+    "from": "0.1.0",
+    "product": "GeeknativeLocation",
+    "type": "LocationPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:location:0.1.0",
+    "type": "dev.geeknative.location.LocationPlugin"
+  },
+  "methods": ["request_permission", "get_current_location", "get_permission", "get_last_known_location"],
+  "permissions": {
+    "ios": [
+      {
+        "key": "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription",
+        "reason": "Set this in apps/ios/Config/App.xcconfig so iOS can ask for location while the app is in use."
+      }
+    ],
+    "android": [
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION"
+    ]
+  }
+}
