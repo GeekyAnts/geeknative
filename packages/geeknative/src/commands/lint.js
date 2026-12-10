@@ -48,7 +48,7 @@ export function lintFindings(root, { platforms = [...PLATFORMS], specs = true } 
   /** @type {Finding[]} */
   const findings = []
   for (const platform of platforms) findings.push(...lintPlatform(root, platform, features))
-  if (specs) findings.push(...lintSpecs(root, features), ...lintChanges(root))
+  if (specs) findings.push(...lintSpecs(root, features, platforms), ...lintChanges(root, platforms))
   return findings
 }
 
@@ -58,10 +58,10 @@ export function lintFindings(root, { platforms = [...PLATFORMS], specs = true } 
  * @param {{ platforms?: Platform[], specs?: boolean }} [options]
  */
 export function lint(root, options = {}) {
-  const findings = lintFindings(root, options)
+  const platforms = options.platforms ?? readApp(root).platforms
+  const findings = lintFindings(root, { ...options, platforms })
   const errors = findings.filter((f) => f.level === 'error')
   const warnings = findings.filter((f) => f.level === 'warn')
-  const platforms = options.platforms ?? [...PLATFORMS]
   const specs = options.specs ?? true
   if (!findings.length) {
     if (specs) log.ok('lint', 'no hardcoded text, unknown test IDs, centered titles, uncentered screens or stale specs')
@@ -301,9 +301,10 @@ const sampleOf = (pattern) => pattern.source.slice(1, -1).replace(/\[\^\]\+\?/g,
 /**
  * @param {string} root
  * @param {import('../lib/specs.js').Feature[]} features
+ * @param {Platform[]} platforms
  * @returns {Finding[]}
  */
-function lintSpecs(root, features) {
+function lintSpecs(root, features, platforms) {
   /** @type {Finding[]} */
   const findings = []
   const tested = testedCriteria(root)
@@ -313,7 +314,7 @@ function lintSpecs(root, features) {
   } catch {}
 
   for (const feature of features) {
-    for (const platform of PLATFORMS) {
+    for (const platform of platforms) {
       const status = feature.status[platform]
       const file = `spec/features/${feature.file}`
       if (consistency === 'strict' && status === 'n/a') {
@@ -344,9 +345,10 @@ function lintSpecs(root, features) {
  * Warns when the uncommitted changes implement something in some apps but not the others:
  * requests apply to all three unless they're platform-specific (AGENTS.md section 1).
  * @param {string} root
+ * @param {Platform[]} platforms
  * @returns {Finding[]}
  */
-function lintChanges(root) {
+function lintChanges(root, platforms) {
   const tracked = capture('git', ['diff', '--name-only', '--relative', 'HEAD', '--', 'apps'], { cwd: root })
   const untracked = capture('git', ['ls-files', '--others', '--exclude-standard', '--', 'apps'], { cwd: root })
   if (tracked === null || untracked === null) return []
@@ -354,9 +356,9 @@ function lintChanges(root) {
   // app's tests is not a feature the others are missing.
   const ignored = /(\/Generated\/|\/generated\/|\/generated_[^/]*\.xml$|Identity\.xcconfig$|identity\.properties$|AGENTS\.md$|CLAUDE\.md$|^apps\/ios\/[^/]*Tests\/|^apps\/android\/app\/src\/(test|androidTest)\/|^apps\/web\/src\/testing\/|\.(test|spec)\.tsx?$)/
   const changed = `${tracked}\n${untracked}`.split('\n').filter((file) => file.startsWith('apps/') && !ignored.test(file))
-  const touched = PLATFORMS.filter((p) => changed.some((file) => file.startsWith(`apps/${p}/`)))
-  if (touched.length === 0 || touched.length === PLATFORMS.length) return []
-  const missing = PLATFORMS.filter((p) => !touched.includes(p))
+  const touched = platforms.filter((p) => changed.some((file) => file.startsWith(`apps/${p}/`)))
+  if (touched.length === 0 || touched.length === platforms.length) return []
+  const missing = platforms.filter((p) => !touched.includes(p))
   return [
     {
       rule: 'platforms',

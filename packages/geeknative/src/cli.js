@@ -1,11 +1,13 @@
 // @ts-check
 import { parseArgs } from 'node:util'
+import { add } from './commands/add.js'
 import { check } from './commands/check.js'
 import { create } from './commands/create.js'
 import { doctor } from './commands/doctor.js'
 import { font } from './commands/font.js'
 import { gen } from './commands/gen.js'
 import { importApi } from './commands/import-api.js'
+import { switchLogic } from './commands/logic.js'
 import { lint } from './commands/lint.js'
 import { parity } from './commands/parity.js'
 import { pin } from './commands/pin.js'
@@ -13,14 +15,20 @@ import { run } from './commands/run.js'
 import { migrate } from './commands/migrate.js'
 import { upgrade } from './commands/upgrade.js'
 import { CliError, color } from './lib/log.js'
+import { createParseArgsOptions } from './lib/create-schema.js'
+import { parseLogicFlag, parsePlatformsFlag, readApp } from './codegen/app.js'
+import { promptLogic } from './lib/logic-prompt.js'
+import { promptPlatforms } from './lib/platform-prompt.js'
 import { findProjectRoot, packageVersion } from './lib/project.js'
 
 const HELP = `${color.bold('geeknative')}: one prompt, three native apps (SwiftUI, Jetpack Compose, TanStack Start)
 
 Usage: geeknative <command>
 
-  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --consistency <strict|adapted> --no-install --no-git
+  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --logic native|shared --consistency <strict|adapted> --no-install --no-git
                        (from a geeknative checkout, --link follows the checkout instead of pinning a snapshot)
+  add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
+  logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
                        With no path, reads openapi.json or contracts/openapi.json. Then run gen.
   gen [ios|android|web ...] [--check]
@@ -46,12 +54,7 @@ export async function main(argv) {
     args: argv,
     allowPositionals: true,
     options: {
-      name: { type: 'string' },
-      id: { type: 'string' },
-      consistency: { type: 'string' },
-      'no-install': { type: 'boolean' },
-      'no-git': { type: 'boolean' },
-      link: { type: 'boolean' },
+      ...createParseArgsOptions(),
       fix: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       force: { type: 'boolean' },
@@ -68,15 +71,34 @@ export async function main(argv) {
   if (values.help || !command || command === 'help') return console.log(HELP)
 
   switch (command) {
-    case 'create':
+    case 'create': {
+      // A terminal with no flag gets the checkbox prompt. Scripts and CI keep all three.
+      const platforms = values.platforms !== undefined
+        ? parsePlatformsFlag(values.platforms)
+        : process.stdin.isTTY
+          ? await promptPlatforms()
+          : undefined
+      // A terminal with no flag gets one question. Scripts and CI keep each app separate.
+      const logic = values.logic !== undefined
+        ? parseLogicFlag(values.logic)
+        : process.stdin.isTTY
+          ? await promptLogic()
+          : 'native'
       return create(rest[0], {
         name: values.name,
         id: values.id,
         consistency: values.consistency,
+        platforms,
+        logic,
         install: !values['no-install'],
         git: !values['no-git'],
         link: values.link,
       })
+    }
+    case 'add':
+      return add(findProjectRoot(), rest)
+    case 'logic':
+      return switchLogic(findProjectRoot(), rest)
     case 'import-api':
       return importApi(findProjectRoot(), rest[0])
     case 'gen': {
@@ -96,9 +118,15 @@ export async function main(argv) {
       // `lint ios` checks one app's code only; plain `lint` checks every app and the specs.
       const platforms = rest.filter((p) => ['ios', 'android', 'web'].includes(p))
       if (rest.length !== platforms.length) throw new CliError('Usage: geeknative lint [ios | android | web ...]')
+      const root = findProjectRoot()
+      const projectPlatforms = readApp(root).platforms
+      const missing = platforms.filter((platform) => !projectPlatforms.includes(/** @type {'ios' | 'android' | 'web'} */ (platform)))
+      if (missing.length) {
+        throw new CliError(`${missing.join(', ')} is not in this project. contracts/app.json platforms: ${projectPlatforms.join(', ')}.`)
+      }
       const ok = platforms.length
-        ? lint(findProjectRoot(), { platforms: /** @type {('ios' | 'android' | 'web')[]} */ (platforms), specs: false })
-        : lint(findProjectRoot())
+        ? lint(root, { platforms: /** @type {('ios' | 'android' | 'web')[]} */ (platforms), specs: false })
+        : lint(root)
       if (!ok) process.exitCode = 1
       return
     }

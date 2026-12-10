@@ -7,6 +7,7 @@ The landing page and documentation for geeknative: a static Next.js site (`outpu
 | Path | What it is |
 |---|---|
 | src/app/page.tsx, src/components/landing/ | The landing page, one component per section |
+| src/app/create/, src/components/create/, src/lib/create-command.ts | The /create/ configurator: pick apps, logic, and flags, then copy a geeknative create command |
 | src/lib/colony/ | The ant colony: engine and shaders adapted from colony.geekyants.com, plus geeknative's formations (mark, devices, flow, parity, markwhite, trail) |
 | src/components/colony/ | The canvas, stages, and overlays that align labels with formations |
 | src/components/showcase/ | Device frames (frames.tsx), the landing device showcase (reads the generated catalog), and one showcase per app |

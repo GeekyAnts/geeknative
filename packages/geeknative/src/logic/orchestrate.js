@@ -1,6 +1,7 @@
 // @ts-check
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { readApp } from '../codegen/app.js'
 import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo } from './build.js'
@@ -22,7 +23,14 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       throw new CliError(`Unknown gen platform "${platform}". Use: ${PLATFORMS.join(', ')}.`)
     }
   }
-  if (!hasLogic(root)) return { sources: [], binaries: [], kept: [] }
+  const mode = logicMode(root)
+  if (mode === 'native') return { sources: [], binaries: [], kept: [] }
+  if (!hasLogic(root)) {
+    if (mode === 'shared') {
+      throw new CliError('contracts/app.json "logic" is "shared", but logic/Cargo.toml is missing. Restore the crate, or set "logic" to "native".')
+    }
+    return { sources: [], binaries: [], kept: [] }
+  }
   const includeWeb = platforms.length === 0 || platforms.includes('web')
   if (!quiet) {
     const named = [...platforms.filter((platform) => platform !== 'web'), ...(includeWeb ? ['web'] : [])]
@@ -121,6 +129,17 @@ function retireGeneratedApi(root) {
   const source = readFileSync(lib, 'utf8')
   const next = source.replace(/^[ \t]*pub mod api;\r?\n/m, '')
   if (next !== source) writeFileSync(lib, next)
+}
+
+/**
+ * `native` skips the crate even if it is still on disk. A missing app.json is reported
+ * by contract generation, so Rust is left alone. A missing `logic` field means shared.
+ * @param {string} root
+ * @returns {'native' | 'shared' | 'unknown'}
+ */
+function logicMode(root) {
+  if (!existsSync(path.join(root, 'contracts', 'app.json'))) return 'unknown'
+  return readApp(root).logic
 }
 
 function existingWebGlue(root) {

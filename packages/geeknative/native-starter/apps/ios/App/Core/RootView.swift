@@ -1,0 +1,42 @@
+import SwiftUI
+import UIKit
+
+/// The navigation root. Also applies the chosen appearance to every window.
+struct RootView: View {
+    @Environment(AppContainer.self) private var container
+    @State private var path: [Route] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            HomeScreen()
+                .navigationDestination(for: Route.self) { route in
+                    switch route {
+                    case .settings:
+                        SettingsScreen(viewModel: SettingsViewModel(repository: container.settingsRepository))
+                    }
+                }
+        }
+        .onChange(of: container.settingsRepository.stored, initial: true) { _, stored in
+            apply(appearanceFromId(stored))
+        }
+    }
+
+    /// Overrides the style on the windows themselves, so sheets and alerts follow too.
+    private func apply(_ appearance: Appearance) {
+        let style = interfaceStyle(for: appearance)
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
+    }
+}
+
+/// Maps the chosen appearance onto UIKit. System follows the device.
+func interfaceStyle(for appearance: Appearance) -> UIUserInterfaceStyle {
+    switch appearance {
+    case .system: .unspecified
+    case .light: .light
+    case .dark: .dark
+    }
+}

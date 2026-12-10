@@ -41,5 +41,8 @@
     "prepack": "node scripts/prepack.js",
     "postpack": "node scripts/prepack.js --clean",
     "test": "node --test 'test/**/*.test.js'"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0"
   }
 }

@@ -27,17 +27,25 @@ export function generateAll(root) {
   const app = readApp(root)
   const config = readConfig(root)
   const secrets = resolveSecrets(config, Object.keys(config.secrets).length ? readEnvFile(root) : null)
-  const includeLogic = existsSync(path.join(root, 'logic', 'Cargo.toml'))
-  return {
-    outputs: [
-      ...appOutputs(app),
-      ...tokenOutputs(readTokens(root)),
-      ...stringOutputs(readStrings(root, app.defaultLocale), app.name),
-      ...iconOutputs(readIcons(root)),
-      ...configOutputs(config, secrets.values, { includeLogic }),
-    ],
-    warnings: secrets.warnings,
-  }
+  const includeLogic = app.logic === 'shared' && existsSync(path.join(root, 'logic', 'Cargo.toml'))
+  const outputs = [
+    ...appOutputs(app),
+    ...tokenOutputs(readTokens(root)),
+    ...stringOutputs(readStrings(root, app.defaultLocale), app.name),
+    ...iconOutputs(readIcons(root)),
+    ...configOutputs(config, secrets.values, { includeLogic }),
+  ].filter((output) => forSelectedPlatform(output.path, app.platforms))
+  return { outputs, warnings: secrets.warnings }
+}
+
+/**
+ * Project-root files (such as .env.example) stay. Files under apps/ are kept only for a selected platform.
+ * @param {string} file
+ * @param {import('./app.js').PlatformId[]} platforms
+ */
+function forSelectedPlatform(file, platforms) {
+  const platform = file.match(/^apps\/(ios|android|web)\//)?.[1]
+  return !platform || platforms.includes(/** @type {import('./app.js').PlatformId} */ (platform))
 }
 
 /**

@@ -134,7 +134,7 @@ export function Nav({ solid = false }: { solid?: boolean }) {
           </Link>
 
           <nav aria-label="Primary" className="hidden lg:block">
-            <ul className="flex items-center gap-9">
+            <ul className="flex items-center gap-6 xl:gap-8">
               {nav.map((item) => (
                 <li key={item.label}>
                   <Link

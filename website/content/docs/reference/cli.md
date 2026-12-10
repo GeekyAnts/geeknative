@@ -8,7 +8,9 @@ The `geeknative` CLI is a dev dependency of every project. Inside a project you 
 ```text
 geeknative <command>
 
-  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --consistency <strict|adapted> --no-install --no-git
+  create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --logic native|shared --consistency <strict|adapted> --no-install --no-git
+  add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
+  logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document
   gen                  Regenerate platform code from contracts/
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
@@ -27,7 +29,7 @@ geeknative <command>
 ## create
 
 ```sh
-npm create geeknative@latest <folder> -- [--name "My App"] [--id com.acme.myapp] [--consistency <strict|adapted>] [--no-install] [--no-git]
+npm create geeknative@latest <folder> -- [--name "My App"] [--id com.acme.myapp] [--platforms ios,web] [--logic native|shared] [--consistency <strict|adapted>] [--no-install] [--no-git]
 npx geeknative@latest create <folder> [options]
 ```
 
@@ -35,21 +37,53 @@ npx geeknative@latest create <folder> [options]
 |---|---|---|
 | `--name` | The folder name in title case (`my-app` becomes "My App") | The app's display name |
 | `--id` | `com.example.<folder name without dashes>` | Bundle ID on iOS, application ID on Android |
+| `--platforms` | All three, or a checkbox prompt in a terminal | Comma-separated `ios`, `android`, and `web`. At least one. |
+| `--logic` | `native` outside a terminal, or a prompt in a terminal | `native` or `shared`. `native` keeps product state in each app and leaves out `logic/`. `shared` keeps the Rust crate. |
 | `--consistency` | `adapted` | Cross-platform consistency (`strict` or `adapted`) |
 | `--no-install` | | Skip `npm install` |
 | `--no-git` | | Skip `git init` and the first commit |
 | `--link` | | Only when running from a geeknative checkout: depend on the checkout itself instead of a snapshot of it (see below) |
 
+In a terminal, with no `--platforms`, `create` asks which apps you will maintain. All three start selected. Up and down move the cursor, space toggles the highlighted app, and enter confirms. Any non-empty set is valid. Enter with nothing selected asks again. Ctrl-C exits without creating the folder. Scripts and CI are not a terminal, so they keep all three unless you pass `--platforms`.
+
+In a terminal, with no `--logic`, `create` then asks where product state lives. The cursor starts on "Separate on each app". Up and down move, and enter confirms. Ctrl-C exits without creating the folder. Scripts and CI get `native` unless you pass `--logic shared`.
+
 `create`:
 
-1. checks that the folder doesn't exist or is empty, and that the name and ID are valid on every platform;
-2. copies the template;
-3. writes the name and ID to `contracts/app.json` and the folder name to `package.json`;
-4. runs `gen` and writes `.geeknative/lock.json`;
-5. writes `apps/android/local.properties` if it finds an Android SDK;
+1. checks that the folder doesn't exist or is empty, and that the name, ID, platform list, and logic mode are valid;
+2. copies the template, then removes `apps/<platform>` and that platform's agent for anything you did not select. When `logic` is `native`, it also removes `logic/` and the Rust bindings, then copies a Settings starter into each app you kept;
+3. writes the name, ID, consistency, `platforms`, and `logic` to `contracts/app.json`, and the folder name to `package.json` (the web workspace is omitted when web is not selected);
+4. runs `gen` and `parity`, and writes `.geeknative/lock.json`;
+5. writes `apps/android/local.properties` when Android is selected and an Android SDK is found;
 6. runs `npm install`, then `git init` and a first commit (unless you passed `--no-install` or `--no-git`).
 
 A project created from npm depends on `geeknative` at `^<version>`. A project created from a git checkout of geeknative (`node packages/geeknative/bin/geeknative.js create ...`) is pinned to a snapshot of that checkout: `create` packs it into `.geeknative/geeknative-<version>-<commit>.tgz` (with `-dirty` if the checkout had uncommitted changes) and depends on that file, so switching the checkout to another branch never changes the project. Commit the tarball with the project. With `--link`, the project depends on the checkout folder instead and follows whatever branch is checked out there, which is useful only while working on geeknative itself.
+
+## add
+
+```sh
+npx geeknative add android
+npx geeknative add ios,web
+```
+
+Copies an app that `create` left out back from this CLI's template, and adds it to `contracts/app.json` `platforms`. The copied app is the starter, Home and Settings. Features you added after create are marked `planned` on the new app until they are built there. `gen` and `parity` run so the new app gets generated code and a column in `spec/parity.md`.
+
+README, PRODUCT.md, and DESIGN.md are updated only when they still match what `create` wrote. An edited file is left as it is. The managed block of AGENTS.md is replaced from the template and then trimmed to the project's apps. Text under Project rules stays.
+
+Naming an app the project already has fails before anything is written.
+
+## logic
+
+```sh
+npx geeknative logic shared
+npx geeknative logic native
+```
+
+Switches `contracts/app.json` `logic` after create. `shared` puts the template crate back when `logic/Cargo.toml` is missing, restores the host files `make gen` does not write, and generates Settings from `logic/src/settings.rs`. `native` removes the crate and the Rust bindings, then copies the Settings starter into each app the project maintains.
+
+A host file is restored only when it is missing or still matches the native starter. An edited `AppContainer` is left as it is. Switching to the mode the project already uses fails before anything is written. Switching to `native` while `"sdks"` is set also fails: those calls live in `logic/src/`.
+
+Settings moves with the command. Other features are copied to `.geeknative/logic-previous/`. Follow `.geeknative/playbooks/logic.md` to port them, then delete that folder. Do not commit it.
 
 ## gen
 
@@ -59,7 +93,7 @@ npx geeknative gen        # or: make gen
 
 Validates every contract, writes the generated files that changed, and deletes generated files that are no longer produced (for example, after removing a locale). It lists the files it changed. Invalid contracts fail with a message naming the file and field. See [Contracts](/docs/reference/contracts/).
 
-When the project has `logic/src/lib.rs`, `make gen` also publishes that public API to Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). `make gen ios` or `make gen android` also compiles that platform's native library. A gen that names only iOS or Android leaves the previous web glue in place.
+When `logic` is `shared` and the project has `logic/src/lib.rs`, `make gen` also publishes that public API to Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). A `native` project skips the crate even if `logic/` is still on disk. A `shared` project with no `logic/Cargo.toml` is told to restore it. `make gen ios` or `make gen android` also compiles that platform's native library. A gen that names only iOS or Android leaves the previous web glue in place.
 
 ## import-api
 
@@ -69,7 +103,7 @@ npx geeknative import-api ./api-slices/         # a directory of task files
 npx geeknative import-api                       # reads openapi.json, then contracts/openapi.json
 ```
 
-Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `logic/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `stories.rs`). A schema used by more than one module goes in `common.rs`. Each operation becomes a `pub async fn` that calls `sdk::http`. The command adds `pub mod api;` to `logic/src/lib.rs` when it is missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `apiBaseUrl` in `contracts/config.json` before a repository calls the function. The project needs a `logic/` crate. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
+Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `logic/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `stories.rs`). A schema used by more than one module goes in `common.rs`. Each operation becomes a `pub async fn` that calls `sdk::http`. The command adds `pub mod api;` to `logic/src/lib.rs` when it is missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `apiBaseUrl` in `contracts/config.json` before a repository calls the function. The project needs `"logic": "shared"` and a `logic/` crate. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
 
 Files built from `.env` (`AppSecrets.swift` and `AppSecrets.kt`) are always written, even by `check`, and are never compared, because they are not committed. If `.env` lacks a declared key, `gen` prints a warning.
 
@@ -90,7 +124,7 @@ Any family on [Google Fonts](https://fonts.google.com) works; a name it doesn't 
 npx geeknative check [all | contracts | ios | android | web ...]   # or: make check, make check-ios, ...
 ```
 
-Always validates the contracts first and fails if generated files are out of date. Then it runs [`lint`](#lint): for every app with a full `check`, with the spec rules too, or only for the app you name (`check ios`). Then it builds and tests each requested app. While iOS and Android build, it prints each phase as it starts (compiling, linking, running tests) and a line every 30 seconds with the time so far, then one result line per app. Full output goes to `.geeknative/logs/<platform>.log`; on failure, the most relevant lines are printed (up to 25). The exit code is 1 if anything failed.
+Always validates the contracts first and fails if generated files are out of date. `all` means every app in `contracts/app.json` `platforms`. Naming an app that list leaves out fails before a build starts. Then it runs [`lint`](#lint): for every selected app with a full `check`, with the spec rules too, or only for the app you name (`check ios`). Then it builds and tests each requested app. While iOS and Android build, it prints each phase as it starts (compiling, linking, running tests) and a line every 30 seconds with the time so far, then one result line per app. Full output goes to `.geeknative/logs/<platform>.log`; on failure, the most relevant lines are printed (up to 25). The exit code is 1 if anything failed.
 
 | Target | What runs |
 |---|---|
@@ -115,10 +149,10 @@ npx geeknative doctor [--fix]   # or: make doctor, make doctor FIX=1
 | deps | `node_modules/` exists | Runs `npm install` |
 | geeknative | Says where the CLI comes from: npm, a pinned snapshot, or a checkout. A live link to a checkout is a warning, naming the branch and commit it's on now. If `.geeknative/lock.json` is from an older version, it warns to run `npx geeknative@latest upgrade`. | Pins the project to a snapshot of that checkout and runs `npm install` |
 | contracts | Contracts are valid and generated files are current | |
-| xcode | Xcode 26 or later (macOS only) | |
+| xcode | Xcode 26 or later (macOS only). Skipped when iOS is not in `platforms`. | |
 | simulator | An iPhone simulator is available | |
 | java | A JDK can start Gradle | |
-| android | An Android SDK is found (and `local.properties` is written) | |
+| android | An Android SDK is found (and `local.properties` is written). Skipped when Android is not in `platforms`. | |
 | secrets | Every secret in `contracts/config.json` has a value in `.env`. This is a warning, not a failure, and is skipped when none are declared. | Copies `.env.example` to `.env` if there is no `.env` |
 | platform | The Android API level the app compiles against (37) is installed | Accepts the SDK licenses and installs it with `sdkmanager` |
 
@@ -279,7 +313,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make gen` | `geeknative gen` |
 | `make import-api SPEC=openapi.json` | `geeknative import-api openapi.json` |
 | `make font FAMILY="Open Sans"` | `geeknative font "Open Sans"` |
-| `make check` | `geeknative check all` |
+| `make check` | `geeknative check all` (every app in `contracts/app.json` `platforms`) |
 | `make check-contracts` | `geeknative check contracts` |
 | `make check-ios`, `check-android`, `check-web` | `geeknative check <platform>` |
 | `make pin` | `geeknative pin` |

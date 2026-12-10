@@ -4,5 +4,7 @@
   "version": "1.0.0",
   "build": 1,
   "defaultLocale": "en",
-  "consistency": "adapted"
+  "consistency": "adapted",
+  "platforms": ["ios", "android", "web"],
+  "logic": "shared"
 }

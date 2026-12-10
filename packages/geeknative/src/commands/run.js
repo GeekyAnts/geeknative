@@ -16,6 +16,11 @@ import { gen } from './gen.js'
  * @param {string} platform
  */
 export async function run(root, platform) {
+  const projectPlatforms = readApp(root).platforms
+  if (platform !== 'all' && !projectPlatforms.includes(/** @type {'ios' | 'android' | 'web'} */ (platform))) {
+    if (!['web', 'ios', 'android'].includes(platform)) throw new CliError('Usage: geeknative run <ios|android|web|all>')
+    throw new CliError(`${platform} is not in this project. contracts/app.json platforms: ${projectPlatforms.join(', ')}.`)
+  }
   if (platform === 'all') {
     // Loaded lazily so this module and the session do not import each other at startup.
     const { dev } = await import('./dev.js')
@@ -33,7 +38,7 @@ export async function run(root, platform) {
 }
 
 /** @param {string} root @param {string} [environment] */
-async function runWeb(root, environment) {
+export async function runWeb(root, environment) {
   process.exitCode = await runInherit('npm', ['run', 'dev', '--workspace', 'apps/web'], {
     cwd: root,
     // .env is passed along so server code that reads process.env (AppSecrets) works locally.

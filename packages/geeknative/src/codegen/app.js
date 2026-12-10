@@ -2,11 +2,25 @@
 import path from 'node:path'
 import { readJson } from '../lib/fsutil.js'
 import { CliError } from '../lib/log.js'
+import {
+  ID_PATTERN,
+  normalizeConsistency as normalizeSchemaConsistency,
+  normalizeLogic as normalizeSchemaLogic,
+  normalizePlatforms as normalizeSchemaPlatforms,
+  parseLogicFlag as parseSchemaLogicFlag,
+  parsePlatformsFlag as parseSchemaPlatformsFlag,
+  PLATFORM_IDS,
+  validateDisplayName,
+} from '../lib/create-schema.js'
 import { banner, kotlinString, OUT, swiftString } from './util.js'
 
+export { PLATFORM_IDS }
+
 /**
- * @typedef {'strict' | 'adapted'} ConsistencyLevel
- * @typedef {{ name: string, id: string, version: string, build: number, defaultLocale: string, consistency: ConsistencyLevel }} AppIdentity
+ * @typedef {import('../lib/create-schema.js').PlatformId} PlatformId
+ * @typedef {import('../lib/create-schema.js').ConsistencyLevel} ConsistencyLevel
+ * @typedef {import('../lib/create-schema.js').LogicMode} LogicMode
+ * @typedef {{ name: string, id: string, version: string, build: number, defaultLocale: string, consistency: ConsistencyLevel, platforms: PlatformId[], logic: LogicMode }} AppIdentity
  * @typedef {{ path: string, content: string | Buffer }} Output
  */
 
@@ -22,10 +36,10 @@ export function readApp(root) {
  */
 export function validateApp(app) {
   const where = 'contracts/app.json'
-  if (typeof app.name !== 'string' || !app.name.trim() || /[\n$]|\/\//.test(app.name)) {
+  if (validateDisplayName(app.name)) {
     throw new CliError(`${where} "name" must be a non-empty display name without "$", "//" or line breaks.`)
   }
-  if (typeof app.id !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(app.id)) {
+  if (typeof app.id !== 'string' || !ID_PATTERN.test(app.id)) {
     throw new CliError(`${where} "id" must be a reverse-DNS identifier like "com.acme.notes" (used as the iOS bundle ID and Android application ID).`)
   }
   if (typeof app.version !== 'string' || !/^\d+(\.\d+){0,2}$/.test(app.version)) {
@@ -38,11 +52,45 @@ export function validateApp(app) {
   if (typeof defaultLocale !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(defaultLocale)) {
     throw new CliError(`${where} "defaultLocale" must be a language code like "en" or "pt-BR".`)
   }
-  const consistency = app.consistency ?? 'adapted'
-  if (typeof consistency !== 'string' || !['strict', 'adapted'].includes(consistency)) {
-    throw new CliError(`${where} "consistency", when given, must be "strict" or "adapted".`)
-  }
-  return { name: app.name.trim(), id: app.id, version: app.version, build: app.build, defaultLocale, consistency }
+  const consistency = normalizeSchemaConsistency(app.consistency, where, CliError)
+  const platforms = normalizePlatforms(app.platforms, where)
+  const logic = normalizeLogic(app.logic, where)
+  return { name: app.name.trim(), id: app.id, version: app.version, build: app.build, defaultLocale, consistency, platforms, logic }
+}
+
+/**
+ * Checks a platform list and returns it in canonical order.
+ * A missing list means all three, so projects created before the field existed stay unchanged.
+ * @param {unknown} value
+ * @param {string} [where]
+ * @returns {PlatformId[]}
+ */
+export function normalizePlatforms(value, where = 'contracts/app.json') {
+  return normalizeSchemaPlatforms(value, where, CliError)
+}
+
+/**
+ * Parses `--platforms ios,web`.
+ * @param {string} text
+ * @returns {PlatformId[]}
+ */
+export function parsePlatformsFlag(text) {
+  return parseSchemaPlatformsFlag(text, CliError)
+}
+
+/**
+ * A missing field means shared, so a project created before the field existed keeps its crate.
+ * @param {unknown} value
+ * @param {string} [where]
+ * @returns {LogicMode}
+ */
+export function normalizeLogic(value, where = 'contracts/app.json') {
+  return normalizeSchemaLogic(value, where, CliError)
+}
+
+/** Parses `--logic native` or `--logic shared`. @param {string} text @returns {LogicMode} */
+export function parseLogicFlag(text) {
+  return parseSchemaLogicFlag(text, CliError)
 }
 
 /** @param {AppIdentity} app @returns {Output[]} */
