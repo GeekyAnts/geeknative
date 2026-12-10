@@ -250,6 +250,12 @@ typedef void (*UniffiCallbackInterfacePlatformHttpMethod0)(uint64_t, RustBuffer,
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_PLUGIN_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_PLUGIN_METHOD0
+typedef void (*UniffiCallbackInterfacePlatformPluginMethod0)(uint64_t, RustBuffer, RustBuffer, RustBuffer, UniffiForeignFutureCompleteRustBuffer _Nonnull, uint64_t, UniffiForeignFutureDroppedCallbackStruct* _Nonnull
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_STORAGE_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_STORAGE_METHOD0
 typedef void (*UniffiCallbackInterfacePlatformStorageMethod0)(uint64_t, RustBuffer, UniffiForeignFutureCompleteRustBuffer _Nonnull, uint64_t, UniffiForeignFutureDroppedCallbackStruct* _Nonnull
@@ -283,6 +289,15 @@ typedef struct UniffiVTableCallbackInterfacePlatformHttp {
 } UniffiVTableCallbackInterfacePlatformHttp;
 
 #endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_PLUGIN
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_PLUGIN
+typedef struct UniffiVTableCallbackInterfacePlatformPlugin {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfacePlatformPluginMethod0 _Nonnull invoke;
+} UniffiVTableCallbackInterfacePlatformPlugin;
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_STORAGE
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_STORAGE
 typedef struct UniffiVTableCallbackInterfacePlatformStorage {
@@ -313,6 +328,26 @@ void uniffi_logic_fn_init_callback_vtable_platformhttp(const UniffiVTableCallbac
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMHTTP_SEND
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMHTTP_SEND
 uint64_t uniffi_logic_fn_method_platformhttp_send(uint64_t ptr, RustBuffer request
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_PLATFORMPLUGIN
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_PLATFORMPLUGIN
+uint64_t uniffi_logic_fn_clone_platformplugin(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FREE_PLATFORMPLUGIN
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FREE_PLATFORMPLUGIN
+void uniffi_logic_fn_free_platformplugin(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_INIT_CALLBACK_VTABLE_PLATFORMPLUGIN
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_INIT_CALLBACK_VTABLE_PLATFORMPLUGIN
+void uniffi_logic_fn_init_callback_vtable_platformplugin(const UniffiVTableCallbackInterfacePlatformPlugin* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMPLUGIN_INVOKE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_PLATFORMPLUGIN_INVOKE
+uint64_t uniffi_logic_fn_method_platformplugin_invoke(uint64_t ptr, RustBuffer sdk, RustBuffer method, RustBuffer payload_json
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_PLATFORMSTORAGE
@@ -389,6 +424,11 @@ int8_t uniffi_logic_fn_func_appearance_is_dark(RustBuffer appearance, int8_t sys
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_APPEARANCE_OPTIONS
 RustBuffer uniffi_logic_fn_func_appearance_options(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_CONFIGURE_LOGIC_PLUGINS
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_CONFIGURE_LOGIC_PLUGINS
+void uniffi_logic_fn_func_configure_logic_plugins(RustBuffer plugin, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_CONFIGURE_LOGIC_SDK
@@ -705,6 +745,12 @@ uint16_t uniffi_logic_checksum_func_appearance_options(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_CONFIGURE_LOGIC_PLUGINS
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_CONFIGURE_LOGIC_PLUGINS
+uint16_t uniffi_logic_checksum_func_configure_logic_plugins(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_CONFIGURE_LOGIC_SDK
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_CONFIGURE_LOGIC_SDK
 uint16_t uniffi_logic_checksum_func_configure_logic_sdk(void
@@ -750,6 +796,12 @@ uint16_t uniffi_logic_checksum_func_settings_reduce(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMHTTP_SEND
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMHTTP_SEND
 uint16_t uniffi_logic_checksum_method_platformhttp_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMPLUGIN_INVOKE
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_PLATFORMPLUGIN_INVOKE
+uint16_t uniffi_logic_checksum_method_platformplugin_invoke(void
     
 );
 #endif

@@ -721,6 +721,9 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 internal interface UniffiCallbackInterfacePlatformHttpMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`request`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
 }
+internal interface UniffiCallbackInterfacePlatformPluginMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`sdk`: RustBuffer.ByValue,`method`: RustBuffer.ByValue,`payloadJson`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
+}
 internal interface UniffiCallbackInterfacePlatformStorageMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
 }
@@ -749,6 +752,25 @@ internal open class UniffiVTableCallbackInterfacePlatformHttp(
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `send` = other.`send`
+    }
+
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "invoke")
+internal open class UniffiVTableCallbackInterfacePlatformPlugin(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `invoke`: UniffiCallbackInterfacePlatformPluginMethod0? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `invoke`: UniffiCallbackInterfacePlatformPluginMethod0? = null,
+    ): UniffiVTableCallbackInterfacePlatformPlugin(`uniffiFree`,`uniffiClone`,`invoke`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfacePlatformPlugin) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `invoke` = other.`invoke`
     }
 
 }
@@ -811,6 +833,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_logic_checksum_func_appearance_options(
     ): Int
+    external fun uniffi_logic_checksum_func_configure_logic_plugins(
+    ): Int
     external fun uniffi_logic_checksum_func_configure_logic_sdk(
     ): Int
     external fun uniffi_logic_checksum_func_realtime_handle(
@@ -826,6 +850,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_logic_checksum_func_settings_reduce(
     ): Int
     external fun uniffi_logic_checksum_method_platformhttp_send(
+    ): Int
+    external fun uniffi_logic_checksum_method_platformplugin_invoke(
     ): Int
     external fun uniffi_logic_checksum_method_platformstorage_get(
     ): Int
@@ -859,6 +885,7 @@ internal object UniffiLib {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "logic"))
         uniffiEnsureInitialized()
         uniffiCallbackInterfacePlatformHttp.register(this)
+        uniffiCallbackInterfacePlatformPlugin.register(this)
         uniffiCallbackInterfacePlatformStorage.register(this)
         
     }
@@ -871,6 +898,14 @@ internal object UniffiLib {
     external fun uniffi_logic_fn_init_callback_vtable_platformhttp(`vtable`: UniffiVTableCallbackInterfacePlatformHttp,
     ): Unit
     external fun uniffi_logic_fn_method_platformhttp_send(`ptr`: Long,`request`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_logic_fn_clone_platformplugin(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_logic_fn_free_platformplugin(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_logic_fn_init_callback_vtable_platformplugin(`vtable`: UniffiVTableCallbackInterfacePlatformPlugin,
+    ): Unit
+    external fun uniffi_logic_fn_method_platformplugin_invoke(`ptr`: Long,`sdk`: RustBuffer.ByValue,`method`: RustBuffer.ByValue,`payloadJson`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_logic_fn_clone_platformstorage(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
@@ -902,6 +937,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_logic_fn_func_appearance_options(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_logic_fn_func_configure_logic_plugins(`plugin`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_logic_fn_func_configure_logic_sdk(`config`: RustBuffer.ByValue,`http`: RustBuffer.ByValue,`storage`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_logic_fn_func_realtime_handle(`eventJson`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
@@ -1044,6 +1081,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_logic_checksum_func_appearance_options() and 0xFFFF) != 58631) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_logic_checksum_func_configure_logic_plugins() and 0xFFFF) != 28151) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_logic_checksum_func_configure_logic_sdk() and 0xFFFF) != 55884) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1066,6 +1106,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_logic_checksum_method_platformhttp_send() and 0xFFFF) != 939) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_logic_checksum_method_platformplugin_invoke() and 0xFFFF) != 18367) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_logic_checksum_method_platformstorage_get() and 0xFFFF) != 1851) {
@@ -1883,6 +1926,357 @@ public object FfiConverterTypePlatformHttp: FfiConverter<PlatformHttp, Long> {
     override fun allocationSize(value: PlatformHttp) = 8UL
 
     override fun write(value: PlatformHttp, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface PlatformPlugin {
+    
+    suspend fun `invoke`(`sdk`: kotlin.String, `method`: kotlin.String, `payloadJson`: kotlin.String): kotlin.String
+    
+    companion object
+}
+
+open class PlatformPluginImpl: Disposable, AutoCloseable, PlatformPlugin
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_logic_fn_free_platformplugin(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_logic_fn_clone_platformplugin(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    @Throws(LogicTransportException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `invoke`(`sdk`: kotlin.String, `method`: kotlin.String, `payloadJson`: kotlin.String) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_logic_fn_method_platformplugin_invoke(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`sdk`),
+        FfiConverterString.lower(`method`),
+        FfiConverterString.lower(`payloadJson`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_logic_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_logic_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_logic_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        LogicTransportException.ErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfacePlatformPlugin {
+    internal object `invoke`: UniffiCallbackInterfacePlatformPluginMethod0 {
+        override fun callback(`uniffiHandle`: Long,`sdk`: RustBuffer.ByValue,`method`: RustBuffer.ByValue,`payloadJson`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePlatformPlugin.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`invoke`(
+                    FfiConverterString.lift(`sdk`),
+                    FfiConverterString.lift(`method`),
+                    FfiConverterString.lift(`payloadJson`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: kotlin.String ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterString.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: LogicTransportException -> FfiConverterTypeLogicTransportError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypePlatformPlugin.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypePlatformPlugin.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfacePlatformPlugin.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `invoke`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_logic_fn_init_callback_vtable_platformplugin(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlatformPlugin: FfiConverter<PlatformPlugin, Long> {
+    internal val handleMap = UniffiHandleMap<PlatformPlugin>()
+
+    override fun lower(value: PlatformPlugin): Long {
+        if (value is PlatformPluginImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): PlatformPlugin {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return PlatformPluginImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): PlatformPlugin {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: PlatformPlugin) = 8UL
+
+    override fun write(value: PlatformPlugin, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -3094,6 +3488,18 @@ sealed class SdkException: kotlin.Exception() {
             get() = "reason=${ `reason` }"
     }
     
+    class Plugin(
+        
+        val `sdk`: kotlin.String, 
+        
+        val `code`: kotlin.String, 
+        
+        val `reason`: kotlin.String
+        ) : SdkException() {
+        override val message
+            get() = "sdk=${ `sdk` }, code=${ `code` }, reason=${ `reason` }"
+    }
+    
 
     
 
@@ -3130,6 +3536,11 @@ public object FfiConverterTypeSdkError : FfiConverterRustBuffer<SdkException> {
                 FfiConverterString.read(buf),
                 )
             6 -> SdkException.Storage(
+                FfiConverterString.read(buf),
+                )
+            7 -> SdkException.Plugin(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -3169,6 +3580,13 @@ public object FfiConverterTypeSdkError : FfiConverterRustBuffer<SdkException> {
                 4UL
                 + FfiConverterString.allocationSize(value.`reason`)
             )
+            is SdkException.Plugin -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`sdk`)
+                + FfiConverterString.allocationSize(value.`code`)
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
         }
     }
 
@@ -3202,6 +3620,13 @@ public object FfiConverterTypeSdkError : FfiConverterRustBuffer<SdkException> {
             }
             is SdkException.Storage -> {
                 buf.putInt(6)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is SdkException.Plugin -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`sdk`, buf)
+                FfiConverterString.write(value.`code`, buf)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
@@ -3398,6 +3823,38 @@ public object FfiConverterOptionalTypePlatformHttp: FfiConverterRustBuffer<Platf
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePlatformPlugin: FfiConverterRustBuffer<PlatformPlugin?> {
+    override fun read(buf: ByteBuffer): PlatformPlugin? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePlatformPlugin.read(buf)
+    }
+
+    override fun allocationSize(value: PlatformPlugin?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePlatformPlugin.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PlatformPlugin?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePlatformPlugin.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePlatformStorage: FfiConverterRustBuffer<PlatformStorage?> {
     override fun read(buf: ByteBuffer): PlatformStorage? {
         if (buf.get().toInt() == 0) {
@@ -3546,6 +4003,16 @@ public object FfiConverterSequenceTypeSettingsEffect: FfiConverterRustBuffer<Lis
 }
     )
     }
+    
+ fun `configureLogicPlugins`(`plugin`: PlatformPlugin?)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_logic_fn_func_configure_logic_plugins(
+    
+        
+        FfiConverterOptionalTypePlatformPlugin.lower(`plugin`),_status)
+}
+    
     
  fun `configureLogicSdk`(`config`: LogicSdkConfig, `http`: PlatformHttp?, `storage`: PlatformStorage?)
         = 
