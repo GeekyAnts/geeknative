@@ -137,11 +137,11 @@ Installs a capability package into a project whose `logic` is `shared`. The argu
 
 The command writes:
 
-- `contracts/packages.json` and `"sdks"` in `contracts/app.json`
-- `logic/Cargo.toml` dependencies on `geeknative-sdk-core` and the package crate
-- the npm dependency in `apps/web/package.json` (a `file:` link when the package was found in the checkout)
-- `apps/android/geeknative.packages.gradle.kts`
-- `apps/ios/GeeknativePackages/Package.swift`
+- `contracts/packages.json` and `"sdks"` in `contracts/app.json`. A package found on disk also records `local.package` and `local.sdkCore`, paths relative to the app root.
+- `logic/Cargo.toml` dependencies on `geeknative-sdk-core` and the package crate. A local package uses `path`; a published package uses the crates.io version. `make gen` writes the same lines again.
+- the npm dependency in `apps/web/package.json` (a `file:` link when the package was found on disk, otherwise the version)
+- `apps/android/geeknative.packages.gradle.kts` (`implementation(project(...))` locally, the Maven coordinate when published) and, for a local package, an include in `settings.gradle.kts`
+- `apps/ios/GeeknativePackages/Package.swift` (a package path locally, the Git URL and version when published)
 
 It then runs `gen`. `AppSdks` registers the package id and calls the linked host. App Rust calls the crate, for example `geeknative_location::get_current_location`. The crate and the app must depend on the same `geeknative-sdk-core` version. A mismatch is refused.
 

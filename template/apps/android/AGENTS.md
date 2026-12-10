@@ -60,7 +60,7 @@ Follow features/settings as the reference implementation.
 - Collect flows with `collectAsStateWithLifecycle()`. Keep screens stateless below the ViewModel so they can be previewed.
 - Support font scaling, dark mode and TalkBack: icon-only buttons need a content description from strings.
 - Name tests after acceptance criteria: ``fun `AC-notes-2 ...`()``.
-- Capability packages are not added in this file. `geeknative add-package` writes `geeknative.packages.gradle.kts`, and this module reads those Maven coordinates.
+- Capability packages are not added in this file. `geeknative add-package` writes `geeknative.packages.gradle.kts`, and this module reads those Maven coordinates or local project dependencies.
 
 ## Commands
 

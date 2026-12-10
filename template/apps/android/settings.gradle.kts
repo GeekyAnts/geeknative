@@ -27,3 +27,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "App"
 include(":app")
+// geeknative-packages:begin
+// geeknative-packages:end

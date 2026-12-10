@@ -6,11 +6,12 @@ import { readApp } from '../codegen/app.js'
 import {
   PACKAGES_CONTRACT,
   hostExportName,
+  posixRelative,
   readInstalledPackages,
   validatePackage,
 } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
-import { sdkCoreVersion } from '../logic/manifest.js'
+import { BRIDGE_DIR, sdkCoreVersion } from '../logic/manifest.js'
 import { isLocalCheckout, PACKAGE_DIR } from '../lib/project.js'
 import { gen } from './gen.js'
 
@@ -48,7 +49,7 @@ export function addPackage(root, spec, { runGen = true, install = true, quiet = 
       `Package "${pkg.id}" needs geeknative-sdk-core ${pkg.rust.sdkCore}, but "${mismatched.id}" is installed at ${mismatched.rust.sdkCore}.`,
     )
   }
-  const packages = [...installed, pkg]
+  const packages = [...installed, recordPackage(root, pkg, resolved.localDir)]
 
   writeFileSync(path.join(root, PACKAGES_CONTRACT), `${JSON.stringify({ packages }, null, 2)}\n`)
   const appJson = JSON.parse(readFileSync(appFile, 'utf8'))
@@ -72,6 +73,9 @@ export function addPackage(root, spec, { runGen = true, install = true, quiet = 
 
   if (existsSync(path.join(root, 'apps', 'android'))) {
     writeFileSync(path.join(root, 'apps', 'android', 'geeknative.packages.gradle.kts'), renderGradlePackages(packages))
+    writeGradleSettings(root, packages)
+    linkAndroidLibraryPlugin(root, packages)
+    linkAndroidPackageReader(root)
   }
 
   if (existsSync(path.join(root, 'apps', 'ios'))) {
@@ -133,6 +137,28 @@ function readManifest(dir) {
 }
 
 /**
+ * @param {string} root
+ * @param {import('../codegen/packages.js').CapabilityPackage} pkg
+ * @param {string | null} localDir
+ */
+function recordPackage(root, pkg, localDir) {
+  if (!localDir) return pkg
+  return {
+    ...pkg,
+    local: {
+      package: appRelative(root, localDir),
+      sdkCore: appRelative(root, path.join(BRIDGE_DIR, 'sdk-core')),
+    },
+  }
+}
+
+/** @param {string} root @param {string} abs */
+function appRelative(root, abs) {
+  const rel = path.relative(root, abs)
+  return (rel || '.').split(path.sep).join('/')
+}
+
+/**
  * @param {string} text
  * @param {import('../codegen/packages.js').CapabilityPackage[]} packages
  */
@@ -145,9 +171,14 @@ export function stampCargo(text, packages) {
   })
   let next = kept.join('\n')
   if (!packages.length) return next.endsWith('\n') ? next : `${next}\n`
+  const sdkCorePath = packages.find((pkg) => pkg.local?.sdkCore)?.local?.sdkCore
   const deps = [
-    `geeknative-sdk-core = "${packages[0].rust.sdkCore}"`,
-    ...packages.map((pkg) => `${pkg.rust.crate} = "${pkg.rust.version}"`),
+    cargoDep('geeknative-sdk-core', packages[0].rust.sdkCore, sdkCorePath ? posixRelative('logic', sdkCorePath) : null),
+    ...packages.map((pkg) => cargoDep(
+      pkg.rust.crate,
+      pkg.rust.version,
+      pkg.local?.package ? posixRelative('logic', pkg.local.package) : null,
+    )),
   ]
   if (next.includes('[dependencies]\n')) {
     next = next.replace('[dependencies]\n', `[dependencies]\n${deps.join('\n')}\n`)
@@ -157,13 +188,32 @@ export function stampCargo(text, packages) {
   return next.endsWith('\n') ? next : `${next}\n`
 }
 
+/**
+ * @param {string} name
+ * @param {string} version
+ * @param {string | null} relPath path relative to logic/
+ */
+function cargoDep(name, version, relPath) {
+  if (!relPath) return `${name} = "${version}"`
+  return `${name} = { version = "${version}", path = "${relPath}" }`
+}
+
 /** @param {import('../codegen/packages.js').CapabilityPackage[]} packages */
 export function renderPackageSwift(packages) {
   const dependencies = packages
-    .map((pkg) => `        .package(url: ${JSON.stringify(pkg.ios.url)}, from: ${JSON.stringify(pkg.ios.from)}),`)
+    .map((pkg) => {
+      if (pkg.local?.package) {
+        const rel = posixRelative('apps/ios/GeeknativePackages', `${pkg.local.package}/ios`)
+        return `        .package(path: ${JSON.stringify(rel)}),`
+      }
+      return `        .package(url: ${JSON.stringify(pkg.ios.url)}, from: ${JSON.stringify(pkg.ios.from)}),`
+    })
     .join('\n')
   const products = packages
-    .map((pkg) => `                .product(name: ${JSON.stringify(pkg.ios.product)}, package: ${JSON.stringify(spmName(pkg.ios.url))}),`)
+    .map((pkg) => {
+      const packageName = pkg.local?.package ? pkg.rust.crate : spmName(pkg.ios.url)
+      return `                .product(name: ${JSON.stringify(pkg.ios.product)}, package: ${JSON.stringify(packageName)}),`
+    })
     .join('\n')
   return `// swift-tools-version: 5.9
 import PackageDescription
@@ -202,12 +252,100 @@ enum GeeknativePackagesMarker {}
 
 /** @param {import('../codegen/packages.js').CapabilityPackage[]} packages */
 export function renderGradlePackages(packages) {
-  const lines = packages.map((pkg) => `    implementation("${pkg.android.coordinate}")`)
+  const lines = packages.map((pkg) => (
+    pkg.local?.package
+      ? `    implementation(project(":${pkg.rust.crate}"))`
+      : `    implementation("${pkg.android.coordinate}")`
+  ))
   return `// Installed geeknative packages. \`geeknative add-package\` rewrites this file.
 dependencies {
 ${lines.join('\n')}
 }
 `
+}
+
+const GRADLE_PACKAGES_BEGIN = '// geeknative-packages:begin'
+const GRADLE_PACKAGES_END = '// geeknative-packages:end'
+
+const ANDROID_PACKAGE_READER = `val geeknativePackageLines = rootProject.file("geeknative.packages.gradle.kts").readLines().map { it.trim() }`
+
+const ANDROID_PACKAGE_APPLY = `    geeknativePackageLines.forEach { line ->
+        Regex("""implementation\\("([^"]+)"\\)""").find(line)?.let { implementation(it.groupValues[1]) }
+        Regex("""implementation\\(project\\("([^"]+)"\\)\\)""").find(line)?.let { implementation(project(it.groupValues[1])) }
+    }`
+
+/**
+ * @param {string} root
+ * @param {import('../codegen/packages.js').CapabilityPackage[]} packages
+ */
+function writeGradleSettings(root, packages) {
+  const file = path.join(root, 'apps', 'android', 'settings.gradle.kts')
+  if (!existsSync(file)) return
+  const includes = packages
+    .filter((pkg) => pkg.local?.package)
+    .map((pkg) => {
+      const rel = posixRelative('apps/android', `${pkg.local?.package}/android`)
+      return `include(":${pkg.rust.crate}")\nproject(":${pkg.rust.crate}").projectDir = file(${JSON.stringify(rel)})`
+    })
+    .join('\n')
+  const block = `${GRADLE_PACKAGES_BEGIN}\n${includes}${includes ? '\n' : ''}${GRADLE_PACKAGES_END}`
+  const text = readFileSync(file, 'utf8')
+  const begin = text.indexOf(GRADLE_PACKAGES_BEGIN)
+  const end = text.indexOf(GRADLE_PACKAGES_END)
+  if (begin !== -1 && end !== -1 && end > begin) {
+    writeFileSync(file, `${text.slice(0, begin)}${block}${text.slice(end + GRADLE_PACKAGES_END.length)}`)
+    return
+  }
+  const suffix = text.endsWith('\n') ? '' : '\n'
+  writeFileSync(file, `${text}${suffix}\n${block}\n`)
+}
+
+/**
+ * @param {string} root
+ * @param {import('../codegen/packages.js').CapabilityPackage[]} packages
+ */
+function linkAndroidLibraryPlugin(root, packages) {
+  if (!packages.some((pkg) => pkg.local?.package)) return
+  const catalog = path.join(root, 'apps', 'android', 'gradle', 'libs.versions.toml')
+  if (existsSync(catalog)) {
+    const text = readFileSync(catalog, 'utf8')
+    if (!text.includes('android-library')) {
+      writeFileSync(catalog, text.replace(
+        'android-application = { id = "com.android.application", version.ref = "agp" }\n',
+        'android-application = { id = "com.android.application", version.ref = "agp" }\nandroid-library = { id = "com.android.library", version.ref = "agp" }\n',
+      ))
+    }
+  }
+  const build = path.join(root, 'apps', 'android', 'build.gradle.kts')
+  if (existsSync(build)) {
+    const text = readFileSync(build, 'utf8')
+    if (!text.includes('android.library') && text.includes('alias(libs.plugins.android.application) apply false')) {
+      writeFileSync(build, text.replace(
+        'alias(libs.plugins.android.application) apply false\n',
+        'alias(libs.plugins.android.application) apply false\n    alias(libs.plugins.android.library) apply false\n',
+      ))
+    }
+  }
+}
+
+/** Teaches an existing app module to read both Maven coordinates and local project dependencies. @param {string} root */
+function linkAndroidPackageReader(root) {
+  const file = path.join(root, 'apps', 'android', 'app', 'build.gradle.kts')
+  if (!existsSync(file)) return
+  const text = readFileSync(file, 'utf8')
+  if (!text.includes('geeknativePackageCoordinates')) return
+  const next = text
+    .replace(
+      `val geeknativePackageCoordinates = rootProject.file("geeknative.packages.gradle.kts")
+    .readLines()
+    .mapNotNull { line -> Regex("""implementation\\("([^"]+)"\\)""").find(line.trim())?.groupValues?.get(1) }`,
+      ANDROID_PACKAGE_READER,
+    )
+    .replace(
+      'geeknativePackageCoordinates.forEach { implementation(it) }',
+      ANDROID_PACKAGE_APPLY.trim(),
+    )
+  if (next !== text) writeFileSync(file, next)
 }
 
 /** @param {string} url */
