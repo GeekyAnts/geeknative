@@ -824,6 +824,240 @@ nonisolated public func FfiConverterTypePlatformHttp_lift(_ handle: UInt64) thro
 
 
 
+nonisolated public protocol PlatformPlugin: AnyObject, Sendable {
+    
+    func invoke(sdk: String, method: String, payloadJson: String) async throws  -> String
+    
+}
+nonisolated open class PlatformPluginImpl: PlatformPlugin, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_logic_fn_clone_platformplugin(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        MainActor.assumeIsolated {
+            try! rustCall { uniffi_logic_fn_free_platformplugin(handle, $0) }
+        }
+    }
+
+    
+
+    
+open func invoke(sdk: String, method: String, payloadJson: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_logic_fn_method_platformplugin_invoke(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(sdk),FfiConverterString.lower(method),FfiConverterString.lower(payloadJson)
+                )
+            },
+            pollFunc: ffi_logic_rust_future_poll_rust_buffer,
+            completeFunc: ffi_logic_rust_future_complete_rust_buffer,
+            freeFunc: ffi_logic_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeLogicTransportError_lift
+        )
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+nonisolated fileprivate struct UniffiCallbackInterfacePlatformPlugin {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfacePlatformPlugin = UniffiVTableCallbackInterfacePlatformPlugin(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypePlatformPlugin.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface PlatformPlugin: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypePlatformPlugin.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface PlatformPlugin: handle missing in uniffiClone")
+            }
+        },
+        invoke: { (
+            uniffiHandle: UInt64,
+            sdk: RustBuffer,
+            method: RustBuffer,
+            payloadJson: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            nonisolated(unsafe) let sdk = sdk
+            nonisolated(unsafe) let method = method
+            nonisolated(unsafe) let payloadJson = payloadJson
+
+            let makeCall: @Sendable () async throws -> String = {
+                () async throws -> String in
+                guard let uniffiObj = try? FfiConverterTypePlatformPlugin.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.invoke(
+                     sdk: try FfiConverterString.lift(sdk),
+                     method: try FfiConverterString.lift(method),
+                     payloadJson: try FfiConverterString.lift(payloadJson)
+                )
+            }
+
+            let uniffiHandleSuccess: @Sendable (String) -> () = { (returnValue) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterString.lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError: @Sendable (Int8, RustBuffer) -> () = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeLogicTransportError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePlatformPlugin> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePlatformPlugin>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+nonisolated private func uniffiCallbackInitPlatformPlugin() {
+    uniffi_logic_fn_init_callback_vtable_platformplugin(UniffiCallbackInterfacePlatformPlugin.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+nonisolated public struct FfiConverterTypePlatformPlugin: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<PlatformPlugin>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = PlatformPlugin
+
+    public static func lift(_ handle: UInt64) throws -> PlatformPlugin {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return PlatformPluginImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: PlatformPlugin) -> UInt64 {
+         if let rustImpl = value as? PlatformPluginImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlatformPlugin {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PlatformPlugin, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+nonisolated public func FfiConverterTypePlatformPlugin_lift(_ handle: UInt64) throws -> PlatformPlugin {
+    return try FfiConverterTypePlatformPlugin.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable nonisolated public func FfiConverterTypePlatformPlugin_lower(_ value: PlatformPlugin) -> UInt64 {
+    return FfiConverterTypePlatformPlugin.lower(value)
+}
+
+
+
+
+
+
 nonisolated public protocol PlatformStorage: AnyObject, Sendable {
     
     func get(key: String) async throws  -> String?
@@ -1878,6 +2112,8 @@ nonisolated enum SdkError: Swift.Error, Equatable, Hashable, Foundation.Localize
     )
     case Storage(reason: String
     )
+    case Plugin(sdk: String, code: String, reason: String
+    )
 
     
 
@@ -1926,6 +2162,11 @@ nonisolated public struct FfiConverterTypeSdkError: FfiConverterRustBuffer {
         case 6: return .Storage(
             reason: try FfiConverterString.read(from: &buf)
             )
+        case 7: return .Plugin(
+            sdk: try FfiConverterString.read(from: &buf), 
+            code: try FfiConverterString.read(from: &buf), 
+            reason: try FfiConverterString.read(from: &buf)
+            )
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -1966,6 +2207,13 @@ nonisolated public struct FfiConverterTypeSdkError: FfiConverterRustBuffer {
         
         case let .Storage(reason):
             writeInt(&buf, Int32(6))
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case let .Plugin(sdk,code,reason):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(sdk, into: &buf)
+            FfiConverterString.write(code, into: &buf)
             FfiConverterString.write(reason, into: &buf)
             
         }
@@ -2154,6 +2402,30 @@ nonisolated fileprivate struct FfiConverterOptionTypePlatformHttp: FfiConverterR
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypePlatformHttp.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+nonisolated fileprivate struct FfiConverterOptionTypePlatformPlugin: FfiConverterRustBuffer {
+    typealias SwiftType = PlatformPlugin?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePlatformPlugin.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePlatformPlugin.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -2419,6 +2691,13 @@ nonisolated public func appearanceOptions() -> [Appearance]  {
     )
 })
 }
+nonisolated public func configureLogicPlugins(plugin: PlatformPlugin?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_func_configure_logic_plugins(
+        FfiConverterOptionTypePlatformPlugin.lower(plugin),uniffiCallStatus
+    )
+}
+}
 nonisolated public func configureLogicSdk(config: LogicSdkConfig, http: PlatformHttp?, storage: PlatformStorage?)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_logic_fn_func_configure_logic_sdk(
@@ -2501,6 +2780,9 @@ nonisolated private let initializationResult: InitializationResult = {
     if (uniffi_logic_checksum_func_appearance_options() != 58631) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_logic_checksum_func_configure_logic_plugins() != 28151) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_logic_checksum_func_configure_logic_sdk() != 55884) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2523,6 +2805,9 @@ nonisolated private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_logic_checksum_method_platformhttp_send() != 939) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_logic_checksum_method_platformplugin_invoke() != 18367) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_logic_checksum_method_platformstorage_get() != 1851) {
@@ -2548,6 +2833,7 @@ nonisolated private let initializationResult: InitializationResult = {
     }
 
     uniffiCallbackInitPlatformHttp()
+    uniffiCallbackInitPlatformPlugin()
     uniffiCallbackInitPlatformStorage()
     return InitializationResult.ok
 }()
