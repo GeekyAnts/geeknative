@@ -30,8 +30,30 @@ description: The format of every file in contracts/, its validation rules, and t
 | `consistency` | `"strict"` or `"adapted"`; defaults to `"adapted"` | How closely the apps in `platforms` must match. `strict`: same features, screens and behavior, no `n/a`, native controls. `adapted`: same flows, data, copy and brand; `n/a` is allowed. See AGENTS.md, Consistency. |
 | `platforms` | `"ios"`, `"android"`, and `"web"`, at least one; defaults to all three | Which apps this project maintains. `make gen` writes code only for these, and `make check` builds only these. Set at `geeknative create`. Add one later with `geeknative add`. |
 | `logic` | `"native"` or `"shared"`; a missing field means `"shared"` | Where product state lives. `shared` keeps `logic/src/` and the generated view models. `native` implements the view model in each app and rejects `"sdks"`. `create` writes the field. Change it later with `geeknative logic`. |
+| `sdks` | Package ids installed with `geeknative add-package`. Each id must appear in `contracts/packages.json`. | `AppSdks` registers that package's host. `make gen` adds the crates.io dependency. |
 
 In code: `AppIdentity.name` and `AppIdentity.version` (iOS), `AppIdentity.NAME` and `AppIdentity.VERSION` (Android), `AppIdentity.name` and `AppIdentity.version` (web).
+
+## packages.json
+
+Written by `geeknative add-package`. A missing file means no capability packages.
+
+```json
+{
+  "packages": [
+    {
+      "id": "location",
+      "rust": { "crate": "geeknative-location", "version": "0.1.0", "sdkCore": "0.1.0" },
+      "npm": { "name": "@geeknative/location", "version": "0.1.0" },
+      "ios": { "url": "https://github.com/GeekyAnts/geeknative-location", "from": "0.1.0", "product": "GeeknativeLocation", "type": "LocationPlugin" },
+      "android": { "coordinate": "dev.geeknative:location:0.1.0", "type": "dev.geeknative.location.LocationPlugin" },
+      "methods": ["request_permission", "get_current_location", "get_permission", "get_last_known_location"]
+    }
+  ]
+}
+```
+
+`rust.sdkCore` must match the `geeknative-sdk-core` version shipped with the CLI. `make gen` does not copy plugin source into the app. It imports the types named here.
 
 ## tokens.json
 

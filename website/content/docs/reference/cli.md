@@ -126,6 +126,27 @@ Scaffolds a custom native function across all platforms and registers it in `con
 
 Other Rust modules in `logic/src/` can call `crate::native::<snake_name>(payload_json).await` directly, and `cargo test` can mock it with `sdk::plugin::install_mock_plugin("native", ...)`.
 
+## add-package
+
+```sh
+npx geeknative add-package geeknative-location
+make add-package CRATE=geeknative-location
+```
+
+Installs a capability package into a project whose `logic` is `shared`. The argument is a crate name from this checkout (`geeknative-location`), an npm name, or a path to a directory that contains `geeknative.module.json`.
+
+The command writes:
+
+- `contracts/packages.json` and `"sdks"` in `contracts/app.json`
+- `logic/Cargo.toml` dependencies on `geeknative-sdk-core` and the package crate
+- the npm dependency in `apps/web/package.json` (a `file:` link when the package was found in the checkout)
+- `apps/android/geeknative.packages.gradle.kts`
+- `apps/ios/GeeknativePackages/Package.swift`
+
+It then runs `gen`. `AppSdks` registers the package id and calls the linked host. App Rust calls the crate, for example `geeknative_location::get_current_location`. The crate and the app must depend on the same `geeknative-sdk-core` version. A mismatch is refused.
+
+`native-module` is for a function that lives in one app. `add-package` is for a package that ships on crates.io, npm, Swift Package Manager, and Maven.
+
 ## font
 
 ```sh
@@ -332,6 +353,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make gen` | `geeknative gen` |
 | `make import-api SPEC=openapi.json` | `geeknative import-api openapi.json` |
 | `make native-module NAME=vibrate` | `geeknative native-module vibrate` |
+| `make add-package CRATE=geeknative-location` | `geeknative add-package geeknative-location` |
 | `make font FAMILY="Open Sans"` | `geeknative font "Open Sans"` |
 | `make check` | `geeknative check all` (every app in `contracts/app.json` `platforms`) |
 | `make check-contracts` | `geeknative check contracts` |

@@ -59,6 +59,7 @@ Follow features/settings as the reference implementation.
 - Use semantic HTML, give icon-only links and buttons an `aria-label` from strings, and keep focus visible.
 - For dialogs, use the native `<dialog>` element with `showModal()`: it's accessible, traps focus and needs no dependency. For primitives HTML doesn't cover well (menus, popovers, comboboxes), add shadcn/ui, which isn't installed by default: the tokens already map onto its CSS variables.
 - Name tests after acceptance criteria: `test('AC-notes-2: ...')`.
+- Capability packages are not added by hand. `geeknative add-package` writes the npm dependency and `make gen` imports the host from that package.
 
 ## Commands
 

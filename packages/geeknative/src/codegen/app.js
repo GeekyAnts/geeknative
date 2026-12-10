@@ -312,7 +312,13 @@ ${tsRegister}
   ]
 }
 
-/** Host plugins live in the installed package, not in generated app sources. @param {string} _id @param {string} _source @returns {Output[]} */
+/**
+ * Host plugins for capability packages live in the installed package. AppSdks imports them.
+ * This hook stays empty so gen does not copy Swift, Kotlin, or TypeScript into the app.
+ * @param {string} _id
+ * @param {string} _source
+ * @returns {Output[]}
+ */
 function sdkPluginOutputs(_id, _source) {
   return []
 }

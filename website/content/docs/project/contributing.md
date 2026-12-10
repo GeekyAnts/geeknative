@@ -64,3 +64,15 @@ npm run dev
 ## Releasing
 
 Bump the version in `packages/geeknative/package.json` and `packages/create-geeknative/package.json` (including its `geeknative` dependency). Publish `geeknative` first, then `create-geeknative`. Publishing bundles `template/` into the `geeknative` package automatically.
+
+## Releasing a capability package
+
+A package such as `packages/geeknative-location` is four artifacts. Publish them in this order so `geeknative add-package` can resolve every coordinate in `geeknative.module.json`:
+
+1. Publish `geeknative-sdk-core` from `packages/geeknative/logic` when its API changes: `cargo publish -p geeknative-sdk-core`. Capability crates pin that version as `rust.sdkCore`.
+2. Publish the crate: `cargo publish --manifest-path packages/geeknative-location/Cargo.toml`. The `path` dependency on `geeknative-sdk-core` is replaced by the version requirement when crates.io accepts the package, so step 1 has to be on crates.io first.
+3. Tag the Swift package (`0.1.0`) at the repository in `ios.url` so Swift Package Manager can resolve `from`.
+4. Publish the Android archive `dev.geeknative:location` from `packages/geeknative-location/android` to Maven Central.
+5. Publish the npm package last: `npm publish --access public` in `packages/geeknative-location`. `add-package` reads `geeknative.module.json` from that tarball, so the other versions must already exist.
+
+UniFFI stays `0.33.0` and wasm-bindgen stays `0.2.130`. `geeknative-sdk-core` does not wrap those pins. A package that needs a different bridge cannot install.

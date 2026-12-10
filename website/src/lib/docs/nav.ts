@@ -7,7 +7,7 @@ export const DOCS_SECTIONS = [
   {
     id: "guides",
     title: "Guides",
-    pages: ["working-with-your-agent", "idea-to-three-apps", "design-changes", "claude-code", "other-agents"],
+    pages: ["working-with-your-agent", "idea-to-three-apps", "design-changes", "packages", "claude-code", "other-agents"],
   },
   {
     id: "concepts",

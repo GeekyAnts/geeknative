@@ -66,7 +66,7 @@ Follow Features/Settings as the reference implementation.
 ## Gotchas
 
 - Don't edit project.pbxproj to add files or folders. To change a build setting, edit Config/*.xcconfig.
-- Adding a Swift package changes the project file; ask the user first.
+- The project already links the local `GeeknativePackages` Swift package. `geeknative add-package` rewrites `GeeknativePackages/Package.swift`. Do not add another package reference to project.pbxproj.
 - To run on a device, set `DEVELOPMENT_TEAM` in Config/App.xcconfig.
 - Debug builds use the `development` environment and Release builds use `production` (`APP_ENVIRONMENT` in Config/Debug.xcconfig and Release.xcconfig). To build another one: `xcodebuild APP_ENVIRONMENT=staging`.
 <!-- geeknative:end -->
