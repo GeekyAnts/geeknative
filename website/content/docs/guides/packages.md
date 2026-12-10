@@ -3,11 +3,14 @@ title: Capability packages
 description: How a geeknative package is installed, how Rust calls it, and how the four registries link.
 ---
 
-A capability package is a device API the three apps share. Location and camera are the two that ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
+A capability package is a device API the three apps share. Location, camera, and haptic ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
 
 ```sh
 npx geeknative add-package geeknative-location
+npx geeknative add-package geeknative-haptic
 ```
+
+Haptic calls `geeknative_haptic::impact`, `geeknative_haptic::notification`, and `geeknative_haptic::selection`. The rest of this page uses location as the example. Camera is described below. Each package installs the same way.
 
 The project must use `"logic": "shared"`. The command reads `geeknative.module.json` and writes the coordinates. A package found on disk is linked by path: a Cargo path for the crate and `geeknative-sdk-core`, a Swift package path, a Gradle project, and an npm `file:` link. A published package keeps the registry coordinates below.
 
