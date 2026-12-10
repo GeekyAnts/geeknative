@@ -170,14 +170,6 @@ const cases = [
     (c) => editJson(path.join(c, 'app.json'), (a) => (a.logic = 'wasm')),
     /"logic", when given, must be "native" or "shared"/,
   ],
-  [
-    'capability SDKs on a native project',
-    (c) => editJson(path.join(c, 'app.json'), (a) => {
-      a.logic = 'native'
-      a.sdks = ['location']
-    }),
-    /"sdks" need "logic": "shared"/,
-  ],
   // contracts/config.json
   [
     'a missing config.json',

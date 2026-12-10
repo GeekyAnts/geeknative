@@ -1,6 +1,7 @@
 // @ts-check
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { readApp } from '../codegen/app.js'
 import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo } from './build.js'

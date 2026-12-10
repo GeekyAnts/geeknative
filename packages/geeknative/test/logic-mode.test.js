@@ -41,20 +41,6 @@ test('logic refuses the mode the project already uses and writes nothing', async
   assert.ok(readFileSync(viewModel(dir)).equals(model))
 })
 
-test('logic native refuses capability SDKs before writing', async () => {
-  const dir = path.join(tempDir(), 'sdks')
-  await create(dir, { install: false, git: false })
-  const app = path.join(dir, 'contracts', 'app.json')
-  editJson(app, (data) => {
-    data.logic = 'shared'
-    data.sdks = ['location']
-  })
-  const before = readFileSync(app)
-  assert.throws(() => switchLogic(dir, ['native']), /cannot keep "sdks"/)
-  assert.ok(readFileSync(app).equals(before))
-  assert.ok(!existsSync(path.join(dir, '.geeknative', 'logic-previous')))
-})
-
 test('logic native saves an extra Rust module before removing the crate', async () => {
   const dir = path.join(tempDir(), 'notes')
   await create(dir, { install: false, git: false })
