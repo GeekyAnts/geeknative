@@ -78,7 +78,7 @@ export function switchLogic(root, args) {
 
   const label = requested === 'shared' ? 'shared Rust' : 'separate on each app'
   log.ok('logic', `product state is now ${label}`)
-  log.detail(requested === 'shared' ? 'Settings comes from logic/src/settings.rs.' : 'Settings is implemented in each app.')
+  log.detail(requested === 'shared' ? 'Settings comes from logic/src/settings_logic.rs.' : 'Settings is implemented in each app.')
   for (const file of kept) log.warn('logic', `${file} was edited, so it was left unchanged`)
   if (existsSync(path.join(root, '.geeknative', 'logic-previous'))) {
     log.detail('Settings itself is already switched.')

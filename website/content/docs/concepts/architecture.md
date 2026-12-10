@@ -29,10 +29,10 @@ The starter Settings screen (appearance and app version) is built the same way o
 | Screen | `SettingsScreen.swift` | `SettingsScreen.kt` | `SettingsScreen.tsx` |
 | State | `Features/Settings/SettingsViewModel.swift` | `features/settings/SettingsViewModel.kt` | `features/settings/settingsViewModel.ts` |
 | Data | `SettingsRepository.swift` (`UserDefaultsSettingsRepository`, `InMemorySettingsRepository`) | `SettingsRepository.kt` (`DataStoreSettingsRepository`, `InMemorySettingsRepository`) | `SettingsRepository.ts`, `LocalStorageSettingsRepository.ts`, `InMemorySettingsRepository.ts` |
-| Model | `Appearance` from `logic/src/settings.rs`, via `Logic.swift` | `Appearance` from `logic/src/settings.rs`, via `Logic.kt` | `Appearance` from `logic/src/settings.rs`, via the wasm module |
+| Model | `Appearance` from `logic/src/settings_logic.rs`, via `Logic.swift` | `Appearance` from `logic/src/settings_logic.rs`, via `Logic.kt` | `Appearance` from `logic/src/settings_logic.rs`, via the wasm module |
 | Tests | `AppTests/SettingsTests.swift` | `SettingsTest.kt` | `settings.test.ts` |
 
-The stored data matches too: every app stores the appearance under the key `settings.appearance`, as `system`, `light` or `dark`. `settings_load` and `settings_reduce` in `logic/src/settings.rs` decide the default, the selection, and the value to save. `SettingsStore` keeps the current snapshot. `lib.rs` re-exports that module, and `make gen` still builds one library. It writes each view model beside that feature's screen. The view models call `dispatch`, copy `state()`, and perform the effects. They do not parse the stored string themselves. Screens call that generated view model.
+The stored data matches too: every app stores the appearance under the key `settings.appearance`, as `system`, `light` or `dark`. `settings_load` and `settings_reduce` in `logic/src/settings_logic.rs` decide the default, the selection, and the value to save. `SettingsStore` keeps the current snapshot. `lib.rs` re-exports that module, and `make gen` still builds one library. It writes each view model beside that feature's screen. The view models call `dispatch`, copy `state()`, and perform the effects. They do not parse the stored string themselves. Screens call that generated view model.
 
 ## Dependencies: a hand-written AppContainer
 

@@ -26,7 +26,7 @@ Lets the user choose the app's appearance and see which version they're running.
 - System follows the device's light or dark setting, including changes while the app is open.
 - The choice is stored locally under the key `settings.appearance`, as `system`, `light` or `dark`. The key and values are the same on every platform.
 - A missing or unknown stored value counts as `system`.
-- That default, the selected choice, and the id written back are decided by `settings_load` and `settings_reduce` in `logic/src/settings.rs`. Each app stores the raw string under `settings.appearance` and performs the effect. The view models do not parse the stored value. Copy and the version line stay in the apps.
+- That default, the selected choice, and the id written back are decided by `settings_load` and `settings_reduce` in `logic/src/settings_logic.rs`. Each app stores the raw string under `settings.appearance` and performs the effect. The view models do not parse the stored value. Copy and the version line stay in the apps.
 
 ## Acceptance criteria
 

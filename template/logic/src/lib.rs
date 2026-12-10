@@ -1,7 +1,7 @@
 //! Product state and other shared rules for this app.
 //!
-//! Each feature lives in `logic/src/<name>.rs`. This file declares the module
-//! and re-exports it (`mod settings; pub use settings::*;`). `make gen` exports
+//! Each feature lives in `logic/src/<name>_logic.rs`. This file declares the module
+//! and re-exports it (`mod settings_logic; pub use settings_logic::*;`). `make gen` exports
 //! the `pub` items that reach this crate root. The crate still builds one
 //! library for iOS, Android, and web. Shared HTTP, realtime, and capability
 //! calls can also live in a `pub mod <task>;` as a `pub` function or
@@ -37,8 +37,8 @@
 //! `state`, and `dispatch`. `make gen` lowers it to an object. Callbacks and
 //! async methods stay on the app side.
 
-mod settings;
-pub use settings::*;
+mod settings_logic;
+pub use settings_logic::*;
 
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!();
