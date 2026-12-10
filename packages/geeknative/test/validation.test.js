@@ -156,6 +156,16 @@ const cases = [
     /"consistency", when given, must be "strict" or "adapted"/,
   ],
   [
+    'a non-array sdks field',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.sdks = 'location')),
+    /"sdks", when given, must be an array of package ids installed with/,
+  ],
+  [
+    'an unknown SDK identifier',
+    (c) => editJson(path.join(c, 'app.json'), (a) => (a.sdks = ['bluetooth'])),
+    /"sdks" lists "bluetooth", which is not installed/,
+  ],
+  [
     'an unknown platform',
     (c) => editJson(path.join(c, 'app.json'), (a) => (a.platforms = ['ios', 'desktop'])),
     /"platforms" has "desktop"/,

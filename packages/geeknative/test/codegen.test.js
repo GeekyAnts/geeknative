@@ -501,3 +501,25 @@ test('contracts/api is rejected; HTTP is written in logic/src', () => {
     (error) => error instanceof CliError && /import-api/.test(error.message),
   )
 })
+
+test('sdks: an empty registry by default, and an uninstalled package is rejected', () => {
+  const defaultOutputs = generate(TEMPLATE)
+  assert.match(outputOf(defaultOutputs, 'AppSdks.swift'), /static let enabled: \[String\] = \[\]/)
+  assert.match(outputOf(defaultOutputs, 'AppSdks.kt'), /val ENABLED: List<String> = emptyList\(\)/)
+  assert.match(outputOf(defaultOutputs, 'generated/sdks.ts'), /enabled: \[\] as const/)
+  assert.ok(
+    !defaultOutputs.some((o) => /Sdks\/|sdks\//.test(o.path)),
+    'apps emit zero capability SDK plugin code',
+  )
+
+  const dir = tempProject()
+  editJson(path.join(dir, 'contracts', 'app.json'), (app) => {
+    app.logic = 'shared'
+    app.sdks = ['location']
+  })
+  assert.throws(
+    () => generate(dir),
+    (error) => error instanceof CliError && /not installed/.test(error.message),
+  )
+})
+

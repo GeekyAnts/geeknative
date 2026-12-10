@@ -92,7 +92,7 @@ export function validatePackage(entry) {
     },
     android: {
       coordinate: requireString(android.coordinate, `${id} android.coordinate`, /^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:\d+\.\d+\.\d+$/),
-      type: requireString(android.type, `${id} android.type`, /^[a-z][A-Za-z0-9_]*(\.[a-z][A-Za-z0-9_]*)+$/),
+      type: requireString(android.type, `${id} android.type`, /^[a-z][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$/),
     },
     methods: [...entry.methods],
     ...(permissions ? { permissions } : {}),
@@ -117,4 +117,10 @@ function requireString(value, label, pattern) {
  */
 function requireVersion(value, label) {
   return requireString(value, label, /^\d+\.\d+\.\d+$/)
+}
+
+/** Web export name for a package id. `location` becomes `locationPlugin`. */
+export function hostExportName(id) {
+  const camel = id.replace(/_([a-z0-9])/g, (_, char) => char.toUpperCase())
+  return `${camel}Plugin`
 }
