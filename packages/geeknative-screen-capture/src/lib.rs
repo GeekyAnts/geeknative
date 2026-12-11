@@ -176,31 +176,147 @@ mod tests {
     use geeknative_sdk_core::{clear_mock_plugins, install_mock_plugin};
     use serde_json::json;
 
-    #[tokio::test]
-    async fn prevent_screen_capture_uses_the_shared_plugin_host() {
-        install_mock_plugin("screen_capture", |method, payload| {
-            assert_eq!(method, "prevent_screen_capture");
-            assert!(payload.contains("checkout"));
-            Ok(json!(null))
-        });
-        prevent_screen_capture(Some("checkout")).await.unwrap();
-        clear_mock_plugins();
+    /// Clears any mock left on this thread, including when a test fails mid-way.
+    struct MockGuard;
+
+    impl MockGuard {
+        fn install() -> Self {
+            clear_mock_plugins();
+            Self
+        }
+    }
+
+    impl Drop for MockGuard {
+        fn drop(&mut self) {
+            clear_mock_plugins();
+        }
     }
 
     #[tokio::test]
-    async fn take_screenshot_events_reads_the_count() {
-        install_mock_plugin("screen_capture", |method, _payload| {
-            assert_eq!(method, "take_screenshot_events");
-            Ok(json!({ "count": 2 }))
+    async fn prevent_and_allow_send_the_key() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("screen_capture", |method, payload| {
+            match method {
+                "prevent_screen_capture" => assert_eq!(payload, r#"{"key":"checkout"}"#),
+                "allow_screen_capture" => assert_eq!(payload, r#"{"key":"default"}"#),
+                other => panic!("unexpected method {other}"),
+            }
+            Ok(json!(null))
         });
-        let events = take_screenshot_events().await.unwrap();
-        assert_eq!(events.count, 2);
-        clear_mock_plugins();
+        prevent_screen_capture(Some("checkout")).await.unwrap();
+        allow_screen_capture(None).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn queries_call_the_screen_capture_host() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("screen_capture", |method, payload| {
+            assert_eq!(payload, "{}");
+            Ok(match method {
+                "is_available" => json!(true),
+                "is_screen_capture_prevented" => json!(true),
+                "is_screen_captured" => json!(false),
+                "get_permission" => json!("granted"),
+                "request_permission" => json!("denied"),
+                other => panic!("unexpected method {other}"),
+            })
+        });
+        assert!(is_available().await.unwrap());
+        assert!(is_screen_capture_prevented().await.unwrap());
+        assert!(!is_screen_captured().await.unwrap());
+        assert_eq!(get_permission().await.unwrap(), "granted");
+        assert_eq!(request_permission().await.unwrap(), "denied");
+    }
+
+    #[tokio::test]
+    async fn screenshot_detection_calls_the_host_and_reads_the_count() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("screen_capture", |method, payload| {
+            assert_eq!(payload, "{}");
+            match method {
+                "enable_screenshot_detection" | "disable_screenshot_detection" => Ok(json!(null)),
+                "take_screenshot_events" => Ok(json!({ "count": 2 })),
+                other => panic!("unexpected method {other}"),
+            }
+        });
+        enable_screenshot_detection().await.unwrap();
+        disable_screenshot_detection().await.unwrap();
+        assert_eq!(take_screenshot_events().await.unwrap().count, 2);
+    }
+
+    #[tokio::test]
+    async fn app_switcher_protection_sends_the_blur() {
+        let _guard = MockGuard::install();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let record = std::sync::Arc::clone(&seen);
+        install_mock_plugin("screen_capture", move |method, payload| {
+            record.lock().unwrap().push(format!("{method} {payload}"));
+            Ok(json!(null))
+        });
+        enable_app_switcher_protection(None).await.unwrap();
+        enable_app_switcher_protection(Some(0.25)).await.unwrap();
+        disable_app_switcher_protection().await.unwrap();
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            [
+                r#"enable_app_switcher_protection {"blur_intensity":0.5}"#,
+                r#"enable_app_switcher_protection {"blur_intensity":0.25}"#,
+                "disable_app_switcher_protection {}",
+            ]
+        );
     }
 
     #[tokio::test]
     async fn empty_key_is_rejected_before_the_host() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("screen_capture", |_method, _payload| {
+            panic!("the host should not be called");
+        });
         let error = prevent_screen_capture(Some("")).await.unwrap_err();
+        assert_eq!(error.sdk, "screen_capture");
         assert_eq!(error.code, "invalid_payload");
+        assert_eq!(error.message, "screen capture key must not be empty");
+    }
+
+    #[tokio::test]
+    async fn blur_outside_the_range_is_rejected_before_the_host() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("screen_capture", |_method, _payload| {
+            panic!("the host should not be called");
+        });
+        let error = enable_app_switcher_protection(Some(1.5)).await.unwrap_err();
+        assert_eq!(error.code, "invalid_argument");
+        assert_eq!(error.message, "blur intensity must be a number between 0 and 1");
+    }
+
+    #[tokio::test]
+    async fn prevent_returns_the_host_error() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("screen_capture", |_method, _payload| {
+            Err((
+                "screen_capture_unavailable".into(),
+                "The host Context is not an Activity".into(),
+            ))
+        });
+        let error = prevent_screen_capture(Some("checkout")).await.unwrap_err();
+        assert_eq!(error.sdk, "screen_capture");
+        assert_eq!(error.code, "screen_capture_unavailable");
+        assert_eq!(error.message, "The host Context is not an Activity");
+    }
+
+    #[tokio::test]
+    async fn is_available_fails_when_no_host_is_installed() {
+        let _guard = MockGuard::install();
+        let error = is_available().await.unwrap_err();
+        assert_eq!(error.sdk, "screen_capture");
+        assert_eq!(error.code, "not_installed");
+    }
+
+    #[tokio::test]
+    async fn take_screenshot_events_rejects_a_count_that_is_missing() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("screen_capture", |_method, _payload| Ok(json!({})));
+        let error = take_screenshot_events().await.unwrap_err();
+        assert_eq!(error.code, "invalid_response");
     }
 }
