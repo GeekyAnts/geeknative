@@ -1,0 +1,25 @@
+{
+  "name": "@geeknative/screen-capture",
+  "version": "0.1.0",
+  "description": "Screen capture protection and screenshot detection for geeknative apps. Web host and the package index.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeekyAnts/geeknative.git",
+    "directory": "packages/geeknative-screen-capture"
+  },
+  "exports": {
+    ".": "./web/index.js"
+  },
+  "files": [
+    "geeknative.module.json",
+    "web",
+    "ios",
+    "android",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

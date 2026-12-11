@@ -1,0 +1,32 @@
+{
+  "id": "screen_capture",
+  "rust": { "crate": "geeknative-screen-capture", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/screen-capture", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-screen-capture",
+    "from": "0.1.0",
+    "product": "GeeknativeScreenCapture",
+    "type": "ScreenCapturePlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:screen-capture:0.1.0",
+    "type": "dev.geeknative.screencapture.ScreenCapturePlugin"
+  },
+  "methods": [
+    "is_available",
+    "prevent_screen_capture",
+    "allow_screen_capture",
+    "is_screen_capture_prevented",
+    "is_screen_captured",
+    "get_permission",
+    "request_permission",
+    "enable_screenshot_detection",
+    "disable_screenshot_detection",
+    "take_screenshot_events",
+    "enable_app_switcher_protection",
+    "disable_app_switcher_protection"
+  ],
+  "permissions": {
+    "android": ["android.permission.DETECT_SCREEN_CAPTURE"]
+  }
+}
