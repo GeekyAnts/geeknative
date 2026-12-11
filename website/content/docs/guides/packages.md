@@ -3,7 +3,7 @@ title: Capability packages
 description: How a geeknative package is installed, how Rust calls it, and how the four registries link.
 ---
 
-A capability package is a device API the three apps share. Location, camera, haptic, battery, brightness, device, file system, and screen capture ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
+A capability package is a device API the three apps share. Location, camera, haptic, battery, brightness, device, file system, screen capture, and SQLite ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
 
 ```sh
 npx geeknative add-package geeknative-location
@@ -48,5 +48,7 @@ Device is the same shape. Install it with `npx geeknative add-package geeknative
 File system is the same shape. Install it with `npx geeknative add-package geeknative-file-system`, then call `geeknative_file_system::file_write` and `geeknative_file_system::file_read_text`. Paths come from `geeknative_file_system::get_paths`: `document` and `cache` are app-private, and `bundle` is null on Android and web. It needs no permission.
 
 Screen capture is the same shape. Install it with `npx geeknative add-package geeknative-screen-capture`, then call `geeknative_screen_capture::prevent_screen_capture` and `geeknative_screen_capture::allow_screen_capture`. Pass `None` for the `"default"` key, or a key per screen so one screen can allow capture while another stays blocked. Android sets `FLAG_SECURE`, which blocks screenshots, recording, and `android.media.projection` even when the app is backgrounded. iOS hides the window from capture. `enable_screenshot_detection` counts screenshots taken while the app is in front, and `take_screenshot_events` returns that count and clears it. Android 14 and later needs `DETECT_SCREEN_CAPTURE`, which the package manifest merges. Android 13 and earlier can see a screenshot only when the app already holds `READ_MEDIA_IMAGES` or `READ_EXTERNAL_STORAGE`. Web cannot block capture: `is_available` is false there.
+
+SQLite is the same shape. Install it with `npx geeknative add-package geeknative-sqlite`, then call `geeknative_sqlite::open` and `geeknative_sqlite::run`. The database name is the handle. One connection stays open until `close`. `exec` runs raw SQL and does not bind parameters. `run`, `get_first`, and `get_all` bind a JSON array for `?` or an object for `$name`, `:name`, and `@name`. `prepare`, `execute`, and `finalize` keep a statement on the host. `begin`, `commit`, and `rollback` are the transaction calls. `begin` takes the same lock as `BEGIN IMMEDIATE`. iOS stores the file in Application Support. Android stores it in the app databases directory. Web keeps the bytes in memory and writes them to IndexedDB. It needs no permission.
 
 `geeknative native-module` remains the tool for a function that belongs to one app. Those files are written once and are not updated when the framework is. A package is updated by publishing a new version and running `add-package` again.
