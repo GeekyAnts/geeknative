@@ -315,6 +315,22 @@ ${fields}${actions}
 }
 
 /**
+ * UniFFI writes a flat enum as `enum class` with shouty snake-case constants (`Nop` → `NOP`).
+ * An enum that carries data is a sealed class, and `is Type.Variant` matches those.
+ * @param {StoreModel} store
+ * @param {StoreModel['effects'][number]} effect
+ */
+function kotlinEffectArm(store, effect) {
+  const args = effect.fields.map((field) => `effect.${field.camel}`).join(', ')
+  const flat = store.effects.every((item) => item.fields.length === 0)
+  if (flat) {
+    const name = effect.variant.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase()
+    return `                    ${store.effect}.${name} -> repository.${effect.method}(${args})`
+  }
+  return `                    is ${store.effect}.${effect.variant} -> repository.${effect.method}(${args})`
+}
+
+/**
  * @param {StoreModel} store
  * @param {string} folder
  */
@@ -357,10 +373,7 @@ ${seedReads}
       const params = action.fields.map((field) => `${field.camel}: ${typeName(field.ty, 'kotlin')}`).join(', ')
       const call = action.fields.map((field) => field.camel).join(', ')
       const arms = store.effects
-        .map((effect) => {
-          const args = effect.fields.map((field) => `effect.${field.camel}`).join(', ')
-          return `                    is ${store.effect}.${effect.variant} -> repository.${effect.method}(${args})`
-        })
+        .map((effect) => kotlinEffectArm(store, effect))
         .join('\n')
       const perform = store.effects.length
         ? `

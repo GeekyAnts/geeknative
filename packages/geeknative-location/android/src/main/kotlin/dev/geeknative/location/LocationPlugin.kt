@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.Looper
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
@@ -18,7 +19,7 @@ import kotlin.coroutines.resume
 object LocationPlugin {
     suspend fun invoke(context: Context, method: String, payloadJson: String): String {
         return when (method) {
-            "request_permission" -> ok(permission(context))
+            "request_permission" -> ok(requestPermission(context, payloadJson))
             "get_permission" -> ok(permission(context))
             "get_current_location" -> current(context, payloadJson)
             "get_last_known_location" -> ok(lastKnown(context))
@@ -30,6 +31,18 @@ object LocationPlugin {
         val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         return if (fine || coarse) "granted" else "denied"
+    }
+
+    private suspend fun requestPermission(context: Context, payloadJson: String): String {
+        if (permission(context) == "granted") return "granted"
+        val precise = !payloadJson.contains("\"precise\":false")
+        val permissions = if (precise) {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        } else {
+            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        RuntimePermission.ask(context, permissions)
+        return permission(context)
     }
 
     @SuppressLint("MissingPermission")
@@ -56,17 +69,42 @@ object LocationPlugin {
     private fun lastKnown(context: Context): JSONObject? {
         if (permission(context) != "granted") return null
         val manager = context.getSystemService(LocationManager::class.java)
-        val location = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        val location = knownProviders()
             .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
             .maxByOrNull { it.time }
         return location?.let { fix(it) }
     }
 
-    internal fun chooseProvider(manager: LocationManager, high: Boolean): String? = when {
-        high && manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-        manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-        manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-        else -> null
+    internal fun chooseProvider(manager: LocationManager, high: Boolean): String? {
+        val fused = if (Build.VERSION.SDK_INT >= 31) LocationManager.FUSED_PROVIDER else null
+        val preferred = if (high) {
+            listOfNotNull(LocationManager.GPS_PROVIDER, fused, LocationManager.NETWORK_PROVIDER)
+        } else {
+            listOfNotNull(fused, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+        }
+        preferred.firstOrNull { enabled(manager, it) }?.let { return it }
+        runCatching { manager.getProviders(true) }.getOrNull()
+            ?.firstOrNull { it != LocationManager.PASSIVE_PROVIDER }
+            ?.let { return it }
+        // Some phones keep the location switch on while gps and network both report disabled.
+        // The fused provider is still the one that can return a fix.
+        val servicesOn = Build.VERSION.SDK_INT >= 28 &&
+            runCatching { manager.isLocationEnabled }.getOrDefault(false)
+        return if (servicesOn) fused ?: LocationManager.GPS_PROVIDER else null
+    }
+
+    private fun knownProviders(): List<String> {
+        val fused = if (Build.VERSION.SDK_INT >= 31) LocationManager.FUSED_PROVIDER else null
+        return listOfNotNull(
+            fused,
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER,
+        )
+    }
+
+    private fun enabled(manager: LocationManager, provider: String): Boolean {
+        return runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
     }
 
     private fun fix(location: Location): JSONObject = JSONObject()

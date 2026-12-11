@@ -33,6 +33,7 @@ class LocationHostTest {
         shadow.setProviderEnabled(LocationManager.GPS_PROVIDER, false)
         shadow.setProviderEnabled(LocationManager.NETWORK_PROVIDER, false)
         shadow.setProviderEnabled(LocationManager.PASSIVE_PROVIDER, false)
+        shadow.setLocationEnabled(false)
     }
 
     @Test
@@ -77,6 +78,7 @@ class LocationHostTest {
     fun highAccuracyPrefersGpsAndACoarseRequestUsesTheNetwork() {
         val manager = context.getSystemService(LocationManager::class.java)
         val shadow = shadowOf(manager)
+        shadow.setLocationEnabled(true)
         shadow.setProviderEnabled(LocationManager.GPS_PROVIDER, true)
         shadow.setProviderEnabled(LocationManager.NETWORK_PROVIDER, true)
         assertEquals(LocationManager.GPS_PROVIDER, LocationPlugin.chooseProvider(manager, high = true))
@@ -90,7 +92,13 @@ class LocationHostTest {
         assertEquals(LocationManager.GPS_PROVIDER, LocationPlugin.chooseProvider(manager, high = false))
 
         shadow.setProviderEnabled(LocationManager.GPS_PROVIDER, false)
+        shadow.setLocationEnabled(false)
         assertNull(LocationPlugin.chooseProvider(manager, high = true))
+
+        shadow.setLocationEnabled(true)
+        shadow.setProviderEnabled(LocationManager.FUSED_PROVIDER, true)
+        assertEquals(LocationManager.FUSED_PROVIDER, LocationPlugin.chooseProvider(manager, high = false))
+        assertEquals(LocationManager.FUSED_PROVIDER, LocationPlugin.chooseProvider(manager, high = true))
     }
 
     @Test(timeout = 8000)
@@ -98,6 +106,7 @@ class LocationHostTest {
         shadowOf(context).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         val manager = context.getSystemService(LocationManager::class.java)
         val shadow = shadowOf(manager)
+        shadow.setLocationEnabled(true)
         shadow.setProviderEnabled(LocationManager.GPS_PROVIDER, true)
         val delivered = Location(LocationManager.GPS_PROVIDER).apply {
             latitude = 12.97
