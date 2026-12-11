@@ -29,6 +29,10 @@ jobs:
         run: npm test
       - name: Run the publish and showcase script tests
         run: node --test scripts/publish-demo-app.test.mjs website/scripts/sync-showcase.test.mjs website/scripts/create-command.test.mjs
+      - name: Test geeknative-camera
+        run: |
+          cargo test --manifest-path packages/geeknative-camera/Cargo.toml
+          npm test --workspace packages/geeknative-camera
 
   smoke:
     name: Create a project
@@ -108,6 +112,9 @@ jobs:
         run: npm ci
       - name: Build and run unit tests
         run: node ../packages/geeknative/bin/geeknative.js check contracts android
+      - name: Test geeknative-camera
+        working-directory: ${{ github.workspace }}
+        run: template/apps/android/gradlew -p packages/geeknative-camera/android testDebugUnitTest
       - name: Compile the shared API
         run: |
           node ../scripts/apply-api-fixture.js .
@@ -142,6 +149,9 @@ jobs:
         run: npm ci
       - name: Build and run tests on a simulator
         run: node ../packages/geeknative/bin/geeknative.js check contracts ios
+      - name: Test geeknative-camera
+        working-directory: ${{ github.workspace }}/packages/geeknative-camera/ios
+        run: xcodebuild test -scheme geeknative-camera -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
       - name: Compile the shared API
         run: |
           node ../scripts/apply-api-fixture.js .

@@ -95,7 +95,7 @@ object CameraPlugin {
             .put("base64", Base64.encodeToString(upright.bytes, Base64.NO_WRAP))
     }
 
-    private fun uprightJpeg(bytes: ByteArray): OrientedJpeg {
+    internal fun uprightJpeg(bytes: ByteArray): OrientedJpeg {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val orientation = runCatching {
@@ -135,4 +135,4 @@ object CameraPlugin {
 
 internal class CameraFailure(val code: String, message: String) : Exception(message)
 
-private class OrientedJpeg(val bytes: ByteArray, val width: Int, val height: Int)
+internal class OrientedJpeg(val bytes: ByteArray, val width: Int, val height: Int)
