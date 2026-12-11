@@ -3,7 +3,7 @@ title: Capability packages
 description: How a geeknative package is installed, how Rust calls it, and how the four registries link.
 ---
 
-A capability package is a device API the three apps share. Location, camera, haptic, battery, brightness, device, file system, screen capture, SQLite, and secure store ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
+A capability package is a device API the three apps share. Location, camera, haptic, battery, brightness, device, file system, screen capture, SQLite, secure store, and maps ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
 
 ```sh
 npx geeknative add-package geeknative-location
@@ -52,5 +52,9 @@ Screen capture is the same shape. Install it with `npx geeknative add-package ge
 Secure store is the same shape. Install it with `npx geeknative add-package geeknative-secure-store`, then call `geeknative_secure_store::set_item`, `geeknative_secure_store::get_item`, and `geeknative_secure_store::delete_item`. A key contains only letters, digits, `.`, `-`, and `_`. A value is at most 2048 bytes. iOS stores it in the keychain. `require_authentication` asks for biometrics there and needs `NSFaceIDUsageDescription`. Android stores it in encrypted preferences and returns `authentication_unavailable` for that option. Add `USE_BIOMETRIC` on Android. Web stores it in `localStorage`, which is not hardware-backed, and ignores the keychain service.
 
 SQLite is the same shape. Install it with `npx geeknative add-package geeknative-sqlite`, then call `geeknative_sqlite::open` and `geeknative_sqlite::run`. The database name is the handle. One connection stays open until `close`. `exec` runs raw SQL and does not bind parameters. `run`, `get_first`, and `get_all` bind a JSON array for `?` or an object for `$name`, `:name`, and `@name`. `prepare`, `execute`, and `finalize` keep a statement on the host. `begin`, `commit`, and `rollback` are the transaction calls. `begin` takes the same lock as `BEGIN IMMEDIATE`. iOS stores the file in Application Support. Android stores it in the app databases directory. Web keeps the bytes in memory and writes them to IndexedDB. It needs no permission.
+
+Maps is the same shape. Install it with `npx geeknative add-package geeknative-maps`, then call `geeknative_maps::set_camera`, `geeknative_maps::set_markers`, and `geeknative_maps::take_events` from `logic/src/`. `make gen` registers `MapsPlugin` in `AppSdks`. The screen places `MapView` from that package (SwiftUI MapKit on iOS, Google Maps Compose on Android, OpenStreetMap tiles on web). The view draws the camera and markers the plugin stores. Pan, zoom, and taps are not callbacks on the view. `take_events` returns them. `kind` is `map_click`, `marker_click`, or `camera_move`. A marker tap is only `marker_click`. `zoom` is a Web Mercator level from 1 to 18.
+
+Android reads the Google Maps key from the app manifest. Add `<meta-data android:name="com.google.android.geo.API_KEY" android:value="your-key" />` to `AndroidManifest.xml`. The value belongs in `.env` as `MAPS_API_KEY` (the `mapsApiKey` secret). iOS uses Apple Maps and needs no key. The web view needs no key. `add-package` does not write the manifest.
 
 `geeknative native-module` remains the tool for a function that belongs to one app. Those files are written once and are not updated when the framework is. A package is updated by publishing a new version and running `add-package` again.

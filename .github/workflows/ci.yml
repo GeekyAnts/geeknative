@@ -31,7 +31,7 @@ jobs:
         run: node --test scripts/publish-demo-app.test.mjs website/scripts/sync-showcase.test.mjs website/scripts/create-command.test.mjs
       - name: Test capability packages
         run: |
-          for package in geeknative-camera geeknative-battery geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-location geeknative-screen-capture geeknative-sqlite geeknative-secure-store; do
+          for package in geeknative-camera geeknative-battery geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-location geeknative-maps geeknative-screen-capture geeknative-sqlite geeknative-secure-store; do
             cargo test --manifest-path packages/$package/Cargo.toml
             npm test --workspace packages/$package
           done
@@ -117,7 +117,7 @@ jobs:
       - name: Test capability packages
         working-directory: ${{ github.workspace }}
         run: |
-          for package in geeknative-camera geeknative-battery geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-location geeknative-screen-capture geeknative-sqlite geeknative-secure-store; do
+          for package in geeknative-camera geeknative-battery geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-location geeknative-maps geeknative-screen-capture geeknative-sqlite geeknative-secure-store; do
             template/apps/android/gradlew -p packages/$package/android testDebugUnitTest
           done
       - name: Compile the shared API
@@ -157,7 +157,7 @@ jobs:
       - name: Test capability packages
         working-directory: ${{ github.workspace }}
         run: |
-          for package in geeknative-camera geeknative-battery geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-location geeknative-screen-capture geeknative-sqlite geeknative-secure-store; do
+          for package in geeknative-camera geeknative-battery geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-location geeknative-maps geeknative-screen-capture geeknative-sqlite geeknative-secure-store; do
             (
               cd "packages/$package/ios"
               xcodebuild test -scheme "$package" -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO

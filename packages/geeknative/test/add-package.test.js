@@ -13,6 +13,11 @@ const LOCATION = path.resolve(
   '../../geeknative-location',
 )
 
+const MAPS = path.resolve(
+  path.dirname(new URL(import.meta.url).pathname),
+  '../../geeknative-maps',
+)
+
 const TEMPLATE_CONTRACTS = path.resolve(
   path.dirname(new URL(import.meta.url).pathname),
   '../../../template/contracts',
@@ -135,6 +140,34 @@ test('add-package refuses a package built for a different sdk-core', () => {
   } finally {
     rmSync(root, { recursive: true, force: true })
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('add-package registers maps through the same invoke host as the other packages', () => {
+  const root = makeProject()
+  try {
+    addPackage(root, MAPS, { runGen: false, install: false, quiet: true })
+    const recorded = JSON.parse(readFileSync(path.join(root, 'contracts', 'packages.json'), 'utf8'))
+    assert.equal(recorded.packages[0].id, 'maps')
+    assert.equal(recorded.packages[0].rust.crate, 'geeknative-maps')
+    assert.equal(recorded.packages[0].kind, undefined)
+
+    const cargo = readFileSync(path.join(root, 'logic', 'Cargo.toml'), 'utf8')
+    assert.match(cargo, /geeknative-sdk-core = /)
+    assert.match(cargo, /geeknative-maps = /)
+
+    const outputs = generate(root)
+    const appSdks = String(outputs.find((output) => output.path.endsWith('AppSdks.swift'))?.content)
+    const appSdksKt = String(outputs.find((output) => output.path.endsWith('AppSdks.kt'))?.content)
+    const sdksTs = String(outputs.find((output) => output.path.endsWith('generated/sdks.ts'))?.content)
+    assert.match(appSdks, /register\("maps"\)/)
+    assert.match(appSdks, /MapsPlugin\.invoke\(method: method, payloadJson: payloadJson\)/)
+    assert.match(appSdksKt, /import dev\.geeknative\.maps\.MapsPlugin/)
+    assert.match(appSdksKt, /register\("maps"\)/)
+    assert.match(sdksTs, /import \{ mapsPlugin \} from "@geeknative\/maps"/)
+    assert.match(sdksTs, /register\("maps", \(method, payloadJson\) => mapsPlugin\(method, payloadJson\)\)/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
   }
 })
 
