@@ -1,0 +1,16 @@
+{
+  "id": "speech",
+  "rust": { "crate": "geeknative-speech", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/speech", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-speech",
+    "from": "0.1.0",
+    "product": "GeeknativeSpeech",
+    "type": "SpeechPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:speech:0.1.0",
+    "type": "dev.geeknative.speech.SpeechPlugin"
+  },
+  "methods": ["speak", "stop", "pause", "resume", "is_speaking", "get_voices"]
+}

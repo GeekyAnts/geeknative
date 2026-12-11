@@ -1,0 +1,16 @@
+{
+  "id": "sms",
+  "rust": { "crate": "geeknative-sms", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/sms", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-sms",
+    "from": "0.1.0",
+    "product": "GeeknativeSms",
+    "type": "SmsPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:sms:0.1.0",
+    "type": "dev.geeknative.sms.SmsPlugin"
+  },
+  "methods": ["is_available", "send_sms"]
+}
