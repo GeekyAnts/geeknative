@@ -3,7 +3,7 @@ title: Capability packages
 description: How a geeknative package is installed, how Rust calls it, and how the four registries link.
 ---
 
-A capability package is a device API the three apps share. Location, camera, haptic, battery, brightness, device, and screen capture ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
+A capability package is a device API the three apps share. Location, camera, haptic, battery, brightness, device, file system, and screen capture ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
 
 ```sh
 npx geeknative add-package geeknative-location
@@ -44,6 +44,8 @@ Battery is the same shape. Install it with `npx geeknative add-package geeknativ
 Brightness is the same shape. Install it with `npx geeknative add-package geeknative-brightness`, then call `geeknative_brightness::get_brightness` and `geeknative_brightness::set_brightness`. System brightness on Android needs `WRITE_SETTINGS`.
 
 Device is the same shape. Install it with `npx geeknative add-package geeknative-device`, then call `geeknative_device::get_info`. Sideloading checks on Android need `REQUEST_INSTALL_PACKAGES`.
+
+File system is the same shape. Install it with `npx geeknative add-package geeknative-file-system`, then call `geeknative_file_system::file_write` and `geeknative_file_system::file_read_text`. Paths come from `geeknative_file_system::get_paths`: `document` and `cache` are app-private, and `bundle` is null on Android and web. It needs no permission.
 
 Screen capture is the same shape. Install it with `npx geeknative add-package geeknative-screen-capture`, then call `geeknative_screen_capture::prevent_screen_capture` and `geeknative_screen_capture::allow_screen_capture`. Pass `None` for the `"default"` key, or a key per screen so one screen can allow capture while another stays blocked. Android sets `FLAG_SECURE`, which blocks screenshots, recording, and `android.media.projection` even when the app is backgrounded. iOS hides the window from capture. `enable_screenshot_detection` counts screenshots taken while the app is in front, and `take_screenshot_events` returns that count and clears it. Android 14 and later needs `DETECT_SCREEN_CAPTURE`, which the package manifest merges. Android 13 and earlier can see a screenshot only when the app already holds `READ_MEDIA_IMAGES` or `READ_EXTERNAL_STORAGE`. Web cannot block capture: `is_available` is false there.
 

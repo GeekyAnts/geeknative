@@ -1,0 +1,35 @@
+{
+  "id": "file_system",
+  "rust": { "crate": "geeknative-file-system", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/file-system", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-file-system",
+    "from": "0.1.0",
+    "product": "GeeknativeFileSystem",
+    "type": "FileSystemPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:file-system:0.1.0",
+    "type": "dev.geeknative.filesystem.FileSystemPlugin"
+  },
+  "methods": [
+    "get_paths",
+    "get_disk_space",
+    "file_create",
+    "file_write",
+    "file_read_text",
+    "file_read_bytes",
+    "file_delete",
+    "file_info",
+    "file_copy",
+    "file_move",
+    "file_rename",
+    "directory_create",
+    "directory_delete",
+    "directory_list",
+    "directory_info",
+    "directory_copy",
+    "directory_move",
+    "directory_rename"
+  ]
+}
