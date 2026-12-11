@@ -37,7 +37,7 @@ The host returns the same JSON envelope as `geeknative native-module`: `{"ok":tr
 
 Location still needs a usage string and Android permissions. `add-package` prints them. Set `INFOPLIST_KEY_NSLocationWhenInUseUsageDescription` in `apps/ios/Config/App.xcconfig`. Add `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION` to `AndroidManifest.xml` until the published Android archive merges them.
 
-Camera is the same shape. Install it with `npx geeknative add-package geeknative-camera`, then call `geeknative_camera::capture_photo` with `CameraOptions::back()` or `CameraOptions::front()`. The host returns one JPEG as `{ mime_type, width, height, base64 }`. Set `INFOPLIST_KEY_NSCameraUsageDescription` and add `CAMERA` on Android.
+Camera is the same shape. Install it with `npx geeknative add-package geeknative-camera`, then call `geeknative_camera::capture_photo` with `CameraOptions::back()` or `CameraOptions::front()`. That opens the device camera. The person takes the photo, and the host returns that camera's JPEG at full quality as `{ mime_type, width, height, base64 }`. On Android, `CameraOptions::front()` asks the camera app for the front camera. A desktop browser takes a still from the webcam at the largest size the camera offers. Set `INFOPLIST_KEY_NSCameraUsageDescription` and add `CAMERA` on Android.
 
 Battery is the same shape. Install it with `npx geeknative add-package geeknative-battery`, then call `geeknative_battery::get_power_state`. It needs no permission.
 

@@ -1,6 +1,6 @@
 # geeknative-camera
 
-One-shot camera capture for a geeknative app. App Rust calls `geeknative_camera::capture_photo`. Cargo links this crate into `liblogic`. The iOS, Android, and web hosts in this package take one photo and return a JSON envelope through `geeknative-sdk-core`.
+One-shot camera capture for a geeknative app. App Rust calls `geeknative_camera::capture_photo`. Cargo links this crate into `liblogic`. The iOS and Android hosts open the device camera app, and the web host does the same on a phone or tablet. The photo comes back as one full-quality JPEG through `geeknative-sdk-core`. A desktop browser takes a still from the webcam at the largest size that camera offers.
 
 Install it from an app with `"logic": "shared"`:
 

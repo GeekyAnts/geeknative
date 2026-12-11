@@ -6,7 +6,7 @@
 use geeknative_sdk_core::{invoke, PluginError};
 use serde::{Deserialize, Serialize};
 
-/// Which camera to open. The host maps this onto its own facing setting.
+/// Which camera to open. The host opens the device camera and maps this onto its facing setting.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CameraOptions {
     pub facing: String,
@@ -41,7 +41,7 @@ pub async fn get_permission() -> Result<String, PluginError> {
     invoke("camera", "get_permission", &serde_json::json!({})).await
 }
 
-/// Takes one still photo and returns its JPEG bytes.
+/// Opens the device camera. The photo comes back as one full-quality JPEG.
 pub async fn capture_photo(options: &CameraOptions) -> Result<Photo, PluginError> {
     invoke("camera", "capture_photo", options).await
 }
