@@ -1,0 +1,25 @@
+{
+  "name": "@geeknative/keep-awake",
+  "version": "0.1.0",
+  "description": "Keep the screen awake for geeknative apps. Web host and the package index.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/**/*.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeekyAnts/geeknative.git",
+    "directory": "packages/geeknative-keep-awake"
+  },
+  "exports": {
+    ".": "./web/index.js"
+  },
+  "files": [
+    "geeknative.module.json",
+    "web",
+    "ios",
+    "android",
+    "README.md"
+  ]
+}

@@ -3,7 +3,7 @@ title: Capability packages
 description: How a geeknative package is installed, how Rust calls it, and how the four registries link.
 ---
 
-A capability package is a device API the three apps share. Location, camera, haptic, battery, blob, brightness, device, file system, screen capture, screen orientation, SQLite, secure store, and maps ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
+A capability package is a device API the three apps share. Location, camera, haptic, battery, blob, brightness, device, file system, keep awake, screen capture, screen orientation, SQLite, secure store, and maps ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
 
 ```sh
 npx geeknative add-package geeknative-location
@@ -44,6 +44,8 @@ Battery is the same shape. Install it with `npx geeknative add-package geeknativ
 Brightness is the same shape. Install it with `npx geeknative add-package geeknative-brightness`, then call `geeknative_brightness::get_brightness` and `geeknative_brightness::set_brightness`. System brightness on Android needs `WRITE_SETTINGS`.
 
 Screen orientation is the same shape. Install it with `npx geeknative add-package geeknative-screen-orientation`, then call `geeknative_screen_orientation::lock` and `geeknative_screen_orientation::get_orientation`. `unlock` restores the default policy. It needs no permission. A browser without the Screen Orientation API cannot lock, and a lock outside a user gesture fails with `not_allowed`.
+
+Keep awake is the same shape. Install it with `npx geeknative add-package geeknative-keep-awake`, then call `geeknative_keep_awake::activate` and `geeknative_keep_awake::deactivate`. Pass `None` for the default tag, or a tag per screen. The screen sleeps again only after every tag is released. Releasing a tag that is not active fails with `tag_not_active`. It needs no permission. Web uses the Wake Lock API and fails with `not_allowed` outside a user gesture.
 
 Device is the same shape. Install it with `npx geeknative add-package geeknative-device`, then call `geeknative_device::get_info`. Sideloading checks on Android need `REQUEST_INSTALL_PACKAGES`.
 

@@ -1,0 +1,16 @@
+{
+  "id": "keep_awake",
+  "rust": { "crate": "geeknative-keep-awake", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/keep-awake", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-keep-awake",
+    "from": "0.1.0",
+    "product": "GeeknativeKeepAwake",
+    "type": "KeepAwakePlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:keep-awake:0.1.0",
+    "type": "dev.geeknative.keepawake.KeepAwakePlugin"
+  },
+  "methods": ["is_available", "activate", "deactivate"]
+}
