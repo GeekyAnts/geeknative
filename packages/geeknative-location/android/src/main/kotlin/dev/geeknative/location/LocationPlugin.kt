@@ -37,12 +37,8 @@ object LocationPlugin {
         if (permission(context) != "granted") return err("permission_denied", "location permission was denied")
         val manager = context.getSystemService(LocationManager::class.java)
         val high = payloadJson.contains("\"high\"")
-        val provider = when {
-            high && manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            else -> return err("location_unavailable", "No location provider is enabled")
-        }
+        val provider = chooseProvider(manager, high)
+            ?: return err("location_unavailable", "No location provider is enabled")
         val location = suspendCancellableCoroutine { continuation ->
             val listener = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
@@ -64,6 +60,13 @@ object LocationPlugin {
             .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
             .maxByOrNull { it.time }
         return location?.let { fix(it) }
+    }
+
+    internal fun chooseProvider(manager: LocationManager, high: Boolean): String? = when {
+        high && manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+        manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+        manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+        else -> null
     }
 
     private fun fix(location: Location): JSONObject = JSONObject()

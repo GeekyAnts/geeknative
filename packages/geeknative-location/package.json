@@ -4,6 +4,9 @@
   "description": "Foreground location for geeknative apps. Web host and the package index.",
   "license": "Apache-2.0",
   "type": "module",
+  "scripts": {
+    "test": "node --test test/**/*.js"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/GeekyAnts/geeknative.git",

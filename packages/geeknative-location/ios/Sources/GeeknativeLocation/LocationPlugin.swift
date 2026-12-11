@@ -50,7 +50,7 @@ private final class LocationHost: NSObject {
     }
 
     func current() async throws -> [String: Double] {
-        if let fix = manager.location.map(fix(from:)) { return fix }
+        if let fix = manager.location.map(locationFix(from:)) { return fix }
         manager.desiredAccuracy = kCLLocationAccuracyBest
         return try await withCheckedThrowingContinuation { continuation in
             locationWaiter = continuation
@@ -59,7 +59,7 @@ private final class LocationHost: NSObject {
     }
 
     func lastKnown() -> [String: Double]? {
-        manager.location.map(fix(from:))
+        manager.location.map(locationFix(from:))
     }
 
     private func map(_ status: CLAuthorizationStatus) -> String {
@@ -70,13 +70,6 @@ private final class LocationHost: NSObject {
         }
     }
 
-    fileprivate func fix(from location: CLLocation) -> [String: Double] {
-        [
-            "latitude": location.coordinate.latitude,
-            "longitude": location.coordinate.longitude,
-            "accuracy": max(0, location.horizontalAccuracy),
-        ]
-    }
 }
 
 extension LocationHost: @MainActor CLLocationManagerDelegate {
@@ -91,7 +84,7 @@ extension LocationHost: @MainActor CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last, let waiter = locationWaiter else { return }
         locationWaiter = nil
-        waiter.resume(returning: fix(from: location))
+        waiter.resume(returning: locationFix(from: location))
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -99,6 +92,14 @@ extension LocationHost: @MainActor CLLocationManagerDelegate {
         locationWaiter = nil
         waiter.resume(throwing: error)
     }
+}
+
+func locationFix(from location: CLLocation) -> [String: Double] {
+    [
+        "latitude": location.coordinate.latitude,
+        "longitude": location.coordinate.longitude,
+        "accuracy": max(0, location.horizontalAccuracy),
+    ]
 }
 
 private func envelope(ok value: Any?) -> String {
