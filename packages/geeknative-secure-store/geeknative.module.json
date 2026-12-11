@@ -1,0 +1,31 @@
+{
+  "id": "secure_store",
+  "rust": { "crate": "geeknative-secure-store", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/secure-store", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-secure-store",
+    "from": "0.1.0",
+    "product": "GeeknativeSecureStore",
+    "type": "SecureStorePlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:secure-store:0.1.0",
+    "type": "dev.geeknative.securestore.SecureStorePlugin"
+  },
+  "methods": [
+    "set_item",
+    "get_item",
+    "delete_item",
+    "is_available",
+    "can_use_biometric_authentication"
+  ],
+  "permissions": {
+    "ios": [
+      {
+        "key": "INFOPLIST_KEY_NSFaceIDUsageDescription",
+        "reason": "Set this in apps/ios/Config/App.xcconfig when a stored value uses require_authentication."
+      }
+    ],
+    "android": ["android.permission.USE_BIOMETRIC"]
+  }
+}
