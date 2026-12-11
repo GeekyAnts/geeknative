@@ -1,0 +1,22 @@
+{
+  "id": "screen_orientation",
+  "rust": { "crate": "geeknative-screen-orientation", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/screen-orientation", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-screen-orientation",
+    "from": "0.1.0",
+    "product": "GeeknativeScreenOrientation",
+    "type": "ScreenOrientationPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:screen-orientation:0.1.0",
+    "type": "dev.geeknative.screenorientation.ScreenOrientationPlugin"
+  },
+  "methods": [
+    "get_orientation",
+    "get_orientation_lock",
+    "lock",
+    "unlock",
+    "supports_orientation_lock"
+  ]
+}
