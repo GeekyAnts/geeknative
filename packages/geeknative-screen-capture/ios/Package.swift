@@ -9,5 +9,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "GeeknativeScreenCapture"),
+        .testTarget(name: "GeeknativeScreenCaptureTests", dependencies: ["GeeknativeScreenCapture"]),
     ]
 )
