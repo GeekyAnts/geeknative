@@ -1,0 +1,16 @@
+{
+  "id": "hinge",
+  "rust": { "crate": "geeknative-hinge", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/hinge", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-hinge",
+    "from": "0.1.0",
+    "product": "GeeknativeHinge",
+    "type": "HingePlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:hinge:0.1.0",
+    "type": "dev.geeknative.hinge.HingePlugin"
+  },
+  "methods": ["is_available", "get_hinge"]
+}
