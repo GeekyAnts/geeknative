@@ -1,0 +1,16 @@
+{
+  "id": "blob",
+  "rust": { "crate": "geeknative-blob", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/blob", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-blob",
+    "from": "0.1.0",
+    "product": "GeeknativeBlob",
+    "type": "BlobPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:blob:0.1.0",
+    "type": "dev.geeknative.blob.BlobPlugin"
+  },
+  "methods": ["create", "slice", "text", "bytes", "release"]
+}
