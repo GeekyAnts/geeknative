@@ -25,9 +25,19 @@ public enum CameraPlugin: Sendable {
     }
 }
 
-private struct CameraError: Error {
+struct CameraError: Error {
     let code: String
     let message: String
+}
+
+enum CameraAvailability {
+    /// Tests set this so a simulator with a reported camera does not present the system prompt.
+    static var overrideAvailable: Bool?
+
+    static func isAvailable() async -> Bool {
+        if let overrideAvailable { return overrideAvailable }
+        return await MainActor.run { UIImagePickerController.isSourceTypeAvailable(.camera) }
+    }
 }
 
 private enum CameraAccess {
@@ -53,6 +63,9 @@ private final class SystemCamera: NSObject, UIImagePickerControllerDelegate, UIN
     private var continuation: CheckedContinuation<[String: Any], Error>?
 
     func capture(front: Bool) async throws -> [String: Any] {
+        guard await CameraAvailability.isAvailable() else {
+            throw CameraError(code: "camera_unavailable", message: "No camera is available")
+        }
         let status = AVCaptureDevice.authorizationStatus(for: .video)
         if status == .denied || status == .restricted {
             throw CameraError(code: "permission_denied", message: "camera permission was denied")
@@ -62,9 +75,6 @@ private final class SystemCamera: NSObject, UIImagePickerControllerDelegate, UIN
             if !granted {
                 throw CameraError(code: "permission_denied", message: "camera permission was denied")
             }
-        }
-        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            throw CameraError(code: "camera_unavailable", message: "No camera is available")
         }
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.main.async {
@@ -133,7 +143,7 @@ private final class SystemCamera: NSObject, UIImagePickerControllerDelegate, UIN
 
 /// Draws the camera image upright and encodes it at a high JPEG quality. The picker's image keeps
 /// its sensor orientation, and a second pass at 0.95 keeps the detail of that full-size photo.
-private func jpegPhoto(_ image: UIImage) throws -> [String: Any] {
+func jpegPhoto(_ image: UIImage) throws -> [String: Any] {
     let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
     guard pixels.width >= 1, pixels.height >= 1 else {
         throw CameraError(code: "camera_unavailable", message: "The camera returned no photo")

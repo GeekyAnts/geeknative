@@ -52,22 +52,100 @@ mod tests {
     use geeknative_sdk_core::{clear_mock_plugins, install_mock_plugin};
     use serde_json::json;
 
+    /// Clears any mock left on this thread, including when a test fails mid-way.
+    struct MockGuard;
+
+    impl MockGuard {
+        fn install() -> Self {
+            clear_mock_plugins();
+            Self
+        }
+    }
+
+    impl Drop for MockGuard {
+        fn drop(&mut self) {
+            clear_mock_plugins();
+        }
+    }
+
+    fn photo() -> serde_json::Value {
+        json!({
+            "mime_type": "image/jpeg",
+            "width": 4032,
+            "height": 3024,
+            "base64": "abc",
+        })
+    }
+
     #[tokio::test]
     async fn capture_photo_uses_the_shared_plugin_host() {
+        let _guard = MockGuard::install();
         install_mock_plugin("camera", |method, payload| {
             assert_eq!(method, "capture_photo");
-            assert!(payload.contains("back"));
-            Ok(json!({
-                "mime_type": "image/jpeg",
-                "width": 4,
-                "height": 3,
-                "base64": "abc",
+            assert_eq!(payload, r#"{"facing":"back"}"#);
+            Ok(photo())
+        });
+        let shot = capture_photo(&CameraOptions::back()).await.unwrap();
+        assert_eq!(shot.mime_type, "image/jpeg");
+        assert_eq!(shot.width, 4032);
+        assert_eq!(shot.height, 3024);
+        assert_eq!(shot.base64, "abc");
+    }
+
+    #[tokio::test]
+    async fn capture_photo_asks_for_the_front_camera() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("camera", |method, payload| {
+            assert_eq!(method, "capture_photo");
+            assert_eq!(payload, r#"{"facing":"front"}"#);
+            Ok(photo())
+        });
+        let shot = capture_photo(&CameraOptions::front()).await.unwrap();
+        assert_eq!(shot.width, 4032);
+    }
+
+    #[tokio::test]
+    async fn permission_methods_call_the_camera_host() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("camera", |method, payload| {
+            assert_eq!(payload, "{}");
+            Ok(json!(match method {
+                "request_permission" => "granted",
+                "get_permission" => "denied",
+                other => panic!("unexpected method {other}"),
             }))
         });
-        let photo = capture_photo(&CameraOptions::back()).await.unwrap();
-        assert_eq!(photo.mime_type, "image/jpeg");
-        assert_eq!(photo.width, 4);
-        assert_eq!(photo.base64, "abc");
-        clear_mock_plugins();
+        assert_eq!(request_permission().await.unwrap(), "granted");
+        assert_eq!(get_permission().await.unwrap(), "denied");
+    }
+
+    #[tokio::test]
+    async fn capture_photo_returns_the_host_error() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("camera", |_method, _payload| {
+            Err(("cancelled".into(), "The camera was dismissed".into()))
+        });
+        let error = capture_photo(&CameraOptions::back()).await.unwrap_err();
+        assert_eq!(error.sdk, "camera");
+        assert_eq!(error.code, "cancelled");
+        assert_eq!(error.message, "The camera was dismissed");
+    }
+
+    #[tokio::test]
+    async fn capture_photo_fails_when_no_host_is_installed() {
+        let _guard = MockGuard::install();
+        let error = capture_photo(&CameraOptions::back()).await.unwrap_err();
+        assert_eq!(error.sdk, "camera");
+        assert_eq!(error.code, "not_installed");
+    }
+
+    #[tokio::test]
+    async fn capture_photo_rejects_a_photo_missing_its_bytes() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("camera", |_method, _payload| {
+            Ok(json!({ "mime_type": "image/jpeg", "width": 1, "height": 1 }))
+        });
+        let error = capture_photo(&CameraOptions::back()).await.unwrap_err();
+        assert_eq!(error.code, "invalid_response");
     }
 }

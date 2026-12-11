@@ -67,6 +67,11 @@ class CameraCaptureActivity : Activity() {
         }
     }
 
+    internal fun deliverCaptureResult(resultCode: Int) {
+        @Suppress("DEPRECATION")
+        onActivityResult(REQUEST_CAPTURE, resultCode, null)
+    }
+
     @Deprecated("Activity Result contracts need an AndroidX dependency this package does not take.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
