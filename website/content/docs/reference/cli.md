@@ -133,7 +133,7 @@ npx geeknative add-package geeknative-location
 make add-package CRATE=geeknative-location
 ```
 
-Installs a capability package into a project whose `logic` is `shared`. The argument is a crate name from this checkout (`geeknative-location`), an npm name, or a path to a directory that contains `geeknative.module.json`.
+Installs a capability package into a project whose `logic` is `shared`. The argument is a crate name from this checkout (`geeknative-location`, `geeknative-image-picker`, `geeknative-image-manipulator`), an npm name, or a path to a directory that contains `geeknative.module.json`.
 
 The command writes:
 

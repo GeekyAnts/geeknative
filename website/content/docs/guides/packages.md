@@ -3,14 +3,14 @@ title: Capability packages
 description: How a geeknative package is installed, how Rust calls it, and how the four registries link.
 ---
 
-A capability package is a device API the three apps share. Location, camera, haptic, battery, blob, brightness, device, file system, hinge, keep awake, screen capture, screen orientation, SQLite, secure store, maps, speech, SMS, and video ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
+A capability package is a device API the three apps share. Location, camera, image picker, image manipulator, haptic, battery, blob, brightness, device, file system, hinge, keep awake, screen capture, screen orientation, SQLite, secure store, maps, speech, SMS, and video ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
 
 ```sh
 npx geeknative add-package geeknative-location
 npx geeknative add-package geeknative-haptic
 ```
 
-Haptic calls `geeknative_haptic::impact`, `geeknative_haptic::notification`, and `geeknative_haptic::selection`. The rest of this page uses location as the example. Camera is described below. Each package installs the same way.
+Haptic calls `geeknative_haptic::impact`, `geeknative_haptic::notification`, and `geeknative_haptic::selection`. The rest of this page uses location as the example. Camera, the image picker, and the image manipulator are described below. Each package installs the same way.
 
 The project must use `"logic": "shared"`. The command reads `geeknative.module.json` and writes the coordinates. A package found on disk is linked by path: a Cargo path for the crate and `geeknative-sdk-core`, a Swift package path, a Gradle project, and an npm `file:` link. A published package keeps the registry coordinates below.
 
@@ -38,6 +38,10 @@ The host returns the same JSON envelope as `geeknative native-module`: `{"ok":tr
 Location still needs a usage string and Android permissions. `add-package` prints them. Set `INFOPLIST_KEY_NSLocationWhenInUseUsageDescription` in `apps/ios/Config/App.xcconfig`. Add `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION` to `AndroidManifest.xml` until the published Android archive merges them.
 
 Camera is the same shape. Install it with `npx geeknative add-package geeknative-camera`, then call `geeknative_camera::capture_photo` with `CameraOptions::back()` or `CameraOptions::front()`. That opens the device camera. The person takes the photo, and the host returns that camera's JPEG at full quality as `{ mime_type, width, height, base64 }`. On Android, `CameraOptions::front()` asks the camera app for the front camera. A desktop browser takes a still from the webcam at the largest size the camera offers. Set `INFOPLIST_KEY_NSCameraUsageDescription` and add `CAMERA` on Android.
+
+The image picker is the same shape, and it is a different job from the camera. Install it with `npx geeknative add-package geeknative-image-picker`, then call `geeknative_image_picker::launch_library` or `geeknative_image_picker::launch_camera` with `PickOptions::library()` or `PickOptions::camera()`. The host opens the system picker: `PHPickerViewController` on iOS, the system photo picker on Android, and the browser file dialog on web. A dismiss comes back as `canceled: true` with an empty `assets` list. Each asset has a `uri` the screen draws with SwiftUI `Image`, Compose `Image`, or `<img>`. Set `INFOPLIST_KEY_NSCameraUsageDescription` and `INFOPLIST_KEY_NSPhotoLibraryUsageDescription`. Android needs `CAMERA` for the camera method. The photo picker itself does not need a storage permission.
+
+The image manipulator is the same shape. Install it with `npx geeknative add-package geeknative-image-manipulator`, then call `geeknative_image_manipulator::manipulate` with a `file` or `data:image` URI, a list of `Action` values (`Resize`, `Rotate`, `Flip`, `Crop`), and `SaveOptions::jpeg`, `SaveOptions::png`, or `SaveOptions::webp`. iOS draws with `UIGraphicsImageRenderer`. Android draws with `Bitmap`. Web draws with canvas. The host writes the result in the app cache and returns `{ uri, width, height, mime_type, base64 }`. The screen draws that `uri` with the platform image view.
 
 Battery is the same shape. Install it with `npx geeknative add-package geeknative-battery`, then call `geeknative_battery::get_power_state`. It needs no permission.
 
