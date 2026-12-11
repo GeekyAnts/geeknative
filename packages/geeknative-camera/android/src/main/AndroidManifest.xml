@@ -15,6 +15,11 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name=".CameraPermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <provider
             android:name=".CameraFileProvider"
             android:authorities="${applicationId}.geeknative.camera.fileprovider"

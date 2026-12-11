@@ -26,7 +26,7 @@ import org.json.JSONObject
 object CameraPlugin {
     suspend fun invoke(context: Context, method: String, payloadJson: String): String {
         return when (method) {
-            "request_permission" -> ok(permission(context))
+            "request_permission" -> ok(requestPermission(context))
             "get_permission" -> ok(permission(context))
             "capture_photo" -> capture(context, payloadJson)
             else -> err("method_not_found", "Unknown camera method '$method'")
@@ -36,6 +36,12 @@ object CameraPlugin {
     private fun permission(context: Context): String {
         val granted = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         return if (granted) "granted" else "denied"
+    }
+
+    private suspend fun requestPermission(context: Context): String {
+        if (permission(context) == "granted") return "granted"
+        RuntimePermission.ask(context, arrayOf(Manifest.permission.CAMERA))
+        return permission(context)
     }
 
     private suspend fun capture(context: Context, payloadJson: String): String {

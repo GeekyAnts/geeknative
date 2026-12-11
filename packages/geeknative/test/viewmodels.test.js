@@ -57,6 +57,7 @@ test('a store becomes a view model and repository interface on each platform', (
   assert.match(kotlin, /repository\.stored\.first\(\)/)
   assert.match(kotlin, /app\.generated\.selectAppearance\(appearance\)/)
   assert.match(kotlin, /is SettingsEffect\.PersistAppearance -> repository\.persistAppearance\(effect\.id\)/)
+  assert.doesNotMatch(kotlin, /SettingsEffect\.PERSIST_APPEARANCE/)
 
   const web = outputOf(outputs, 'settingsViewModel.ts')
   assert.match(web, /export function useSettingsViewModel\(\)/)
