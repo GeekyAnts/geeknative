@@ -1,0 +1,48 @@
+{
+  "id": "media_library",
+  "rust": { "crate": "geeknative-media-library", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/media-library", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-media-library",
+    "from": "0.1.0",
+    "product": "GeeknativeMediaLibrary",
+    "type": "MediaLibraryPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:media-library:0.1.0",
+    "type": "dev.geeknative.medialibrary.MediaLibraryPlugin"
+  },
+  "methods": [
+    "get_permission",
+    "request_permission",
+    "request_write_permission",
+    "get_assets",
+    "get_asset_info",
+    "create_asset",
+    "delete_assets",
+    "get_albums",
+    "create_album",
+    "add_assets_to_album",
+    "remove_assets_from_album"
+  ],
+  "permissions": {
+    "ios": [
+      {
+        "key": "INFOPLIST_KEY_NSPhotoLibraryUsageDescription",
+        "reason": "Set this in apps/ios/Config/App.xcconfig so iOS can read the photo library."
+      },
+      {
+        "key": "INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription",
+        "reason": "Set this in apps/ios/Config/App.xcconfig so iOS can save into the photo library."
+      }
+    ],
+    "android": [
+      "android.permission.READ_MEDIA_IMAGES",
+      "android.permission.READ_MEDIA_VIDEO",
+      "android.permission.READ_MEDIA_AUDIO",
+      "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE"
+    ]
+  }
+}
