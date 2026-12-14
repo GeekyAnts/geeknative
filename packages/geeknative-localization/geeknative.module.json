@@ -1,0 +1,16 @@
+{
+  "id": "localization",
+  "rust": { "crate": "geeknative-localization", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/localization", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-localization",
+    "from": "0.1.0",
+    "product": "GeeknativeLocalization",
+    "type": "LocalizationPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:localization:0.1.0",
+    "type": "dev.geeknative.localization.LocalizationPlugin"
+  },
+  "methods": ["get_locales", "get_calendars"]
+}
