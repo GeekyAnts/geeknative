@@ -1,0 +1,43 @@
+{
+  "id": "widgets",
+  "rust": { "crate": "geeknative-widgets", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/widgets", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-widgets",
+    "from": "0.1.0",
+    "product": "GeeknativeWidgets",
+    "type": "WidgetsPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:widgets:0.1.0",
+    "type": "dev.geeknative.widgets.WidgetsPlugin"
+  },
+  "methods": [
+    "create_widget",
+    "reload",
+    "update_snapshot",
+    "update_timeline",
+    "get_timeline",
+    "set_configuration_parameter_enum",
+    "widgets_directory",
+    "create_live_activity",
+    "are_activities_enabled",
+    "start",
+    "get_instances",
+    "update",
+    "end",
+    "get_id",
+    "get_push_token",
+    "create_custom_notification",
+    "post",
+    "get",
+    "get_active",
+    "get_props",
+    "update_notification",
+    "cancel",
+    "cancel_all"
+  ],
+  "permissions": {
+    "android": ["android.permission.POST_NOTIFICATIONS"]
+  }
+}
