@@ -1,0 +1,35 @@
+{
+  "id": "crypto",
+  "rust": { "crate": "geeknative-crypto", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/crypto", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-crypto",
+    "from": "0.1.0",
+    "product": "GeeknativeCrypto",
+    "type": "CryptoPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:crypto:0.1.0",
+    "type": "dev.geeknative.crypto.CryptoPlugin"
+  },
+  "methods": [
+    "digest",
+    "digest_string",
+    "get_random_bytes",
+    "get_random_bytes_async",
+    "get_random_values",
+    "random_uuid",
+    "generate_key",
+    "import_key",
+    "key_bytes",
+    "key_encoded",
+    "aes_encrypt",
+    "aes_decrypt",
+    "sealed_from_combined",
+    "sealed_from_parts",
+    "sealed_ciphertext",
+    "sealed_combined",
+    "sealed_iv",
+    "sealed_tag"
+  ]
+}
