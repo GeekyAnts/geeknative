@@ -12,7 +12,7 @@ import app.features.settings.InMemorySettingsRepository
 import app.features.settings.SettingsRepository
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
-private val Context.notificationsDataStore by preferencesDataStore(name = "notifications")
+internal val Context.notificationsDataStore by preferencesDataStore(name = "notifications")
 
 /**
  * The app's dependencies, created once at launch. Composables read it from [LocalAppContainer].

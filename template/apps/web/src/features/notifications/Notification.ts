@@ -83,6 +83,36 @@ export function encodeInbox(items: AppNotification[]): string {
   return JSON.stringify(items)
 }
 
+/** The FCM data payload, as an inbox row. A missing title or id is not a row. */
+export function notificationFromPush(data: Record<string, string | undefined>): AppNotification | null {
+  const id = data.id
+  const title = data.title
+  const body = data.body
+  if (!id || !title || body === undefined) return null
+  let routeParams: Record<string, string> = {}
+  if (data.routeParams) {
+    try {
+      const parsed = JSON.parse(data.routeParams) as unknown
+      if (!isStringRecord(parsed)) return null
+      routeParams = parsed
+    } catch {
+      return null
+    }
+  }
+  return {
+    id,
+    kind: data.kind || 'push',
+    title,
+    body,
+    createdAt: data.createdAt || new Date().toISOString(),
+    readAt: null,
+    route: data.route || null,
+    routeParams,
+    deliverAt: null,
+    deliveredAt: new Date().toISOString(),
+  }
+}
+
 /**
  * Notifications whose `deliverAt` has passed and that have not been handed to the OS yet.
  * Returns the inbox with `deliveredAt` set, and the ones to present. Disabled means nothing is presented.

@@ -180,6 +180,11 @@ function checkFirebase(root) {
     ['apps/android/app/google-services.json', path.join(root, 'apps', 'android', 'app', 'google-services.json')],
     ['apps/web/.env.local', path.join(root, 'apps', 'web', '.env.local')],
   ].filter(([, file]) => !existsSync(file)).map(([label]) => label)
+  const plist = path.join(root, 'apps/ios/App/GoogleService-Info.plist')
+  if (existsSync(plist)) {
+    log.warn('firebase', 'iOS push still needs an APNs authentication key (.p8) in Firebase Cloud Messaging')
+    log.detail('Android and web can deliver without that key. Upload the key, then use a physical iPhone.')
+  }
   if (missing.length === 0) return log.ok('firebase', 'configured')
   log.warn('firebase', `not connected (${missing.join(', ')})`)
   log.detail('Run `npm run admin` and choose Connect Firebase.')

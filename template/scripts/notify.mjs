@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -9,8 +10,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ACTIVE_DAYS = 30
 const BATCH = 500
 
-export function installsCollection(name) {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+export function installsCollection(id) {
+  const slug = id.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
   return `${slug}_data`
 }
 
@@ -19,8 +20,8 @@ export function serviceAccountPath() {
   return path.join(root, '.firebase', 'service-account.json')
 }
 
-function appName() {
-  return JSON.parse(readFileSync(path.join(root, 'contracts', 'app.json'), 'utf8')).name
+function appId() {
+  return JSON.parse(readFileSync(path.join(root, 'contracts', 'app.json'), 'utf8')).id
 }
 
 export function openFirestore() {
@@ -36,7 +37,7 @@ export function openFirestore() {
 
 export async function listInstalls() {
   const firestore = openFirestore()
-  const snapshot = await firestore.collection(installsCollection(appName())).get()
+  const snapshot = await firestore.collection(installsCollection(appId())).get()
   return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
 }
 
@@ -61,7 +62,10 @@ export async function listMessages() {
   return snapshot.docs.map((doc) => ({ id: doc.id, ...publicMessage(doc.data()) }))
 }
 
-export async function sendNotification({ title, body, platform, token, user, tokens }) {
+export async function sendNotification({ title, body, platform, token, user, tokens, id, kind, route, routeParams }) {
+  const messageId = id || randomUUID()
+  const messageKind = kind || 'push'
+  const createdAt = new Date().toISOString()
   const cutoff = Timestamp.fromDate(new Date(Date.now() - ACTIVE_DAYS * 24 * 60 * 60 * 1000))
   const chosen = Array.isArray(tokens) ? new Set(tokens) : null
   const targets = (await listInstalls()).filter((install) => {
@@ -80,6 +84,15 @@ export async function sendNotification({ title, body, platform, token, user, tok
     const batch = targets.slice(start, start + BATCH)
     const result = await getMessaging().sendEachForMulticast({
       tokens: batch.map((install) => install.token),
+      data: {
+        id: messageId,
+        kind: messageKind,
+        title,
+        body,
+        route: route || '',
+        routeParams: JSON.stringify(routeParams || {}),
+        createdAt,
+      },
       notification: { title, body },
     })
     sent += result.successCount
@@ -90,7 +103,6 @@ export async function sendNotification({ title, body, platform, token, user, tok
         dead.push(install.token)
       }
       results.push({
-        token: install.token,
         platform: install.platform || '',
         deviceLabel: install.deviceLabel || '',
         ok: response.success,
@@ -117,7 +129,7 @@ export async function sendNotification({ title, body, platform, token, user, tok
 }
 
 function messageCollection() {
-  return `${installsCollection(appName())}_messages`
+  return `${installsCollection(appId())}_messages`
 }
 
 function publicMessage(data) {
@@ -130,7 +142,7 @@ function publicMessage(data) {
 async function deleteTokens(tokens) {
   if (tokens.length === 0) return
   const firestore = openFirestore()
-  const collection = installsCollection(appName())
+  const collection = installsCollection(appId())
   for (let start = 0; start < tokens.length; start += BATCH) {
     const batch = firestore.batch()
     for (const id of tokens.slice(start, start + BATCH)) batch.delete(firestore.collection(collection).doc(id))

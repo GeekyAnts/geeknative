@@ -60,7 +60,18 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             if (!enabled || canPostNotifications(context)) {
                 viewModel.setNotificationsEnabled(enabled)
                 InstallRegistry.sync(context, enabled)
-            } else if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else if (Build.VERSION.SDK_INT >= 33) {
+                val activity = context as? android.app.Activity
+                val asked = context.getSharedPreferences("installs", android.content.Context.MODE_PRIVATE).getBoolean("prompted", false)
+                val blocked = asked && activity != null &&
+                    !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+                if (blocked) {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+                    )
+                } else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         },
         onBack = onBack,
     )

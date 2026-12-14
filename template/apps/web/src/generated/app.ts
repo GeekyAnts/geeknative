@@ -6,7 +6,7 @@ export const AppIdentity = {
   id: "com.example.geeknative",
   version: "1.0.0",
   build: 1,
-  installsCollection: "geeknative_data",
+  installsCollection: "com_example_geeknative_data",
   lang: "en",
   description: null,
   schemes: [],

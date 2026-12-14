@@ -80,13 +80,13 @@ iOS push delivery also requires an APNs authentication key (`.p8`) from your App
 
 ## Device registration
 
-`make gen` derives a Firestore collection name from `name` in `contracts/app.json` (`<slug>_data`, so `"Bottle"` becomes `"bottle_data"`) and emits it on every platform:
+`make gen` derives a Firestore collection name from `id` in `contracts/app.json` (`<slug>_data`, so `"com.example.bottle"` becomes `"com_example_bottle_data"`) and emits it on every platform:
 
 - **iOS:** `AppIdentity.installsCollection` (`InstallRegistry.swift`)
 - **Android:** `AppIdentity.INSTALLS_COLLECTION` (`InstallRegistry.kt`)
 - **Web:** `AppIdentity.installsCollection` (`installs.ts` and `registerWebPush.ts`, backed by `public/firebase-messaging-sw.js`)
 
-When a platform's Firebase config file is present, the first launch asks for notification permission, turns `notifications.enabled` on when granted, requests an FCM registration token, and writes one document keyed by `token` into `<slug>_data`:
+When a platform's Firebase config file is present, the first launch asks for notification permission once, if the system has not been asked yet. Allow turns `notifications.enabled` on and writes one document keyed by `token` into `<slug>_data`. Deny leaves the preference off and is not asked again. Settings changes it later. If permission was already denied, iOS and Android open the system notification settings; the web prompt cannot be shown again.
 
 | Field | Value |
 |---|---|
@@ -98,7 +98,7 @@ When a platform's Firebase config file is present, the first launch asks for not
 | `registeredAt` | ISO-8601 UTC timestamp of the first registration on that install |
 | `updatedAt` | Firestore server timestamp, refreshed on launch and toggle changes |
 
-Toggling notifications off in Settings keeps the document and sets `enabled` to `false`. When FCM rotates a token on Android or web, the new document is written and the old token document is deleted. `firestore.rules` lets clients create, update and delete token documents in `*_data` collections while blocking client `get` and `list` reads.
+Toggling notifications off in Settings keeps the document and sets `enabled` to `false`. When FCM rotates a token on Android or web, the new document is written and the old token document is deleted. `firestore.rules` blocks client `get` and `list`. Create, update, and delete require an App Check token. The document id must equal `token`, and a write may only set `token`, `platform`, `deviceLabel`, `enabled`, `userId`, `registeredAt`, and `updatedAt`. Delete also requires the stored `token` field to match the document id. A debug build prints an App Check debug token on first launch; register it in the Firebase console. Web also needs `VITE_FIREBASE_APPCHECK_SITE_KEY` in `apps/web/.env.local`.
 
 ## Admin console and CLI sending
 
@@ -128,6 +128,6 @@ npm run notify -- "Reminder" "Your table is ready." --user "user_123"
 npm run notify -- --prune
 ```
 
-`sendNotification` batches multicast sends in groups of 500, skips rows with `enabled !== true` or `updatedAt` older than 30 days, deletes tokens that FCM reports as unregistered or invalid, and records each run in `<slug>_data_messages`.
+`sendNotification` batches multicast sends in groups of 500, skips rows with `enabled !== true` or `updatedAt` older than 30 days, and deletes tokens that FCM reports as unregistered or invalid. The FCM data payload carries `id`, `kind`, `title`, `body`, `route`, `routeParams`, and `createdAt`, and the app upserts that row into the inbox. Each run is recorded in `<slug>_data_messages` with `platform`, `deviceLabel`, `ok`, and `error` per device. The history does not store the FCM token.
 
 Agents follow `.geeknative/playbooks/notifications.md`.

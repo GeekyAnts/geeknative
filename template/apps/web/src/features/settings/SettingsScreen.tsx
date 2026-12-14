@@ -53,10 +53,13 @@ export function SettingsScreen() {
                 void viewModel.selectNotifications(enabled).then(() => syncInstall(enabled))
                 return
               }
-              void Notification.requestPermission().then((permission) => {
+              if (Notification.permission === 'denied') return
+              const apply = (permission: NotificationPermission) => {
                 const allowed = permission === 'granted'
                 void viewModel.selectNotifications(allowed).then(() => syncInstall(allowed))
-              })
+              }
+              if (Notification.permission === 'granted') apply('granted')
+              else void Notification.requestPermission().then(apply)
             }}
             className="size-4 accent-primary"
           />

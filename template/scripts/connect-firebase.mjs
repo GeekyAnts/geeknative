@@ -39,7 +39,10 @@ console.log('Wrote google-services.json, GoogleService-Info.plist, and apps/web/
 await ensureFirestore(token, projectId)
 await publishRules(token, projectId)
 await writeServiceAccount(token, projectId)
-console.log('Firebase is connected. Open the app and allow notifications.')
+console.log('Firebase is connected for Android and web.')
+console.log('iOS push is not ready until you upload an APNs authentication key (.p8) in Firebase Console → Project settings → Cloud Messaging, then run on a physical iPhone.')
+console.log('Register the App Check debug token printed on first launch, and set VITE_FIREBASE_APPCHECK_SITE_KEY for web. Firestore rejects install writes without an App Check token.')
+console.log('Open the app once. It asks for notification permission a single time. Settings is where that choice changes later.')
 
 async function accessToken() {
   const file = path.join(homedir(), '.config', 'configstore', 'firebase-tools.json')

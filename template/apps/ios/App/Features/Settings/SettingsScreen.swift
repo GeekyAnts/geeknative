@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import UserNotifications
 
 struct SettingsScreen: View {
     @ObserveInjection private var injection
@@ -34,9 +36,21 @@ struct SettingsScreen: View {
                             InstallRegistry.sync(enabled: false)
                             return
                         }
-                        SystemNotificationScheduler.shared.requestPermission { granted in
-                            viewModel.setNotificationsEnabled(granted)
-                            InstallRegistry.sync(enabled: granted)
+                        Task { @MainActor in
+                            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                            switch status {
+                            case .notDetermined:
+                                let granted = await SystemNotificationScheduler.shared.askPermission()
+                                viewModel.setNotificationsEnabled(granted)
+                                InstallRegistry.sync(enabled: granted)
+                            case .denied:
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    await UIApplication.shared.open(url)
+                                }
+                            default:
+                                viewModel.setNotificationsEnabled(true)
+                                InstallRegistry.sync(enabled: true)
+                            }
                         }
                     }
                 ))

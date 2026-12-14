@@ -21,9 +21,11 @@ final class SystemNotificationScheduler: NSObject, NotificationScheduler, UNUser
         UNUserNotificationCenter.current().delegate = self
     }
 
-    func requestPermission(_ done: @escaping @Sendable (Bool) -> Void) {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            DispatchQueue.main.async { done(granted) }
+    func askPermission() async -> Bool {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                continuation.resume(returning: granted)
+            }
         }
     }
 
@@ -67,7 +69,8 @@ final class SystemNotificationScheduler: NSObject, NotificationScheduler, UNUser
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        []
+        PushInbox.save(notification.request.content.userInfo)
+        return []
     }
 
     /// A tap brings this app forward, then asks the root view to open the row's route.

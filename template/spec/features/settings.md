@@ -28,6 +28,8 @@ Lets the user choose the app's appearance, turn notifications on or off, and see
 - The choice is stored locally under the key `settings.appearance`, as `system`, `light` or `dark`. The key and values are the same on every platform.
 - A missing or unknown stored value counts as `system`.
 - The notifications switch writes `notifications.enabled` as `on` or `off` through `NotificationsRepository`. It applies immediately. There is no save button. Off is the default, including a missing stored value. The inbox itself is unchanged; off only stops OS delivery.
+- The first launch asks for notification permission once, and only when the system has not been asked yet. Allow turns the switch on and registers the device. Deny leaves the switch off and is not asked again on later launches.
+- Settings is where the choice changes after that. Turning the switch on asks only when the system can still show the prompt. If permission was already denied, iOS and Android open the system notification settings. On web the prompt cannot be shown again, so the switch stays off.
 
 ## Acceptance criteria
 

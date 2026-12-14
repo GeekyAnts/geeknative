@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { InMemoryNotificationsRepository } from './InMemoryNotificationsRepository'
 import { LocalNotificationsRepository } from './LocalNotificationsRepository'
-import { decodeInbox, type AppNotification } from './Notification'
+import { decodeInbox, notificationFromPush, type AppNotification } from './Notification'
 import type { NotificationGateway } from './NotificationsRepository'
 import { RemoteNotificationsRepository } from './RemoteNotificationsRepository'
 
@@ -114,5 +114,21 @@ describe('Notifications', () => {
 
     await repository.dismiss('server')
     expect(await repository.list()).toEqual([])
+  })
+
+  test('a push payload becomes an inbox row, and a missing title does not', () => {
+    const row = notificationFromPush({
+      id: 'push-1',
+      kind: 'order.ready',
+      title: 'Order ready',
+      body: 'Your coffee is waiting.',
+      route: 'home',
+      routeParams: '{"tab":"saved"}',
+      createdAt: '2026-04-01T00:00:00Z',
+    })
+    expect(row?.id).toBe('push-1')
+    expect(row?.kind).toBe('order.ready')
+    expect(row?.routeParams).toEqual({ tab: 'saved' })
+    expect(notificationFromPush({ id: 'push-2', body: 'No title' })).toBeNull()
   })
 })

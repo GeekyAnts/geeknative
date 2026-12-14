@@ -1,10 +1,14 @@
 package app.features.notifications
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.util.Log
 import app.generated.AppIdentity
 import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -19,12 +23,14 @@ private const val REGISTERED_AT = "registeredAt"
  * Does nothing until `google-services.json` is in the app module.
  */
 object InstallRegistry {
+    private var appCheckReady = false
+
     fun ready(context: Context): Boolean =
         context.resources.getIdentifier("google_app_id", "string", context.packageName) != 0
 
     fun sync(context: Context, enabled: Boolean) {
         if (!ready(context)) return
-        if (FirebaseApp.getApps(context).isEmpty()) FirebaseApp.initializeApp(context)
+        prepare(context)
         FirebaseMessaging.getInstance().token
             .addOnSuccessListener { token -> save(context, token, enabled) }
             .addOnFailureListener { error -> Log.e("FCM", "token failed", error) }
@@ -57,6 +63,15 @@ object InstallRegistry {
                 }
             }
             .addOnFailureListener { error -> Log.e("FCM", "install save failed", error) }
+    }
+
+    private fun prepare(context: Context) {
+        if (FirebaseApp.getApps(context).isEmpty()) FirebaseApp.initializeApp(context)
+        if (appCheckReady) return
+        val debug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val factory = if (debug) DebugAppCheckProviderFactory.getInstance() else PlayIntegrityAppCheckProviderFactory.getInstance()
+        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(factory)
+        appCheckReady = true
     }
 
     private fun deviceLabel(): String {

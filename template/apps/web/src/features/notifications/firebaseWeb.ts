@@ -1,4 +1,5 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app'
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
 
 /** Firebase's own web push key, used when a project-specific one was not issued. */
 export const FIREBASE_VAPID_KEY =
@@ -37,8 +38,27 @@ export function firebaseWebConfig(): FirebaseWebConfig | null {
   return config as FirebaseWebConfig
 }
 
+let appCheckStarted = false
+
 export function firebaseApp(): FirebaseApp | null {
   const config = firebaseWebConfig()
   if (!config) return null
-  return getApps().length > 0 ? getApp() : initializeApp(config)
+  const app = getApps().length > 0 ? getApp() : initializeApp(config)
+  startAppCheck(app)
+  return app
+}
+
+/** Attaches App Check once. Debug builds print a token to register in the Firebase console. */
+function startAppCheck(app: FirebaseApp) {
+  if (appCheckStarted || typeof window === 'undefined') return
+  const siteKey = (import.meta.env as Record<string, string | undefined>).VITE_FIREBASE_APPCHECK_SITE_KEY
+  if (!siteKey) return
+  appCheckStarted = true
+  if (import.meta.env.DEV) {
+    ;(globalThis as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true
+  }
+  initializeAppCheck(app, {
+    provider: new ReCaptchaV3Provider(siteKey),
+    isTokenAutoRefreshEnabled: true,
+  })
 }
