@@ -1,7 +1,7 @@
 // @ts-check
 import { parseArgs } from 'node:util'
 import { add } from './commands/add.js'
-import { addPackage } from './commands/add-package.js'
+import { addPackage, formatPackageList, listCapabilityPackages } from './commands/add-package.js'
 import { check } from './commands/check.js'
 import { create } from './commands/create.js'
 import { doctor } from './commands/doctor.js'
@@ -34,7 +34,8 @@ Usage: geeknative <command>
   import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
                        With no path, reads openapi.json or contracts/openapi.json. Then run gen.
   native-module <fn>   Scaffold a native function across iOS, Android, Web and logic/src/native/<fn>_native_module.rs, then run gen.
-  add-package <crate>  Install a capability package (crates.io, npm, Swift Package Manager, Maven) and run gen.
+  packages             List capability packages in this checkout (packages/). Prefer one of these over new device code.
+  add-package <crate>  Install a capability package from that list (or a path) and run gen. A crate found in packages/ is linked from disk.
   gen [ios|android|web ...] [--check]
                        Regenerate contracts and assets/. When logic/ exists, also write the Android, iOS, and web bindings.
                        Naming ios or android also compiles that library (.a, .so). Web's .wasm is part of a plain gen.
@@ -109,6 +110,8 @@ export async function main(argv) {
       return importApi(findProjectRoot(), rest[0])
     case 'native-module':
       return void nativeModule(findProjectRoot(), rest[0])
+    case 'packages':
+      return void process.stdout.write(formatPackageList(listCapabilityPackages()))
     case 'add-package':
       return void addPackage(findProjectRoot(), rest[0])
     case 'gen': {

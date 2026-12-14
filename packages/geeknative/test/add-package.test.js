@@ -6,7 +6,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { generate } from '../src/codegen/index.js'
 import { posixRelative } from '../src/codegen/packages.js'
-import { addPackage, renderGradlePackages, renderPackageSwift, stampCargo } from '../src/commands/add-package.js'
+import { addPackage, formatPackageList, listCapabilityPackages, renderGradlePackages, renderPackageSwift, stampCargo } from '../src/commands/add-package.js'
 
 const LOCATION = path.resolve(
   path.dirname(new URL(import.meta.url).pathname),
@@ -60,6 +60,24 @@ dependencies {
   )
   return root
 }
+
+test('a crate name resolves to the package directory in this checkout', () => {
+  const listed = listCapabilityPackages()
+  const camera = listed.find((pkg) => pkg.crate === 'geeknative-camera')
+  assert.ok(camera)
+  assert.match(camera.summary, /camera/i)
+  assert.match(formatPackageList(listed), /geeknative-camera/)
+
+  const root = makeProject()
+  try {
+    const pkg = addPackage(root, 'geeknative-camera', { runGen: false, install: false, quiet: true })
+    assert.equal(pkg.id, 'camera')
+    const recorded = JSON.parse(readFileSync(path.join(root, 'contracts', 'packages.json'), 'utf8'))
+    assert.match(recorded.packages[0].local.package, /geeknative-camera$/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 test('add-package writes crates.io, npm, Swift, and Maven coordinates and gen registers the plugin', () => {
   const root = makeProject()

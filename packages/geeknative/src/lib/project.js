@@ -35,6 +35,25 @@ export function isLocalCheckout() {
   return !existsSync(path.join(PACKAGE_DIR, 'template')) && existsSync(REPO_TEMPLATE_DIR)
 }
 
+/**
+ * Directories of capability packages (`geeknative.module.json`) this CLI can see.
+ * A checkout sees `packages/` beside the CLI. A snapshot packed from a checkout
+ * sees that checkout's `packages/` when the path is still on disk.
+ * @returns {string[]}
+ */
+export function capabilityPackageRoots() {
+  /** @type {string[]} */
+  const roots = []
+  const add = (dir) => {
+    const resolved = path.resolve(dir)
+    if (existsSync(resolved) && !roots.includes(resolved)) roots.push(resolved)
+  }
+  if (isLocalCheckout()) add(path.resolve(PACKAGE_DIR, '..'))
+  const source = snapshotSource()
+  if (source?.checkout) add(path.join(source.checkout, 'packages'))
+  return roots
+}
+
 /** The project template: bundled in the npm package, or the repo's template/ in a checkout. */
 export function templateDir() {
   const bundled = path.join(PACKAGE_DIR, 'template')

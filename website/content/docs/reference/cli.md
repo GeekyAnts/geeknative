@@ -131,6 +131,17 @@ Scaffolds a custom native function across all platforms and registers it in `con
 
 Other Rust modules in `logic/src/` can call `crate::native::<snake_name>(payload_json).await` directly, and `cargo test` can mock it with `sdk::plugin::install_mock_plugin("native", ...)`.
 
+## packages
+
+```sh
+npx geeknative packages
+make packages
+```
+
+Lists the capability packages this CLI can see: each module id, crate name, and the first sentence of that package's README. In a checkout of this repo that is the `packages/` directory. A project created from that checkout sees the same directory while the checkout path recorded in the snapshot is still on disk.
+
+When a feature needs a device API, install the matching row with `add-package` instead of writing the platform API in the app.
+
 ## add-package
 
 ```sh

@@ -4,7 +4,7 @@ GEEKNATIVE ?= ./node_modules/.bin/geeknative
 # `make check ENV=staging` builds the staging environment from contracts/config.json.
 ENV_PREFIX = $(if $(ENV),GEEKNATIVE_ENV=$(ENV) )
 
-.PHONY: help doctor gen import-api native-module add-package gen-ios gen-android gen-web font pin upgrade migrate check check-contracts check-ios check-android check-web lint lint-ios lint-android lint-web parity run-ios run-android run-web run-all hot
+.PHONY: help doctor gen import-api native-module packages add-package gen-ios gen-android gen-web font pin upgrade migrate check check-contracts check-ios check-android check-web lint lint-ios lint-android lint-web parity run-ios run-android run-web run-all hot
 
 # `make run-android HOT=1` or `make run-android hot`. Make itself rejects `--hot`.
 HOT_FLAG = $(if $(or $(HOT),$(filter hot,$(MAKECMDGOALS))),--hot)
@@ -23,6 +23,9 @@ import-api: ## Write logic/src/api Rust from an OpenAPI file: make import-api SP
 
 native-module: ## Scaffold a native function across all platforms and logic/src/native.rs: make native-module NAME=vibrate
 	@$(GEEKNATIVE) native-module "$(NAME)"
+
+packages: ## List capability packages in this checkout. Use one before writing device code.
+	@$(GEEKNATIVE) packages
 
 add-package: ## Install a capability package and regenerate: make add-package CRATE=geeknative-location
 	@$(GEEKNATIVE) add-package "$(CRATE)"

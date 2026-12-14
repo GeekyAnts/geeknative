@@ -12,7 +12,7 @@ import {
 } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
 import { BRIDGE_DIR, sdkCoreVersion } from '../logic/manifest.js'
-import { isLocalCheckout, PACKAGE_DIR } from '../lib/project.js'
+import { capabilityPackageRoots } from '../lib/project.js'
 import { gen } from './gen.js'
 
 /**
@@ -111,23 +111,65 @@ function resolvePackage(spec) {
   if (existsSync(path.join(direct, 'geeknative.module.json'))) {
     return { manifest: readManifest(direct), localDir: direct }
   }
-  if (isLocalCheckout()) {
-    const packagesDir = path.resolve(PACKAGE_DIR, '..')
-    if (existsSync(packagesDir)) {
-      for (const name of readdirSync(packagesDir)) {
-        const dir = path.join(packagesDir, name)
-        const file = path.join(dir, 'geeknative.module.json')
-        if (!existsSync(file)) continue
-        const manifest = readManifest(dir)
-        if (manifest.rust.crate === spec || manifest.npm.name === spec || manifest.id === spec || name === spec) {
-          return { manifest, localDir: dir }
-        }
-      }
+  const found = listCapabilityPackages().find(
+    (pkg) => pkg.crate === spec || pkg.npm === spec || pkg.id === spec || pkg.dir.endsWith(`${path.sep}${spec}`),
+  )
+  if (found) return { manifest: found.manifest, localDir: found.dir }
+  throw new CliError(
+    `Could not find capability package "${spec}". Run \`geeknative packages\` for the crates in this checkout, or pass a path to a directory with geeknative.module.json.`,
+  )
+}
+
+/**
+ * Capability packages visible to this CLI, one per directory that has geeknative.module.json.
+ * @param {string[]} [roots]
+ * @returns {{ id: string, crate: string, npm: string, summary: string, dir: string, manifest: import('../codegen/packages.js').CapabilityPackage }[]}
+ */
+export function listCapabilityPackages(roots = capabilityPackageRoots()) {
+  /** @type {ReturnType<typeof listCapabilityPackages>} */
+  const found = []
+  for (const root of roots) {
+    if (!existsSync(root)) continue
+    for (const name of readdirSync(root)) {
+      const dir = path.join(root, name)
+      if (!existsSync(path.join(dir, 'geeknative.module.json'))) continue
+      if (found.some((pkg) => pkg.dir === dir)) continue
+      const manifest = readManifest(dir)
+      found.push({
+        id: manifest.id,
+        crate: manifest.rust.crate,
+        npm: manifest.npm.name,
+        summary: readmeSummary(dir),
+        dir,
+        manifest,
+      })
     }
   }
-  throw new CliError(
-    `Could not find capability package "${spec}". Pass a path to its directory, or the crate name of a package in this checkout.`,
-  )
+  found.sort((a, b) => a.id.localeCompare(b.id))
+  return found
+}
+
+/** One line per package: id, crate, and the README's first sentence. @param {ReturnType<typeof listCapabilityPackages>} packages */
+export function formatPackageList(packages) {
+  if (packages.length === 0) return 'No capability packages found in this checkout.\n'
+  const idWidth = Math.max(...packages.map((pkg) => pkg.id.length))
+  const crateWidth = Math.max(...packages.map((pkg) => pkg.crate.length))
+  return `${packages
+    .map((pkg) => `${pkg.id.padEnd(idWidth)}  ${pkg.crate.padEnd(crateWidth)}  ${pkg.summary}`)
+    .join('\n')}\n`
+}
+
+/** @param {string} dir */
+function readmeSummary(dir) {
+  const file = path.join(dir, 'README.md')
+  if (!existsSync(file)) return ''
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    const text = line.trim()
+    if (!text || text.startsWith('#') || text.startsWith('```')) continue
+    const sentence = text.match(/^.*?[.!?](?:\s|$)/)
+    return sentence ? sentence[0].trim() : text
+  }
+  return ''
 }
 
 /** @param {string} dir */

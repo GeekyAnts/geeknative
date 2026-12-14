@@ -3,7 +3,7 @@ title: Capability packages
 description: How a geeknative package is installed, how Rust calls it, and how the four registries link.
 ---
 
-A capability package is a device API the three apps share. Location, camera, image picker, image manipulator, haptic, battery, blob, brightness, device, file system, hinge, keep awake, screen capture, screen orientation, SQLite, secure store, maps, speech, SMS, video, widgets, and calendar ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
+A capability package is a device API the three apps share. Before writing camera, location, or other device code, run `npx geeknative packages`. If a row matches the feature, install that crate. A checkout links the matching directory under `packages/`. Do not call the platform API for a job that package does. Location, camera, image picker, image manipulator, haptic, battery, blob, brightness, device, file system, hinge, keep awake, screen capture, screen orientation, SQLite, secure store, maps, speech, SMS, video, widgets, and calendar ship in this repo. App code calls a Rust function. Cargo links that function into `liblogic`. Xcode, Gradle, and npm link the device code.
 
 ```sh
 npx geeknative add-package geeknative-location
