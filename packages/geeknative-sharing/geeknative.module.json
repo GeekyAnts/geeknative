@@ -1,0 +1,16 @@
+{
+  "id": "sharing",
+  "rust": { "crate": "geeknative-sharing", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/sharing", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-sharing",
+    "from": "0.1.0",
+    "product": "GeeknativeSharing",
+    "type": "SharingPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:sharing:0.1.0",
+    "type": "dev.geeknative.sharing.SharingPlugin"
+  },
+  "methods": ["is_available", "share"]
+}
