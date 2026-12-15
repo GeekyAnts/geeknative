@@ -17,6 +17,7 @@ object KeepAwakePlugin {
 
     suspend fun invoke(context: Context, method: String, payloadJson: String): String {
         return onMain {
+            HostActivity.install(context)
             when (method) {
                 "is_available" -> ok(true)
                 "activate" -> activate(context, payloadJson)
@@ -26,10 +27,14 @@ object KeepAwakePlugin {
         }
     }
 
+    internal fun reapply(activity: Activity) {
+        if (tags.isNotEmpty()) apply(activity)
+    }
+
     private fun activate(context: Context, payloadJson: String): String {
         val tag = tagOf(payloadJson) ?: return err("invalid_argument", "keep awake tag must not be empty")
-        val activity = context as? Activity
-            ?: return err("keep_awake_unavailable", "The host Context is not an Activity")
+        val activity = HostActivity.resolve(context)
+            ?: return err("keep_awake_unavailable", "No resumed activity to keep awake")
         tags.add(tag)
         apply(activity)
         return ok(null)
@@ -38,7 +43,7 @@ object KeepAwakePlugin {
     private fun deactivate(context: Context, payloadJson: String): String {
         val tag = tagOf(payloadJson) ?: return err("invalid_argument", "keep awake tag must not be empty")
         if (!tags.remove(tag)) return err("tag_not_active", "There is no active keep awake with tag '$tag'")
-        if (context is Activity) apply(context)
+        HostActivity.resolve(context)?.let { apply(it) }
         return ok(null)
     }
 

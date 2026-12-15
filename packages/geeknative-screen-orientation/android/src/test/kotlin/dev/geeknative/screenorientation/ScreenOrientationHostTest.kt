@@ -32,12 +32,29 @@ class ScreenOrientationHostTest {
 
     @Test
     fun aContextThatIsNotAnActivityCannotReadOrLock() = runBlocking {
+        HostActivity.clearForTest()
         for (method in listOf("get_orientation", "get_orientation_lock", "lock", "unlock")) {
             val payload = if (method == "lock") """{"lock":"portrait_up"}""" else "{}"
             val body = JSONObject(ScreenOrientationPlugin.invoke(context, method, payload))
             assertFalse(method, body.getBoolean("ok"))
             assertEquals(method, "orientation_unavailable", body.getString("code"))
         }
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun theApplicationContextLocksTheResumedActivity() = runBlocking {
+        HostActivity.install(context)
+        val activity = activity()
+        val display = activity.windowManager.defaultDisplay
+        shadowOf(display).setWidth(400)
+        shadowOf(display).setHeight(800)
+        shadowOf(display).setRotation(Surface.ROTATION_0)
+        val locked = JSONObject(ScreenOrientationPlugin.invoke(context, "lock", """{"lock":"landscape_right"}"""))
+        assertTrue(locked.getBoolean("ok"))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, activity.requestedOrientation)
+        val current = JSONObject(ScreenOrientationPlugin.invoke(context, "get_orientation", "{}"))
+        assertEquals("portrait_up", current.getString("data"))
     }
 
     @Test

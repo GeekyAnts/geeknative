@@ -1,2 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name=".KeepAwakeInit"
+            android:authorities="${applicationId}.geeknative.keepawake"
+            android:exported="false"
+            android:initOrder="100" />
+    </application>
+</manifest>

@@ -1,6 +1,5 @@
 package dev.geeknative.screenorientation
 
-import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.os.Handler
@@ -16,6 +15,7 @@ import kotlin.coroutines.resume
 object ScreenOrientationPlugin {
     suspend fun invoke(context: Context, method: String, payloadJson: String): String {
         return onMain {
+            HostActivity.install(context)
             when (method) {
                 "get_orientation" -> orientation(context)
                 "get_orientation_lock" -> orientationLock(context)
@@ -29,15 +29,15 @@ object ScreenOrientationPlugin {
 
     @Suppress("DEPRECATION")
     private fun orientation(context: Context): String {
-        val activity = context as? Activity
-            ?: return err("orientation_unavailable", "The host Context is not an Activity")
+        val activity = HostActivity.resolve(context)
+            ?: return err("orientation_unavailable", "No resumed activity to read orientation from")
         val display = activity.windowManager.defaultDisplay
         return ok(screenOrientation(display.rotation, display.width, display.height))
     }
 
     private fun orientationLock(context: Context): String {
-        val activity = context as? Activity
-            ?: return err("orientation_unavailable", "The host Context is not an Activity")
+        val activity = HostActivity.resolve(context)
+            ?: return err("orientation_unavailable", "No resumed activity to read the orientation lock from")
         return ok(platformToLock(activity.requestedOrientation))
     }
 
@@ -46,8 +46,8 @@ object ScreenOrientationPlugin {
             ?: return err("invalid_argument", "orientation lock must be a known policy")
         val platform = lockToPlatform(policy)
             ?: return err("invalid_argument", "orientation lock must be a known policy")
-        val activity = context as? Activity
-            ?: return err("orientation_unavailable", "The host Context is not an Activity")
+        val activity = HostActivity.resolve(context)
+            ?: return err("orientation_unavailable", "No resumed activity to lock")
         activity.requestedOrientation = platform
         return ok(null)
     }

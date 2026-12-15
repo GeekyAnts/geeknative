@@ -36,11 +36,22 @@ class KeepAwakeHostTest {
 
     @Test
     fun aContextThatIsNotAnActivityCannotActivate() = runBlocking {
+        HostActivity.clearForTest()
         val body = JSONObject(KeepAwakePlugin.invoke(context, "activate", "{}"))
         assertFalse(body.getBoolean("ok"))
         assertEquals("keep_awake_unavailable", body.getString("code"))
         val missing = JSONObject(KeepAwakePlugin.invoke(context, "deactivate", "{}"))
         assertEquals("tag_not_active", missing.getString("code"))
+    }
+
+    @Test
+    fun theApplicationContextUsesTheResumedActivity() = runBlocking {
+        HostActivity.install(context)
+        val activity = activity()
+        assertTrue(JSONObject(KeepAwakePlugin.invoke(context, "activate", "{}")).getBoolean("ok"))
+        assertTrue(awake(activity))
+        assertTrue(JSONObject(KeepAwakePlugin.invoke(context, "deactivate", "{}")).getBoolean("ok"))
+        assertFalse(awake(activity))
     }
 
     @Test
