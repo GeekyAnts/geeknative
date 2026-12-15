@@ -77,6 +77,7 @@ struct CategoryChipRow: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

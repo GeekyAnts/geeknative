@@ -540,6 +540,10 @@ async function capturePlatforms({ root, shots, screens, platforms, dest }) {
   let web
   let iosRestore
   let androidRestore
+  /** @type {{ udid: string, bundleId: string } | undefined} */
+  let iosApp
+  /** @type {{ adbPath: string, appId: string } | undefined} */
+  let androidApp
 
   try {
     if (platforms.includes('ios')) {
@@ -550,6 +554,7 @@ async function capturePlatforms({ root, shots, screens, platforms, dest }) {
         capture('xcrun', ['simctl', 'boot', simulator.udid])
       }
       capture('open', ['-a', 'Simulator'])
+      iosApp = { udid: simulator.udid, bundleId: appId }
       await buildIos(root, simulator.udid)
       iosRestore = snapshotIos(simulator.udid)
       freezeIosStatusBar(simulator.udid)
@@ -577,6 +582,7 @@ async function capturePlatforms({ root, shots, screens, platforms, dest }) {
 
     if (platforms.includes('android')) {
       const android = await bootAndroid(root)
+      androidApp = { adbPath: android.adbPath, appId }
       await buildAndroid(root)
       androidRestore = snapshotAndroid(android.adbPath)
       freezeAndroidStatusBar(android.adbPath)
@@ -637,6 +643,8 @@ async function capturePlatforms({ root, shots, screens, platforms, dest }) {
   } finally {
     web?.child.kill()
     rmSync(tmp, { recursive: true, force: true })
+    if (iosApp) capture('xcrun', ['simctl', 'terminate', iosApp.udid, iosApp.bundleId])
+    if (androidApp) capture(androidApp.adbPath, ['shell', 'am', 'force-stop', androidApp.appId])
     if (iosRestore) restoreIos(iosRestore)
     if (androidRestore) restoreAndroid(androidRestore)
   }

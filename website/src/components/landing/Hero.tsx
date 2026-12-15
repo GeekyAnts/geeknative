@@ -5,6 +5,7 @@ import { Reveal, Words } from "@/components/ui/Reveal";
 import { Button, Dot, Stop, TextLink, wrap } from "@/components/ui/primitives";
 import { ColonyCount, ColonyHint } from "@/components/ui/live";
 import { createCommand } from "@/content/site";
+import { softwareVersion } from "@/lib/version";
 
 const stack = ["SwiftUI", "Jetpack Compose", "TanStack Start", "Navigation 3", "Observation", "Tailwind CSS", "Swift Testing", "Vitest"];
 
@@ -20,10 +21,10 @@ export function Hero() {
               <span className="text-faint">/</span>
               <span>By GeekyAnts</span>
               <span className="text-faint">/</span>
-              <span>v0.1</span>
+              <span>v{softwareVersion}</span>
             </p>
           </Reveal>
-          <Reveal as="h1" className="mt-6 text-[clamp(2.55rem,0.6rem+5.3vw,6rem)] font-[760] leading-[0.94] tracking-[-0.038em] wide lg:mt-8">
+          <Reveal as="h1" className="mt-6 text-[clamp(2.55rem,0.6rem+5.3vw,6rem)] font-[760] leading-[1.12] tracking-[-0.038em] wide lg:mt-8">
             <Words text="One prompt." />{" "}
             <span className="whitespace-nowrap">
               <Words text="Three native" start={2} />
@@ -53,14 +54,11 @@ export function Hero() {
             </ColonyStage>
             <DeviceLabels />
           </div>
-          <figcaption className="label mt-10 hidden items-center justify-between gap-4 text-muted lg:flex">
-            <span>Fig. 00</span>
-            <span className="text-right">
-              <ColonyCount stage="hero" fallback="6,400" /> ants. Three apps. One spec.
-              <ColonyHint>
-                <span className="pointer-coarse:hidden"> Stir them with your cursor.</span>
-              </ColonyHint>
-            </span>
+          <figcaption className="label mt-10 hidden text-center text-muted lg:block">
+            Fig. 00 · <ColonyCount stage="hero" fallback="6,400" /> ants. Three apps. One spec.
+            <ColonyHint>
+              <span className="pointer-coarse:hidden"> Stir them with your cursor.</span>
+            </ColonyHint>
           </figcaption>
         </figure>
       </div>

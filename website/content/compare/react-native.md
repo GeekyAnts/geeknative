@@ -13,7 +13,7 @@ Both are good choices. GeekyAnts, which maintains geeknative, also builds React 
 
 ## At a glance
 
-| | React Native | geeknative |
+| Topic | React Native | geeknative |
 |---|---|---|
 | What is shared | App code (React, JavaScript or TypeScript) | Spec, design tokens, copy, icons, test criteria |
 | iOS UI | Native views driven from React | SwiftUI |

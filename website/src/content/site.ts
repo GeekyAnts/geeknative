@@ -18,7 +18,7 @@ export const links = {
 export const hireUrl = (placement: string) =>
   `${links.hire}?utm_source=geeknative&utm_medium=website&utm_campaign=talk-to-the-team&utm_content=${encodeURIComponent(placement)}`;
 
-export const createCommand = 'npm create geeknative@latest my-app -- --name "My App" --id com.acme.myapp';
+export const createCommand = "npm create geeknative@latest my-app";
 
 export const nav = [
   { label: "How it works", href: "/#how-it-works" },

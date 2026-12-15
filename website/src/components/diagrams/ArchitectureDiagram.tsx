@@ -170,7 +170,7 @@ export function ArchitectureDiagram({ className = "" }: { className?: string }) 
                 </tspan>
               ))}
             </text>
-            <rect x={876} y={a.y + 96} width={110} height={22} rx={11} fill={MIST} />
+            <rect x={876} y={a.y + 96} width={124} height={22} rx={11} fill={MIST} />
             <circle cx={889} cy={a.y + 107} r={3} fill={RED} />
             <text x={898} y={a.y + 111} fontSize={10.5} fill={INK} style={mono}>
               AC-notes tests

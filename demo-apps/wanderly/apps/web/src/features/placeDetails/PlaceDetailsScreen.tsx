@@ -2,7 +2,6 @@ import { qaId } from '#/core/qaId'
 import { HeroPhoto } from '#/core/designsystem/HeroPhoto'
 import { Page } from '#/core/designsystem/Page'
 import { PrimaryButton } from '#/core/designsystem/PrimaryButton'
-import { RemoteImage } from '#/core/designsystem/RemoteImage'
 import { SaveButton } from '#/core/designsystem/SaveButton'
 import { ErrorState } from '#/core/designsystem/ErrorState'
 import { kindLabel } from '#/features/catalog/labels'
@@ -30,6 +29,7 @@ export function PlaceDetailsScreen() {
       <HeroPhoto
         testId="place.hero"
         imageUrl={place.imageUrl}
+        imageUrls={photos}
         fallbackUrl={viewModel.fallbackImageUrl}
         name={place.name}
         heightClassName="h-place-hero"
@@ -38,42 +38,34 @@ export function PlaceDetailsScreen() {
         <h1 className="text-display text-on-overlay">{place.name}</h1>
       </HeroPhoto>
 
-      {photos.length > 1 ? (
-        <div className="flex gap-md overflow-x-auto pb-sm">
-          {photos.map((url) => (
-            <RemoteImage
-              key={url}
-              src={url}
-              fallbackSrc={viewModel.fallbackImageUrl}
-              alt={place.name}
-              className="h-card-image w-3xs shrink-0 rounded-xl"
-            />
-          ))}
-        </div>
-      ) : null}
-
-      <dl className="grid gap-md sm:grid-cols-2">
-        <p className="text-body text-accent">
-          {strings.placeRating({ rating: String(place.rating), count: String(place.reviewCount) })}
-        </p>
+      <dl className="grid grid-cols-2 gap-md lg:grid-cols-4">
+        <Fact
+          label={strings.placeRatingLabel}
+          value={strings.placeRating({ rating: String(place.rating), count: String(place.reviewCount) })}
+          accent
+        />
         <Fact label={strings.placeLocation} value={place.location} />
         <Fact label={strings.placeHours} value={place.openingHours} />
         {place.durationMinutes > 0 ? (
-          <p className="text-body">{strings.placeDuration({ minutes: String(place.durationMinutes) })}</p>
+          <Fact
+            label={strings.placeDurationLabel}
+            value={strings.placeDuration({ minutes: String(place.durationMinutes) })}
+          />
         ) : null}
         {place.kind === 'hotel' && place.pricePerNight !== undefined && viewModel.destination ? (
-          <p className="text-body">
-            {strings.placePricePerNight({
+          <Fact
+            label={strings.placePriceLabel}
+            value={strings.placePricePerNight({
               symbol: viewModel.destination.currencySymbol,
               amount: String(place.pricePerNight),
             })}
-          </p>
+          />
         ) : null}
       </dl>
 
       <p className="text-body">{place.description}</p>
 
-      <div className="flex flex-wrap gap-md">
+      <div className="flex items-center gap-md">
         <SaveButton
           saved={viewModel.saved}
           saveLabel={strings.placeSave}
@@ -81,7 +73,7 @@ export function PlaceDetailsScreen() {
           onToggle={() => void viewModel.toggleSave()}
           testId="place.save"
         />
-        <PrimaryButton data-testid="place.addToTrip" className="w-auto" onClick={viewModel.openAddToTrip}>
+        <PrimaryButton data-testid="place.addToTrip" className="min-w-0 flex-1" onClick={viewModel.openAddToTrip}>
           {strings.placeAddToTrip}
         </PrimaryButton>
       </div>
@@ -130,11 +122,11 @@ export function PlaceDetailsScreen() {
   )
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className="rounded-xl bg-surface p-md shadow-low">
       <dt className="text-caption text-on-surface-variant">{label}</dt>
-      <dd className="mt-xs text-body">{value}</dd>
+      <dd className={`mt-xs text-body ${accent ? 'text-accent' : ''}`}>{value}</dd>
     </div>
   )
 }

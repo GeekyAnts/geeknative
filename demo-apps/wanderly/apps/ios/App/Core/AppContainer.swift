@@ -47,12 +47,19 @@ final class AppContainer {
 
     static func live() -> AppContainer {
         let defaults = UserDefaults.standard
+        let settings: any SettingsRepository
+        if let appearance = ScreenshotLaunch.appearance() {
+            settings = InMemorySettingsRepository(appearance: appearance)
+        } else {
+            settings = UserDefaultsSettingsRepository(defaults: defaults)
+        }
         return AppContainer(
-            settingsRepository: UserDefaultsSettingsRepository(defaults: defaults),
+            settingsRepository: settings,
             catalogRepository: BundleCatalogRepository(),
             savedRepository: UserDefaultsSavedRepository(defaults: defaults),
             tripRepository: UserDefaultsTripRepository(defaults: defaults),
-            profileRepository: UserDefaultsProfileRepository(defaults: defaults)
+            profileRepository: UserDefaultsProfileRepository(defaults: defaults),
+            navigation: ScreenshotLaunch.isCapturing ? ScreenshotLaunch.navigation() : AppNavigation()
         )
     }
 

@@ -13,10 +13,10 @@ With geeknative, the app you already have becomes the reference. The agent write
 
 geeknative starts new projects. It does not import your existing code. What it imports is your product: what it does, how it looks and how it behaves.
 
-1. **Create a project** with your app's name and ID:
+1. **Create a project.** The folder name becomes the display name. `--name` and `--id` are optional and are explained in the [quick start](/docs/start-here/quick-start/).
 
    ```sh
-   npm create geeknative@latest my-app -- --name "My App" --id com.acme.myapp
+   npm create geeknative@latest my-app
    ```
 
 2. **Describe the existing product.** Ask your agent to fill in PRODUCT.md and `spec/navigation.md` from your current app. Share screenshots, your current copy and, if you have them, existing requirements or test plans.

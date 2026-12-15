@@ -146,12 +146,21 @@ uniform float uWanderRest;
 uniform float uWanderTravel;
 uniform float uArrive;
 uniform float uCalm;
+uniform float uSnap;
 
 void main() {
   vec2 uv = gl_FragCoord.xy / resolution.xy;
   vec4 P = texture2D(texturePosition, uv);
   vec4 V = texture2D(textureVelocity, uv);
   Tgt T = getTarget(uv, P.xy);
+  // Placed at full size. A parked colony only steps a couple of frames, so the
+  // fade-in never gets to finish unless the snap writes it.
+  if (uSnap > 0.5 && T.snap > 0.5) {
+    V.xy = T.vel;
+    V.w = T.vis;
+    gl_FragColor = V;
+    return;
+  }
   if (T.type > 2.5) {
     // Spare ants slow to a stop and fade out where they are.
     V.xy *= pow(0.8, uDt);

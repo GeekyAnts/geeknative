@@ -11,10 +11,12 @@ Claude Code can write a SwiftUI app. It can also write a Compose app and a React
 ## 1. Create the project
 
 ```sh
-npm create geeknative@latest habits -- --name "Habits" --id com.acme.habits
+npm create geeknative@latest habits
 cd habits
 make doctor
 ```
+
+The folder name becomes the display name (`habits` becomes "Habits"). `--name` and `--id` are optional. The [quick start](/docs/start-here/quick-start/) explains them.
 
 `make doctor` checks Node, the contracts, Xcode and an iPhone simulator, Java and the Android SDK. `make doctor FIX=1` installs what it safely can. Then build and test the starter app on all three platforms:
 

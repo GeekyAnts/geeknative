@@ -32,14 +32,14 @@
 
 @utility display-xl {
   font-size: clamp(2.6rem, 0.9rem + 5.9vw, 7.4rem);
-  line-height: 0.93;
+  line-height: 1.12;
   letter-spacing: -0.038em;
   font-weight: 760;
   font-stretch: 112%;
 }
 @utility display-l {
   font-size: clamp(2.2rem, 1rem + 3.7vw, 5.1rem);
-  line-height: 0.96;
+  line-height: 1.12;
   letter-spacing: -0.034em;
   font-weight: 740;
   font-stretch: 110%;
@@ -76,6 +76,14 @@
   ::selection {
     background: var(--color-brand);
     color: #fff;
+  }
+  /* The Start band is already brand red, so the default highlight and focus ring disappear on it. */
+  .bg-brand ::selection {
+    background: #fff;
+    color: var(--color-brand);
+  }
+  .bg-brand :focus-visible {
+    outline-color: #fff;
   }
   code,
   kbd,
@@ -121,17 +129,24 @@ html.js .reveal.is-in {
 }
 .words .word {
   display: inline-block;
-  overflow: hidden;
-  vertical-align: top;
-  padding-block: 0.12em;
-  margin-block: -0.12em;
+  vertical-align: baseline;
+  /* Clip the rise, not the ink. Archivo's descenders and the space after a
+     word used to get cut off or covered when this box was overflow:hidden. */
+  overflow: clip;
+  overflow-clip-margin: 0.4em;
+}
+@supports not (overflow-clip-margin: 0.4em) {
+  .words .word {
+    overflow: hidden;
+    padding-block: 0.25em;
+  }
 }
 .words .word > span {
   display: inline-block;
 }
 html.js .reveal .words .word > span,
 html.js .words.reveal .word > span {
-  transform: translate3d(0, 105%, 0);
+  transform: translate3d(0, calc(105% + 0.45em), 0);
   transition: transform 1.1s var(--ease-expo);
   transition-delay: calc(var(--d, 0ms) + var(--i, 0) * 45ms);
 }

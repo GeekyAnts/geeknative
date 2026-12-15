@@ -73,6 +73,7 @@ struct ExploreScreen: View {
             }
             .padding(.horizontal, AppSpacing.lg)
             .padding(.bottom, AppSpacing.xxl)
+            .containerRelativeFrame(.horizontal)
         }
     }
 
@@ -95,33 +96,47 @@ struct ExploreScreen: View {
     private func destinationGrid(_ viewModel: ExploreViewModel) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             SectionHeader(title: Strings.exploreDestinationsTitle)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: AppSpacing.md), GridItem(.flexible(), spacing: AppSpacing.md)], spacing: AppSpacing.md) {
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(minimum: 0), spacing: AppSpacing.md),
+                    GridItem(.flexible(minimum: 0), spacing: AppSpacing.md),
+                ],
+                spacing: AppSpacing.md
+            ) {
                 ForEach(viewModel.destinations) { destination in
                     Button {
                         viewModel.openCity(destination)
                     } label: {
                         VStack(alignment: .leading, spacing: 0) {
-                            RemoteImage(
-                                urlString: destination.imageUrl,
-                                fallbackURLString: viewModel.fallbackImageURL,
-                                accessibilityName: destination.name
-                            )
-                            .frame(height: AppSize.cardImage)
+                            Color.clear
+                                .frame(height: AppSize.cardImage)
+                                .overlay {
+                                    RemoteImage(
+                                        urlString: destination.imageUrl,
+                                        fallbackURLString: viewModel.fallbackImageURL,
+                                        accessibilityName: destination.name
+                                    )
+                                }
+                                .clipped()
                             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                                 Text(destination.name)
                                     .font(AppTypography.title)
                                     .foregroundStyle(AppColors.onSurface)
+                                    .lineLimit(2)
                                 Text(destination.country)
                                     .font(AppTypography.caption)
                                     .foregroundStyle(AppColors.onSurfaceVariant)
+                                    .lineLimit(1)
                             }
                             .padding(AppSpacing.md)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(AppColors.surface)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .photoCardChrome()
                     }
                     .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .cardAccessibility(label: destination.name, identifier: TestIDs.exploreDestination(destination.id))
                 }
             }

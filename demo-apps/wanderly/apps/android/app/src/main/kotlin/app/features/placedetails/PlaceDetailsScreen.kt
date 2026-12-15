@@ -1,8 +1,10 @@
 package app.features.placedetails
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.R
+import app.core.designsystem.AppCard
 import app.core.designsystem.AppTheme
 import app.core.designsystem.CatalogError
 import app.core.designsystem.OverlayBackButton
@@ -108,7 +111,7 @@ fun PlaceDetailsContent(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.lg),
         ) {
-            Box(Modifier.testTag("place.hero")) {
+            Box(Modifier.padding(horizontal = AppSpacing.lg).testTag("place.hero")) {
                 if (gallery.size > 1) {
                     val pager = rememberPagerState(pageCount = { gallery.size })
                     val shape = RoundedCornerShape(AppRadius.xl)
@@ -142,59 +145,67 @@ fun PlaceDetailsContent(
                 }
             }
 
-            Column(
-                modifier = Modifier.padding(horizontal = AppSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
-            ) {
-                Text(
-                    stringResource(R.string.place_rating, place.rating.toString(), place.reviewCount.toString()),
-                    style = AppTypography.label,
-                    color = AppTheme.colors.accent,
-                )
-                Text(
-                    stringResource(R.string.place_location),
-                    style = AppTypography.label,
-                    color = AppTheme.colors.onSurfaceVariant,
-                )
-                Text(place.location, style = AppTypography.body)
-                Text(
-                    stringResource(R.string.place_hours),
-                    style = AppTypography.label,
-                    color = AppTheme.colors.onSurfaceVariant,
-                )
-                Text(place.openingHours, style = AppTypography.body)
+            val facts = buildList {
+                add(stringResource(R.string.place_rating_label) to stringResource(R.string.place_rating, place.rating.toString(), place.reviewCount.toString()) to true)
+                add(stringResource(R.string.place_location) to place.location to false)
+                add(stringResource(R.string.place_hours) to place.openingHours to false)
                 if (place.durationMinutes > 0) {
-                    Text(
-                        stringResource(R.string.place_duration, place.durationMinutes.toString()),
-                        style = AppTypography.body,
-                    )
+                    add(stringResource(R.string.place_duration_label) to stringResource(R.string.place_duration, place.durationMinutes.toString()) to false)
                 }
                 if (place.kind == "hotel" && place.pricePerNight != null) {
-                    Text(
-                        stringResource(
+                    add(
+                        stringResource(R.string.place_price_label) to stringResource(
                             R.string.place_price_per_night,
                             state.currencySymbol,
                             place.pricePerNight.toString(),
-                        ),
-                        style = AppTypography.body,
+                        ) to false,
                     )
                 }
-                Text(place.description, style = AppTypography.body)
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
+            ) {
+                facts.chunked(2).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
+                    ) {
+                        row.forEach { (card, accent) ->
+                            FactCard(card.first, card.second, accent, Modifier.weight(1f))
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
             }
 
-            SaveHeartButton(
-                saved = state.saved,
-                contentDescription = stringResource(if (state.saved) R.string.place_unsave else R.string.place_save),
-                onClick = onToggleSave,
-                modifier = Modifier.padding(horizontal = AppSpacing.sm).testTag("place.save"),
+            Text(
+                place.description,
+                style = AppTypography.body,
+                modifier = Modifier.padding(horizontal = AppSpacing.lg),
             )
 
-            PrimaryActionButton(
-                text = stringResource(R.string.place_add_to_trip),
-                onClick = onAddToTrip,
-                testTag = "place.addToTrip",
-                modifier = Modifier.padding(horizontal = AppSpacing.lg).padding(bottom = AppSpacing.xl),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppSpacing.lg)
+                    .padding(bottom = AppSpacing.xl),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
+            ) {
+                SaveHeartButton(
+                    saved = state.saved,
+                    contentDescription = stringResource(if (state.saved) R.string.place_unsave else R.string.place_save),
+                    onClick = onToggleSave,
+                    modifier = Modifier.testTag("place.save"),
+                )
+                PrimaryActionButton(
+                    text = stringResource(R.string.place_add_to_trip),
+                    onClick = onAddToTrip,
+                    testTag = "place.addToTrip",
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         OverlayBackButton(
             contentDescription = stringResource(R.string.common_back),
@@ -234,14 +245,22 @@ fun PlaceDetailsContent(
 }
 
 @Composable
+private fun FactCard(label: String, value: String, accent: Boolean = false, modifier: Modifier = Modifier) {
+    AppCard(modifier = modifier) {
+        Text(label, style = AppTypography.label, color = AppTheme.colors.onSurfaceVariant)
+        Text(value, style = AppTypography.body, color = if (accent) AppTheme.colors.accent else AppTheme.colors.onSurface)
+    }
+}
+
+@Composable
 private fun HeroLabels(name: String, kind: String, modifier: Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-        Text(name, style = AppTypography.display, color = AppTheme.colors.onOverlay)
         Text(
             stringResource(PlaceKind.fromId(kind).label),
             style = AppTypography.label,
             color = AppTheme.colors.onOverlay,
         )
+        Text(name, style = AppTypography.display, color = AppTheme.colors.onOverlay)
     }
 }
 

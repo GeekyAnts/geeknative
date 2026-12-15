@@ -98,6 +98,8 @@ How each platform builds the shared patterns. Add a row whenever a new pattern a
 
 **Content order on City details:** hero → facts row (best time, weather, currency, language) → description → attractions → hotels → restaurants → activities → travel tips → sticky/primary Plan a Trip.
 
+**Content order on Place details:** hero (kind, then name) → equal fact cards (rating, location, opening hours, duration, and price for hotels) → description → action row (Save, then Add to Trip). A gallery pages inside the hero.
+
 **Content order on Itinerary:** hero (destination cover + trip name/dates) → budget breakdown → day sections (date, then trip items with photo, time, duration, name, description, complete / move / remove).
 
 ## Accessibility

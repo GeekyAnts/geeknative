@@ -13,7 +13,7 @@ geeknative shares no code at all. It shares the product spec, design tokens, cop
 
 ## At a glance
 
-| | Kotlin Multiplatform | geeknative |
+| Topic | Kotlin Multiplatform | geeknative |
 |---|---|---|
 | What is shared | Kotlin code: logic, data, optionally UI | Spec, design tokens, copy, icons, test criteria |
 | iOS | Swift or SwiftUI UI calling shared Kotlin, or Compose Multiplatform | SwiftUI and Swift throughout |

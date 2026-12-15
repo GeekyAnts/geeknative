@@ -88,12 +88,15 @@
     <string name="place_add_to_trip_title">Add to a trip</string>
     <string name="place_added">Added to itinerary</string>
     <string name="place_duration">%1$s min</string>
+    <string name="place_duration_label">Duration</string>
     <string name="place_error_body">This place isn’t in the catalog.</string>
     <string name="place_error_title">Place unavailable</string>
     <string name="place_hours">Opening hours</string>
     <string name="place_location">Location</string>
+    <string name="place_price_label">Price</string>
     <string name="place_price_per_night">%1$s%2$s / night</string>
     <string name="place_rating">%1$s (%2$s reviews)</string>
+    <string name="place_rating_label">Rating</string>
     <string name="place_save">Save</string>
     <string name="place_start_trip">Plan a trip</string>
     <string name="place_unsave">Remove from saved</string>

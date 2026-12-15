@@ -10,12 +10,12 @@ export function CountUp({ value, suffix = "", duration = 1800 }: { value: number
   useEffect(() => {
     const el = ref.current;
     if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    setN(0);
     let raf = 0;
     const io = new IntersectionObserver(
       ([e]) => {
         if (!e.isIntersecting) return;
         io.disconnect();
+        setN(0);
         const t0 = performance.now();
         const step = (t: number) => {
           const p = Math.min(1, (t - t0) / duration);
