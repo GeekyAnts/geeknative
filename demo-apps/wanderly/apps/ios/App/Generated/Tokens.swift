@@ -53,7 +53,7 @@ nonisolated enum AppSize {
     static let touchTarget: CGFloat = 48
     static let thumb: CGFloat = 80
     static let cardImage: CGFloat = 200
-    static let placeHero: CGFloat = 320
+    static let placeHero: CGFloat = 220
     static let hero: CGFloat = 360
     static let featured: CGFloat = 440
 }
@@ -92,6 +92,31 @@ nonisolated enum AppFonts {
         for file in files {
             guard let url = Bundle.main.url(forResource: file, withExtension: nil) else { continue }
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+        MainActor.assumeIsolated {
+            // UIFont(name:) misses a face that was just registered. Core Text resolves the PostScript name.
+            func face(_ name: String, size: CGFloat) -> UIFont? {
+                let font = CTFontCreateWithName(name as CFString, size, nil)
+                guard (CTFontCopyPostScriptName(font) as String) == name else { return nil }
+                return font as UIFont
+            }
+            guard let large = face("Outfit-Bold", size: 34),
+                  let inline = face("Outfit-SemiBold", size: 17) else { return }
+            let largeFont = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)
+            let inlineFont = UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline)
+            let scrolled = UINavigationBarAppearance()
+            scrolled.configureWithDefaultBackground()
+            scrolled.largeTitleTextAttributes = [.font: largeFont]
+            scrolled.titleTextAttributes = [.font: inlineFont]
+            let resting = UINavigationBarAppearance()
+            resting.configureWithTransparentBackground()
+            resting.largeTitleTextAttributes = [.font: largeFont]
+            resting.titleTextAttributes = [.font: inlineFont]
+            let bar = UINavigationBar.appearance()
+            bar.standardAppearance = scrolled
+            bar.compactAppearance = scrolled
+            bar.scrollEdgeAppearance = resting
+            bar.compactScrollEdgeAppearance = resting
         }
     }
 }

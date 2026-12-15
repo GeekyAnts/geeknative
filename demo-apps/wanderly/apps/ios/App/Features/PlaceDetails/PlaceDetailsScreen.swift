@@ -49,7 +49,6 @@ struct PlaceDetailsScreen: View {
             VStack(alignment: .leading, spacing: AppSpacing.xl) {
                 hero(place, viewModel: viewModel)
                 facts(place, viewModel: viewModel)
-                    .padding(.horizontal, AppSpacing.lg)
                 Text(place.description)
                     .font(AppTypography.body)
                     .foregroundStyle(AppColors.onBackground)
@@ -59,7 +58,6 @@ struct PlaceDetailsScreen: View {
                     .padding(.bottom, AppSpacing.xxl)
             }
         }
-        .ignoresSafeArea(edges: .top)
         .sheet(isPresented: Bindable(viewModel).showTripSheet) {
             addToTripSheet(viewModel)
         }
@@ -96,7 +94,7 @@ struct PlaceDetailsScreen: View {
             .tabViewStyle(.page(indexDisplayMode: place.heroURLs.count > 1 ? .automatic : .never))
             .frame(height: AppSize.placeHero)
             PhotoScrim()
-            OverlayTitle(title: place.name, subtitle: place.kind.label, display: true)
+            OverlayTitle(eyebrow: place.kind.label, title: place.name, display: true)
                 .padding(AppSpacing.lg)
         }
         .frame(height: AppSize.placeHero)
@@ -108,62 +106,37 @@ struct PlaceDetailsScreen: View {
     }
 
     private func facts(_ place: Place, viewModel: PlaceDetailsViewModel) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            HStack(spacing: AppSpacing.sm) {
-                Image(AppIcon.star)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: AppIconSize.md, height: AppIconSize.md)
-                    .foregroundStyle(AppColors.accent)
-                Text(viewModel.ratingText(for: place))
-                    .font(AppTypography.body)
-                    .foregroundStyle(AppColors.onBackground)
-            }
-            labeled(icon: AppIcon.mapPin, title: Strings.placeLocation, value: place.location)
-            labeled(icon: AppIcon.clock, title: Strings.placeHours, value: place.openingHours)
+        LazyVGrid(
+            columns: [GridItem(.flexible(), spacing: AppSpacing.md), GridItem(.flexible(), spacing: AppSpacing.md)],
+            spacing: AppSpacing.md
+        ) {
+            factCard(title: Strings.placeRatingLabel, value: viewModel.ratingText(for: place), accent: true)
+            factCard(title: Strings.placeLocation, value: place.location)
+            factCard(title: Strings.placeHours, value: place.openingHours)
             if place.durationMinutes > 0 {
-                HStack(alignment: .top, spacing: AppSpacing.md) {
-                    Image(AppIcon.ticket)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: AppIconSize.md, height: AppIconSize.md)
-                        .foregroundStyle(AppColors.primary)
-                    Text(viewModel.durationText(for: place))
-                        .font(AppTypography.body)
-                        .foregroundStyle(AppColors.onBackground)
-                }
+                factCard(title: Strings.placeDurationLabel, value: viewModel.durationText(for: place))
             }
             if let price = viewModel.priceText(for: place) {
-                HStack(alignment: .top, spacing: AppSpacing.md) {
-                    Image(AppIcon.wallet)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: AppIconSize.md, height: AppIconSize.md)
-                        .foregroundStyle(AppColors.primary)
-                    Text(price)
-                        .font(AppTypography.body)
-                        .foregroundStyle(AppColors.onBackground)
-                }
+                factCard(title: Strings.placePriceLabel, value: price)
             }
         }
+        .padding(.horizontal, AppSpacing.lg)
     }
 
-    private func labeled(icon: ImageResource, title: String, value: String) -> some View {
-        HStack(alignment: .top, spacing: AppSpacing.md) {
-            Image(icon)
-                .resizable()
-                .scaledToFit()
-                .frame(width: AppIconSize.md, height: AppIconSize.md)
-                .foregroundStyle(AppColors.primary)
-            VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                Text(title)
-                    .font(AppTypography.caption)
-                    .foregroundStyle(AppColors.onSurfaceVariant)
-                Text(value)
-                    .font(AppTypography.body)
-                    .foregroundStyle(AppColors.onBackground)
-            }
+    private func factCard(title: String, value: String, accent: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text(title)
+                .font(AppTypography.caption)
+                .foregroundStyle(AppColors.onSurfaceVariant)
+            Text(value)
+                .font(AppTypography.body)
+                .foregroundStyle(accent ? AppColors.accent : AppColors.onBackground)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(AppSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(AppColors.surface, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        .shadow(AppElevation.low)
     }
 
     private func actions(_ viewModel: PlaceDetailsViewModel) -> some View {

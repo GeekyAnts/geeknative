@@ -270,6 +270,9 @@ nonisolated enum Strings {
         String.localizedStringWithFormat(NSLocalizedString("place.duration", comment: ""), minutes)
     }
 
+    /// Duration
+    static var placeDurationLabel: String { NSLocalizedString("place.durationLabel", comment: "") }
+
     /// This place isn’t in the catalog.
     static var placeErrorBody: String { NSLocalizedString("place.errorBody", comment: "") }
 
@@ -282,6 +285,9 @@ nonisolated enum Strings {
     /// Location
     static var placeLocation: String { NSLocalizedString("place.location", comment: "") }
 
+    /// Price
+    static var placePriceLabel: String { NSLocalizedString("place.priceLabel", comment: "") }
+
     /// {symbol}{amount} / night
     static func placePricePerNight(symbol: String, amount: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("place.pricePerNight", comment: ""), symbol, amount)
@@ -291,6 +297,9 @@ nonisolated enum Strings {
     static func placeRating(rating: String, count: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("place.rating", comment: ""), rating, count)
     }
+
+    /// Rating
+    static var placeRatingLabel: String { NSLocalizedString("place.ratingLabel", comment: "") }
 
     /// Save
     static var placeSave: String { NSLocalizedString("place.save", comment: "") }

@@ -926,6 +926,17 @@
         }
       }
     },
+    "place.durationLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration"
+          }
+        }
+      }
+    },
     "place.errorBody" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -970,6 +981,17 @@
         }
       }
     },
+    "place.priceLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price"
+          }
+        }
+      }
+    },
     "place.pricePerNight" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -988,6 +1010,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ (%2$@ reviews)"
+          }
+        }
+      }
+    },
+    "place.ratingLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rating"
           }
         }
       }

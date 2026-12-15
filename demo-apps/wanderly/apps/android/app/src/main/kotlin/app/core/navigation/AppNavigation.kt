@@ -52,9 +52,13 @@ private data class Tab(
 
 /** The navigation root: one back stack, five tabs, pushed screens hide the bar. */
 @Composable
-fun AppNavigation() {
+fun AppNavigation(start: List<Route> = listOf(Route.Home)) {
     val container = LocalAppContainer.current
-    val backStack = rememberNavBackStack(Route.Home)
+    val backStack = if (start.size > 1) {
+        rememberNavBackStack(start[0], start[1])
+    } else {
+        rememberNavBackStack(start.first())
+    }
     val current = backStack.lastOrNull() as? Route
     val showTabs = current?.isRoot() == true
 

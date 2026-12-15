@@ -91,12 +91,15 @@ const messages: Record<Locale, Record<string, string | Plural>> = {
     "place.addToTripTitle": "Add to a trip",
     "place.added": "Added to itinerary",
     "place.duration": "{minutes} min",
+    "place.durationLabel": "Duration",
     "place.errorBody": "This place isn’t in the catalog.",
     "place.errorTitle": "Place unavailable",
     "place.hours": "Opening hours",
     "place.location": "Location",
+    "place.priceLabel": "Price",
     "place.pricePerNight": "{symbol}{amount} / night",
     "place.rating": "{rating} ({count} reviews)",
+    "place.ratingLabel": "Rating",
     "place.save": "Save",
     "place.startTrip": "Plan a trip",
     "place.unsave": "Remove from saved",
@@ -502,6 +505,10 @@ export const strings = {
   },
   /** {minutes} min */
   placeDuration: (args: { minutes: string }) => text("place.duration", args),
+  /** Duration */
+  get placeDurationLabel() {
+    return text("place.durationLabel")
+  },
   /** This place isn’t in the catalog. */
   get placeErrorBody() {
     return text("place.errorBody")
@@ -518,10 +525,18 @@ export const strings = {
   get placeLocation() {
     return text("place.location")
   },
+  /** Price */
+  get placePriceLabel() {
+    return text("place.priceLabel")
+  },
   /** {symbol}{amount} / night */
   placePricePerNight: (args: { symbol: string; amount: string }) => text("place.pricePerNight", args),
   /** {rating} ({count} reviews) */
   placeRating: (args: { rating: string; count: string }) => text("place.rating", args),
+  /** Rating */
+  get placeRatingLabel() {
+    return text("place.ratingLabel")
+  },
   /** Save */
   get placeSave() {
     return text("place.save")

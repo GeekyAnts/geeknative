@@ -31,7 +31,7 @@ export const AppSize = {
   touchTarget: 48,
   thumb: 80,
   cardImage: 200,
-  placeHero: 320,
+  placeHero: 220,
   hero: 360,
   featured: 440,
 } as const

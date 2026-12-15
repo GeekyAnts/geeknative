@@ -22,10 +22,10 @@ One screen for an attraction, hotel, restaurant or activity: a large photograph,
 
 **Place details** (`placeId`)
 
-- Hero photograph at `placeHero` height, scrim, place name and kind label.
-- Rating (`place.rating`), location (`place.location` + catalog location), opening hours (`place.hours` + catalog `openingHours`), duration (`place.duration` from `durationMinutes`) when `durationMinutes > 0`. Hotels also show `place.pricePerNight`.
+- Hero photograph at `placeHero` height, scrim, kind label then place name.
+- Equal fact cards, in order: rating (`place.ratingLabel` + `place.rating`), location (`place.location` + catalog location), opening hours (`place.hours` + catalog `openingHours`), duration (`place.durationLabel` + `place.duration` from `durationMinutes`) when `durationMinutes > 0`. Hotels also show a price card (`place.priceLabel` + `place.pricePerNight`).
 - Description (catalog).
-- Actions: Save (`place.save` / `place.unsave`) and Add to Trip (`place.addToTrip`).
+- One action row: Save (`place.save` / `place.unsave`), then Add to Trip (`place.addToTrip`) filling the rest of the row.
 - Error: unknown id shows `place.errorTitle` / `place.errorBody`.
 
 **Add to trip** (sheet / dialog)
