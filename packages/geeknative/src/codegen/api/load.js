@@ -27,7 +27,7 @@ function assertTaskName(task, file) {
 
 /**
  * Reads every task file in contracts/api/ and merges them into one contract.
- * A single contracts/api.json is rejected: each task has its own file.
+ * A single contracts/api.json is rejected: each task has its own file, and common.json holds schemas shared by more than one task.
  * @param {string} root
  * @returns {ApiContract | null}
  */
@@ -124,8 +124,9 @@ export function mergeApiSlices(slices, info) {
 const SCHEMA_REF = /#\/components\/schemas\/([A-Za-z][A-Za-z0-9]*)/g
 
 /**
- * The first URL segment is the Rust module: `/stories/{id}` belongs to `stories`.
- * A schema used by one module stays there. A schema used by more than one, or by none, goes in `common`.
+ * Assigns each path and schema to a module file for one OpenAPI document.
+ * The first URL segment is the module: `/stories/{id}` belongs to `stories`.
+ * A schema used by one module stays in that module. A schema used by more than one, or by none, goes in `common`.
  * @param {any} raw
  * @returns {{ paths: Record<string, string>, schemas: Record<string, string> }}
  */
@@ -155,7 +156,9 @@ export function ownersFromDocument(raw) {
 }
 
 /**
- * Reads one dropped OpenAPI 3.1 document, or a directory of task slices (`paths` and `components` only).
+ * Reads one OpenAPI 3.1 document, or a directory of task files.
+ * A document is validated as written. Each path's first segment names its module, and a schema used by more than one module goes in common.
+ * A directory holds one file per task (`posts.json`), with only `paths` and `components.schemas`. Those files are merged, then validated. Shared schemas live in `common.json`.
  * @param {string} specPath
  * @param {{ title: string, version: string }} info
  * @returns {ApiContract}
