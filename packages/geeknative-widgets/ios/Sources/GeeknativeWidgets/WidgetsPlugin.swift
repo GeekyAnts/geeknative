@@ -1,19 +1,12 @@
 import ActivityKit
 import Foundation
-import WidgetKit
+@preconcurrency import WidgetKit
 
 /// Host plugin for `geeknative_widgets`. One `invoke` entry, same JSON envelope as a native module.
-/// This mirrors expo-widgets: timelines and Live Activities on iOS, and `unavailable` for Android-only notifications.
+/// Supports WidgetKit snapshots, timelines, placed widget queries, interactive `AppIntent` events, and Live Activities on iOS.
 public enum WidgetsPlugin: Sendable {
     public static func invoke(method: String, payloadJson: String) async -> String {
         await Host.call(method: method, payloadJson: payloadJson)
-    }
-}
-
-private struct GeeknativeLiveActivityAttributes: ActivityAttributes {
-    struct ContentState: Codable, Hashable {
-        var name: String
-        var props: String
     }
 }
 
@@ -25,16 +18,29 @@ private enum Host {
             return createWidget(payloadJson)
         case "reload":
             return reload(payloadJson)
+        case "reload_all":
+            WidgetCenter.shared.reloadAllTimelines()
+            return envelope(ok: nil)
         case "update_snapshot":
             return updateSnapshot(payloadJson)
+        case "get_snapshot":
+            return getSnapshot(payloadJson)
         case "update_timeline":
             return updateTimeline(payloadJson)
         case "get_timeline":
             return getTimeline(payloadJson)
+        case "get_placed_widgets":
+            return await getPlacedWidgets(payloadJson)
+        case "is_pin_widget_supported":
+            return envelope(ok: false)
+        case "request_pin_widget":
+            return envelope(error: "unavailable", message: "Pinning widgets from inside the app is not supported on iOS; add the widget from the Home Screen widget picker")
+        case "take_user_interactions":
+            return envelope(ok: WidgetsStore.takeInteractions())
         case "set_configuration_parameter_enum":
             return setConfiguration(payloadJson)
         case "widgets_directory":
-            return envelope(ok: nil)
+            return envelope(ok: WidgetsStore.widgetsDirectoryURL()?.absoluteString)
         case "create_live_activity":
             return createLiveActivity(payloadJson)
         case "are_activities_enabled":
@@ -65,12 +71,7 @@ private enum Host {
         case .failure(let message):
             return message
         case .success(let props):
-            Store.defaults.set(true, forKey: Store.widget(name, "registered"))
-            if let props, let encoded = jsonString(props) {
-                Store.defaults.set(encoded, forKey: Store.widget(name, "initial_props"))
-            } else {
-                Store.defaults.removeObject(forKey: Store.widget(name, "initial_props"))
-            }
+            WidgetsStore.registerWidget(name, initialProps: props)
             return envelope(ok: nil)
         }
     }
@@ -85,19 +86,21 @@ private enum Host {
     private static func updateSnapshot(_ raw: String) -> String {
         guard let body = object(raw) else { return invalidObject() }
         guard let name = identifier(body["name"]) else { return invalidName() }
-        guard Store.widgetRegistered(name) else { return missingWidget() }
         guard let props = requiredObject(body["props"]) else {
             return envelope(error: "invalid_payload", message: "props must be an object")
         }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        guard storeTimeline(name, entries: [["date": NSNumber(value: now), "props": props]]) else {
+        guard WidgetsStore.isWidgetRegistered(name) else { return missingWidget() }
+        guard WidgetsStore.storeSnapshot(name, props: props) else {
             return envelope(error: "internal", message: "Could not store the widget snapshot")
-        }
-        if let encoded = jsonString(props) {
-            Store.defaults.set(encoded, forKey: Store.widget(name, "snapshot"))
         }
         WidgetCenter.shared.reloadTimelines(ofKind: name)
         return envelope(ok: nil)
+    }
+
+    private static func getSnapshot(_ raw: String) -> String {
+        guard let body = object(raw) else { return invalidObject() }
+        guard let name = identifier(body["name"]) else { return invalidName() }
+        return envelope(ok: WidgetsStore.effectivePropsObject(for: name))
     }
 
     private static func updateTimeline(_ raw: String) -> String {
@@ -106,8 +109,8 @@ private enum Host {
         guard let entries = timelineEntries(body["entries"]) else {
             return envelope(error: "invalid_payload", message: "entries must be an array of { date, props }")
         }
-        guard Store.widgetRegistered(name) else { return missingWidget() }
-        guard storeTimeline(name, entries: entries) else {
+        guard WidgetsStore.isWidgetRegistered(name) else { return missingWidget() }
+        guard WidgetsStore.storeTimeline(name, entries: entries) else {
             return envelope(error: "internal", message: "Could not store the widget timeline")
         }
         WidgetCenter.shared.reloadTimelines(ofKind: name)
@@ -117,7 +120,40 @@ private enum Host {
     private static func getTimeline(_ raw: String) -> String {
         guard let body = object(raw) else { return invalidObject() }
         guard let name = identifier(body["name"]) else { return invalidName() }
-        return envelope(ok: Store.timeline(name))
+        return envelope(ok: WidgetsStore.timeline(name))
+    }
+
+    private static func getPlacedWidgets(_ raw: String) async -> String {
+        guard let body = object(raw) else { return invalidObject() }
+        let filterName: String?
+        if body["name"] == nil || body["name"] is NSNull {
+            filterName = nil
+        } else if let valid = identifier(body["name"]) {
+            filterName = valid
+        } else {
+            return invalidName()
+        }
+
+        let configs: [WidgetInfo] = await withCheckedContinuation { continuation in
+            WidgetCenter.shared.getCurrentConfigurations { result in
+                switch result {
+                case .success(let infos):
+                    continuation.resume(returning: infos)
+                case .failure:
+                    continuation.resume(returning: [])
+                }
+            }
+        }
+        let rows: [[String: Any]] = configs.compactMap { info in
+            if let filterName, info.kind != filterName {
+                return nil
+            }
+            return [
+                "name": info.kind,
+                "family": GeeknativeWidgetEnvironment.familyIdentifier(info.family),
+            ]
+        }
+        return envelope(ok: rows)
     }
 
     private static func setConfiguration(_ raw: String) -> String {
@@ -126,14 +162,12 @@ private enum Host {
         guard let parameter = text(body["parameter_name"]) else {
             return envelope(error: "invalid_payload", message: "parameter_name is required")
         }
-        let key = Store.widget(name, "configuration.\(parameter)")
         if body["options"] == nil || body["options"] is NSNull {
-            Store.defaults.removeObject(forKey: key)
+            _ = WidgetsStore.setConfigurationOptions(name, parameter: parameter, options: nil)
         } else if let options = configurationOptions(body["options"]) {
-            guard let encoded = jsonString(options) else {
+            guard WidgetsStore.setConfigurationOptions(name, parameter: parameter, options: options) else {
                 return envelope(error: "internal", message: "Could not store configuration options")
             }
-            Store.defaults.set(encoded, forKey: key)
         } else {
             return envelope(error: "invalid_payload", message: "options must be an array of { name, value }")
         }
@@ -144,14 +178,14 @@ private enum Host {
     private static func createLiveActivity(_ raw: String) -> String {
         guard let body = object(raw) else { return invalidObject() }
         guard let name = identifier(body["name"]) else { return invalidName() }
-        Store.defaults.set(true, forKey: Store.live(name, "registered"))
+        WidgetsStore.registerLiveActivity(name)
         return envelope(ok: nil)
     }
 
     private static func start(_ raw: String) async -> String {
         guard let body = object(raw) else { return invalidObject() }
         guard let name = identifier(body["name"]) else { return invalidName() }
-        guard Store.liveRegistered(name) else {
+        guard WidgetsStore.isLiveActivityRegistered(name) else {
             return envelope(error: "missing_layout", message: "start needs create_live_activity first")
         }
         guard let props = requiredObject(body["props"]) else {
@@ -173,13 +207,13 @@ private enum Host {
         do {
             let state = GeeknativeLiveActivityAttributes.ContentState(name: name, props: propsJson)
             let content = ActivityContent(state: state, staleDate: date(stale))
-            let activity = try await Activity.request(
+            let activity = try Activity.request(
                 attributes: GeeknativeLiveActivityAttributes(),
                 content: content,
                 pushType: nil
             )
             if let url = body["url"] as? String {
-                Store.defaults.set(url, forKey: Store.live(name, "url"))
+                WidgetsStore.setLiveActivityURL(url, for: name)
             }
             return envelope(ok: ["id": activity.id])
         } catch {
@@ -190,7 +224,7 @@ private enum Host {
     private static func getInstances(_ raw: String) -> String {
         guard let body = object(raw) else { return invalidObject() }
         guard let name = identifier(body["name"]) else { return invalidName() }
-        guard Store.liveRegistered(name) else {
+        guard WidgetsStore.isLiveActivityRegistered(name) else {
             return envelope(error: "missing_layout", message: "get_instances needs create_live_activity first")
         }
         let rows: [[String: Any]] = Activity<GeeknativeLiveActivityAttributes>.activities.compactMap { activity in
@@ -237,8 +271,7 @@ private enum Host {
         case .value(let number): contentDate = number
         case .invalid: return envelope(error: "invalid_payload", message: "content_date must be unix milliseconds")
         }
-        if let contentDate, let previous = Store.defaults.object(forKey: Store.contentDate(id)) as? NSNumber,
-           contentDate < previous.int64Value {
+        if let contentDate, let previous = WidgetsStore.liveContentDate(for: id), contentDate < previous {
             return envelope(ok: nil)
         }
         let dismissal: ActivityUIDismissalPolicy
@@ -258,7 +291,7 @@ private enum Host {
         }
         await activity.end(content, dismissalPolicy: dismissal)
         if let contentDate {
-            Store.defaults.set(NSNumber(value: contentDate), forKey: Store.contentDate(id))
+            WidgetsStore.setLiveContentDate(contentDate, for: id)
         }
         return envelope(ok: nil)
     }
@@ -286,37 +319,6 @@ private enum Host {
     private static func date(_ millis: Int64?) -> Date? {
         millis.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }
     }
-}
-
-private enum Store {
-    static let defaults = UserDefaults(suiteName: "dev.geeknative.widgets") ?? .standard
-
-    static func widget(_ name: String, _ field: String) -> String { "widget.\(name).\(field)" }
-    static func live(_ name: String, _ field: String) -> String { "live.\(name).\(field)" }
-    static func contentDate(_ id: String) -> String { "live.activity.\(id).content_date" }
-
-    static func widgetRegistered(_ name: String) -> Bool {
-        defaults.bool(forKey: widget(name, "registered"))
-    }
-
-    static func liveRegistered(_ name: String) -> Bool {
-        defaults.bool(forKey: live(name, "registered"))
-    }
-
-    static func timeline(_ name: String) -> [[String: Any]] {
-        guard let text = defaults.string(forKey: widget(name, "timeline")),
-              let data = text.data(using: .utf8),
-              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            return []
-        }
-        return rows
-    }
-}
-
-private func storeTimeline(_ name: String, entries: [[String: Any]]) -> Bool {
-    guard let encoded = jsonString(entries) else { return false }
-    Store.defaults.set(encoded, forKey: Store.widget(name, "timeline"))
-    return true
 }
 
 private func object(_ raw: String) -> [String: Any]? {

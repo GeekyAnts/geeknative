@@ -1,7 +1,38 @@
+import SwiftUI
+import WidgetKit
 import XCTest
 @testable import GeeknativeWidgets
 
+private struct SampleCounterProps: Codable, Sendable, Equatable {
+    var title: String
+    var count: Int
+    var active: Bool? = nil
+}
+
+private struct SampleHomeWidget: GeeknativeHomeWidget {
+    static let kind = "SampleHomeWidget"
+    static let displayName = "Sample Counter"
+    static let widgetDescription = "Counts taps from the Home Screen."
+    static let defaultProps = SampleCounterProps(title: "Default", count: 0)
+
+    func render(props: SampleCounterProps, environment: GeeknativeWidgetEnvironment) -> some View {
+        VStack {
+            Text(props.title)
+            Text("\(props.count)")
+            GeeknativeWidgetButton(widget: Self.kind, target: "increment", incrementField: "count", by: 1) {
+                Text("+1")
+            }
+        }
+    }
+}
+
 final class WidgetsPluginTests: XCTestCase {
+    override func tearDown() {
+        WidgetsStore.setContainerOverrideURL(nil)
+        _ = WidgetsStore.takeInteractions()
+        super.tearDown()
+    }
+
     func testUnknownMethodIsAnErrorEnvelope() async throws {
         let body = try await json(WidgetsPlugin.invoke(method: "charge_now", payloadJson: "{}"))
         XCTAssertEqual(body["ok"] as? Bool, false)
@@ -9,24 +40,32 @@ final class WidgetsPluginTests: XCTestCase {
         XCTAssertTrue((body["message"] as? String)?.contains("charge_now") == true)
     }
 
-    func testTimelineRoundTrip() async throws {
+    func testTimelineInitialPropsSnapshotAndProviderResolution() async throws {
         let name = freshName("Counter")
         let missing = try await json(WidgetsPlugin.invoke(
             method: "update_timeline",
-            payloadJson: #"{"name":"\#(name)","entries":[{"date":10,"props":{"count":1}}]}"#
+            payloadJson: #"{"name":"\#(name)","entries":[{"date":10,"props":{"title":"Soon","count":1}}]}"#
         ))
         XCTAssertEqual(missing["code"] as? String, "missing_layout")
 
         let created = try await json(WidgetsPlugin.invoke(
             method: "create_widget",
-            payloadJson: #"{"name":"\#(name)","initial_props":{"count":0}}"#
+            payloadJson: #"{"name":"\#(name)","initial_props":{"title":"Initial","count":0}}"#
         ))
         XCTAssertEqual(created["ok"] as? Bool, true)
         XCTAssertTrue(created["data"] is NSNull)
 
+        // Initial props are served immediately before any snapshot or timeline update.
+        let initialSnap = try await json(WidgetsPlugin.invoke(method: "get_snapshot", payloadJson: #"{"name":"\#(name)"}"#))
+        let initialData = try XCTUnwrap(initialSnap["data"] as? [String: Any])
+        XCTAssertEqual(initialData["title"] as? String, "Initial")
+        XCTAssertEqual(number(initialData["count"]), 0)
+
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let futureMs = nowMs + 60_000
         let updated = try await json(WidgetsPlugin.invoke(
             method: "update_timeline",
-            payloadJson: #"{"name":"\#(name)","entries":[{"date":10,"props":{"count":1}},{"date":20,"props":{"count":2}}]}"#
+            payloadJson: #"{"name":"\#(name)","entries":[{"date":\#(nowMs - 1_000),"props":{"title":"Now","count":1}},{"date":\#(futureMs),"props":{"title":"Later","count":2}}]}"#
         ))
         XCTAssertEqual(updated["ok"] as? Bool, true)
 
@@ -34,13 +73,22 @@ final class WidgetsPluginTests: XCTestCase {
         XCTAssertEqual(timeline["ok"] as? Bool, true)
         let entries = try XCTUnwrap(timeline["data"] as? [[String: Any]])
         XCTAssertEqual(entries.count, 2)
-        XCTAssertEqual(number(entries[0]["date"]), 10)
         let props = try XCTUnwrap(entries[1]["props"] as? [String: Any])
         XCTAssertEqual(number(props["count"]), 2)
 
+        // Verify TimelineProvider resolves current + future scheduled entries.
+        let resolved = WidgetsStore.resolvedTimelineEntries(
+            for: name,
+            defaultProps: SampleCounterProps(title: "Fallback", count: -1),
+            now: Date(timeIntervalSince1970: TimeInterval(nowMs) / 1000.0)
+        )
+        XCTAssertEqual(resolved.count, 2)
+        XCTAssertEqual(resolved[0].props, SampleCounterProps(title: "Now", count: 1))
+        XCTAssertEqual(resolved[1].props, SampleCounterProps(title: "Later", count: 2))
+
         let snapshot = try await json(WidgetsPlugin.invoke(
             method: "update_snapshot",
-            payloadJson: #"{"name":"\#(name)","props":{"count":5}}"#
+            payloadJson: #"{"name":"\#(name)","props":{"title":"Instant","count":5}}"#
         ))
         XCTAssertEqual(snapshot["ok"] as? Bool, true)
         let after = try await json(WidgetsPlugin.invoke(method: "get_timeline", payloadJson: #"{"name":"\#(name)"}"#))
@@ -51,12 +99,59 @@ final class WidgetsPluginTests: XCTestCase {
 
         let reloaded = try await json(WidgetsPlugin.invoke(method: "reload", payloadJson: #"{"name":"\#(name)"}"#))
         XCTAssertEqual(reloaded["ok"] as? Bool, true)
+        let reloadedAll = try await json(WidgetsPlugin.invoke(method: "reload_all", payloadJson: "{}"))
+        XCTAssertEqual(reloadedAll["ok"] as? Bool, true)
 
         let configured = try await json(WidgetsPlugin.invoke(
             method: "set_configuration_parameter_enum",
             payloadJson: #"{"name":"\#(name)","parameter_name":"city","options":[{"name":"San Francisco","value":"sf","subtitle":"CA"}]}"#
         ))
         XCTAssertEqual(configured["ok"] as? Bool, true)
+        XCTAssertEqual(WidgetsStore.configurationOptions(name, parameter: "city").count, 1)
+    }
+
+    func testInteractiveIntentUpdatesPropsAndQueuesInteractionEvents() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("geeknative-widgets-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        WidgetsStore.setContainerOverrideURL(dir)
+
+        let directory = try await json(WidgetsPlugin.invoke(method: "widgets_directory", payloadJson: "{}"))
+        XCTAssertEqual(directory["ok"] as? Bool, true)
+        XCTAssertTrue((directory["data"] as? String)?.hasPrefix("file://") == true)
+
+        let name = freshName("Interactive")
+        _ = try await json(WidgetsPlugin.invoke(
+            method: "create_widget",
+            payloadJson: #"{"name":"\#(name)","initial_props":{"title":"Tap test","count":2,"active":false}}"#
+        ))
+
+        // Simulate tapping an interactive +1 button on the Home Screen widget via AppIntent.
+        let incIntent = GeeknativeWidgetActionIntent(
+            widgetName: name,
+            target: "increment",
+            patchPropsJson: #"{"$inc":{"count":1},"$toggle":["active"]}"#
+        )
+        _ = try await incIntent.perform()
+
+        let snapAfterTap = try await json(WidgetsPlugin.invoke(method: "get_snapshot", payloadJson: #"{"name":"\#(name)"}"#))
+        let snapProps = try XCTUnwrap(snapAfterTap["data"] as? [String: Any])
+        XCTAssertEqual(number(snapProps["count"]), 3)
+        XCTAssertEqual(snapProps["active"] as? Bool, true)
+
+        let eventsBody = try await json(WidgetsPlugin.invoke(method: "take_user_interactions", payloadJson: "{}"))
+        let events = try XCTUnwrap(eventsBody["data"] as? [[String: Any]])
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0]["source"] as? String, name)
+        XCTAssertEqual(events[0]["target"] as? String, "increment")
+        let eventProps = try XCTUnwrap(events[0]["props"] as? [String: Any])
+        XCTAssertEqual(number(eventProps["count"]), 3)
+
+        // Subsequent drain returns empty.
+        let drained = try await json(WidgetsPlugin.invoke(method: "take_user_interactions", payloadJson: "{}"))
+        XCTAssertEqual((drained["data"] as? [[String: Any]])?.count, 0)
+
+        // Compile-check GeeknativeHomeWidget conformance.
+        _ = await MainActor.run { SampleHomeWidget() }
     }
 
     func testBadTimelinePayload() async throws {
@@ -73,6 +168,17 @@ final class WidgetsPluginTests: XCTestCase {
         let body = try await json(WidgetsPlugin.invoke(method: "widgets_directory", payloadJson: "{}"))
         XCTAssertEqual(body["ok"] as? Bool, true)
         XCTAssertTrue(body["data"] is NSNull)
+
+        let pinSupported = try await json(WidgetsPlugin.invoke(method: "is_pin_widget_supported", payloadJson: "{}"))
+        XCTAssertEqual(pinSupported["ok"] as? Bool, true)
+        XCTAssertEqual(pinSupported["data"] as? Bool, false)
+
+        let pinReq = try await json(WidgetsPlugin.invoke(method: "request_pin_widget", payloadJson: #"{"name":"Counter"}"#))
+        XCTAssertEqual(pinReq["code"] as? String, "unavailable")
+
+        let placed = try await json(WidgetsPlugin.invoke(method: "get_placed_widgets", payloadJson: "{}"))
+        XCTAssertEqual(placed["ok"] as? Bool, true)
+        XCTAssertNotNil(placed["data"] as? [Any])
     }
 
     func testLiveActivitiesReportARealResult() async throws {

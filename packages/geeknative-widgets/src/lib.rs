@@ -2,7 +2,7 @@
 //!
 //! These functions run in the app's `logic` crate. Cargo links this crate into `liblogic`.
 //! The device call goes through `geeknative-sdk-core`, which the app and this crate both depend on.
-//! This mirrors expo-widgets.
+//! Native widget UIs render with SwiftUI + WidgetKit on iOS and Jetpack Glance Compose App Widgets on Android.
 
 use geeknative_sdk_core::{invoke, PluginError};
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,27 @@ pub struct ConfigurationOption {
     pub value: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
+}
+
+/// One widget instance currently placed on the user's Home Screen or Lock Screen.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacedWidget {
+    pub name: String,
+    pub family: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widget_id: Option<i32>,
+}
+
+/// An interaction recorded when the user taps an interactive control inside a widget or custom notification.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UserInteractionEvent {
+    pub source: String,
+    pub target: String,
+    pub timestamp: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notification_id: Option<String>,
 }
 
 /// How soon the system removes an ended Live Activity.
@@ -75,6 +96,12 @@ pub struct CustomNotification {
 #[derive(Serialize)]
 struct NamePayload<'a> {
     name: &'a str,
+}
+
+#[derive(Serialize)]
+struct OptionalNamePayload<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -160,32 +187,66 @@ struct UpdateNotification<'a> {
     options: Option<&'a NotificationOptions>,
 }
 
-/// Registers widget `name` and optional `initial_props`.
+/// Registers widget `name` and optional `initial_props` in the shared widget store.
 pub async fn create_widget(name: &str, initial_props: Option<&Value>) -> Result<(), PluginError> {
     invoke("widgets", "create_widget", &CreateWidget { name, initial_props }).await
 }
 
-/// Reloads the widget `name` so the system redraws it.
+/// Reloads widget `name` so the system redraws it immediately.
 pub async fn reload(name: &str) -> Result<(), PluginError> {
     invoke("widgets", "reload", &NamePayload { name }).await
 }
 
-/// Shows `props` immediately. On iOS this is a one-entry timeline and needs `create_widget` first.
+/// Reloads every widget owned by this application.
+pub async fn reload_all() -> Result<(), PluginError> {
+    invoke("widgets", "reload_all", &serde_json::json!({})).await
+}
+
+/// Shows `props` immediately and reloads the widget. Needs `create_widget` first.
 pub async fn update_snapshot(name: &str, props: &Value) -> Result<(), PluginError> {
     invoke("widgets", "update_snapshot", &SnapshotPayload { name, props }).await
 }
 
-/// Schedules `entries` and reloads the widget. Android and web return `unavailable`.
+/// Reads the currently active props for widget `name` (active timeline entry, snapshot, or `initial_props`),
+/// including updates made directly by interactive buttons/toggles on the Home Screen widget.
+pub async fn get_snapshot(name: &str) -> Result<Option<Value>, PluginError> {
+    invoke("widgets", "get_snapshot", &NamePayload { name }).await
+}
+
+/// Schedules `entries` and reloads the widget on iOS (WidgetKit timeline) and Android (scheduled AppWidget timeline).
+/// Web returns `unavailable`.
 pub async fn update_timeline(name: &str, entries: &[TimelineEntry]) -> Result<(), PluginError> {
     invoke("widgets", "update_timeline", &TimelinePayload { name, entries }).await
 }
 
-/// Timeline entries for `name`, including past and future ones. Android and web return `unavailable`.
+/// Timeline entries scheduled for `name`, including past and future ones. Web returns `unavailable`.
 pub async fn get_timeline(name: &str) -> Result<Vec<TimelineEntry>, PluginError> {
     invoke("widgets", "get_timeline", &NamePayload { name }).await
 }
 
-/// Replaces runtime enum options for `parameter_name`. Omit `options` to clear them. Android and web return `unavailable`.
+/// Widgets currently placed on the user's Home Screen or Lock Screen. Pass `Some(name)` to filter to one kind.
+pub async fn get_placed_widgets(name: Option<&str>) -> Result<Vec<PlacedWidget>, PluginError> {
+    invoke("widgets", "get_placed_widgets", &OptionalNamePayload { name }).await
+}
+
+/// Whether the current launcher supports requesting to pin a widget from inside the app (Android 8.0+).
+/// Returns `false` on iOS (where widgets are added from the native Home Screen picker).
+pub async fn is_pin_widget_supported() -> Result<bool, PluginError> {
+    invoke("widgets", "is_pin_widget_supported", &serde_json::json!({})).await
+}
+
+/// Asks the system launcher to present its "Add to Home Screen" pin sheet for widget `name` on Android.
+/// Returns `unavailable` on iOS and web.
+pub async fn request_pin_widget(name: &str) -> Result<bool, PluginError> {
+    invoke("widgets", "request_pin_widget", &NamePayload { name }).await
+}
+
+/// Drains and returns user interactions triggered by interactive controls on widgets or custom notifications.
+pub async fn take_user_interactions() -> Result<Vec<UserInteractionEvent>, PluginError> {
+    invoke("widgets", "take_user_interactions", &serde_json::json!({})).await
+}
+
+/// Replaces runtime enum options for `parameter_name`. Omit `options` to clear them.
 pub async fn set_configuration_parameter_enum(
     name: &str,
     parameter_name: &str,
@@ -199,7 +260,7 @@ pub async fn set_configuration_parameter_enum(
     .await
 }
 
-/// Shared `file://` directory for widget images, or null when no app group is configured.
+/// Shared `file://` directory for widget images, or null when no app group is configured on iOS.
 pub async fn widgets_directory() -> Result<Option<String>, PluginError> {
     invoke("widgets", "widgets_directory", &serde_json::json!({})).await
 }
@@ -347,6 +408,58 @@ mod tests {
         )
         .await
         .unwrap();
+    }
+
+    #[tokio::test]
+    async fn snapshot_interactions_and_placement_round_trip() {
+        let _guard = Guard::install();
+        install_mock_plugin("widgets", |method, payload| {
+            let body: Value = serde_json::from_str(payload).unwrap();
+            match method {
+                "get_snapshot" => {
+                    assert_eq!(body["name"], "Counter");
+                    Ok(json!({ "count": 4 }))
+                }
+                "take_user_interactions" => Ok(json!([
+                    {
+                        "source": "Counter",
+                        "target": "increment",
+                        "timestamp": 1_700_000_000_500i64,
+                        "props": { "count": 4 }
+                    }
+                ])),
+                "get_placed_widgets" => {
+                    assert_eq!(body["name"], "Counter");
+                    Ok(json!([
+                        { "name": "Counter", "family": "systemSmall" }
+                    ]))
+                }
+                "is_pin_widget_supported" => Ok(json!(true)),
+                "request_pin_widget" => {
+                    assert_eq!(body["name"], "Counter");
+                    Ok(json!(true))
+                }
+                "reload_all" => Ok(json!(null)),
+                other => panic!("unexpected method {other}"),
+            }
+        });
+
+        let snap = get_snapshot("Counter").await.unwrap().unwrap();
+        assert_eq!(snap["count"], 4);
+
+        let interactions = take_user_interactions().await.unwrap();
+        assert_eq!(interactions.len(), 1);
+        assert_eq!(interactions[0].source, "Counter");
+        assert_eq!(interactions[0].target, "increment");
+        assert_eq!(interactions[0].props.as_ref().unwrap()["count"], 4);
+
+        let placed = get_placed_widgets(Some("Counter")).await.unwrap();
+        assert_eq!(placed.len(), 1);
+        assert_eq!(placed[0].family, "systemSmall");
+
+        assert!(is_pin_widget_supported().await.unwrap());
+        assert!(request_pin_widget("Counter").await.unwrap());
+        reload_all().await.unwrap();
     }
 
     #[tokio::test]

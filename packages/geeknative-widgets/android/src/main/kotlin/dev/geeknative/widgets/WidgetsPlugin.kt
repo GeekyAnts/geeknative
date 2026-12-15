@@ -5,9 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -18,23 +16,30 @@ import java.util.UUID
 
 /**
  * Host plugin for `geeknative_widgets`. One `invoke` entry, same JSON envelope as a native module.
- * This mirrors expo-widgets: snapshots and custom notifications on Android, and `unavailable` for iOS-only calls.
+ * Supports Jetpack Glance App Widgets, snapshots, scheduled timelines, interactive widget actions,
+ * placed-widget inspection, in-app widget pinning, and custom notifications on Android.
  */
 object WidgetsPlugin {
-    const val PREFS = "dev.geeknative.widgets"
+    const val PREFS = WidgetsStore.PREFS
     private const val DEFAULT_CHANNEL = "expo_widgets_notifications"
     private val IDENTIFIER = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
     private val COLOR = Regex("^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
 
-    @Suppress("UNUSED_PARAMETER")
     suspend fun invoke(context: Context, method: String, payloadJson: String): String {
         return try {
             when (method) {
                 "create_widget" -> createWidget(context, payloadJson)
                 "reload" -> reload(context, payloadJson)
+                "reload_all" -> reloadAll(context)
                 "update_snapshot" -> updateSnapshot(context, payloadJson)
-                "update_timeline", "get_timeline" -> err("unavailable", "Widget timelines are not available on Android")
-                "set_configuration_parameter_enum" -> err("unavailable", "Widget configuration is not available on Android")
+                "get_snapshot" -> getSnapshot(context, payloadJson)
+                "update_timeline" -> updateTimeline(context, payloadJson)
+                "get_timeline" -> getTimeline(context, payloadJson)
+                "get_placed_widgets" -> getPlacedWidgets(context, payloadJson)
+                "is_pin_widget_supported" -> isPinWidgetSupported(context)
+                "request_pin_widget" -> requestPinWidget(context, payloadJson)
+                "take_user_interactions" -> ok(WidgetsStore.takeInteractions(context))
+                "set_configuration_parameter_enum" -> setConfigurationParameterEnum(context, payloadJson)
                 "widgets_directory" -> widgetsDirectory(context)
                 "create_live_activity", "are_activities_enabled", "start", "get_instances", "update", "end", "get_id", "get_push_token" ->
                     err("unavailable", "Live Activities are not available on Android")
@@ -61,48 +66,124 @@ object WidgetsPlugin {
             ObjectField.Missing -> null
             is ObjectField.Value -> field.json
         }
-        prefs(context).edit().putBoolean(widget(name, "registered"), true).apply {
-            if (props == null) remove(widget(name, "initial_props"))
-            else putString(widget(name, "initial_props"), props.toString())
-        }.commit()
+        WidgetsStore.registerWidget(context, name, props)
         return ok(null)
     }
 
-    private fun reload(context: Context, raw: String): String {
+    private suspend fun reload(context: Context, raw: String): String {
         val body = parse(raw) ?: return invalidObject()
         val name = identifier(body, "name") ?: return invalidName()
-        if (name.isEmpty()) return invalidName()
-        val manager = AppWidgetManager.getInstance(context)
-        val query = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-        val receivers = if (Build.VERSION.SDK_INT >= 33) {
-            context.packageManager.queryBroadcastReceivers(
-                query,
-                PackageManager.ResolveInfoFlags.of(PackageManager.GET_META_DATA.toLong()),
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.queryBroadcastReceivers(query, PackageManager.GET_META_DATA)
-        }
-        for (info in receivers) {
-            val activity = info.activityInfo ?: continue
-            if (activity.packageName != context.packageName) continue
-            val component = ComponentName(activity.packageName, activity.name)
-            val ids = manager.getAppWidgetIds(component)
-            if (ids.isEmpty()) continue
-            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-            }
-            context.sendBroadcast(intent)
-        }
+        GeeknativeWidgetRegistry.refreshWidget(context, name)
         return ok(null)
     }
 
-    private fun updateSnapshot(context: Context, raw: String): String {
+    private suspend fun reloadAll(context: Context): String {
+        GeeknativeWidgetRegistry.refreshAll(context)
+        return ok(null)
+    }
+
+    private suspend fun updateSnapshot(context: Context, raw: String): String {
         val body = parse(raw) ?: return invalidObject()
         val name = identifier(body, "name") ?: return invalidName()
         val props = body.optJSONObject("props") ?: return propsError("props")
-        prefs(context).edit().putString(widget(name, "snapshot"), props.toString()).commit()
-        reload(context, JSONObject().put("name", name).toString())
+        if (!WidgetsStore.isWidgetRegistered(context, name)) {
+            return missingWidget()
+        }
+        WidgetsStore.storeSnapshot(context, name, props)
+        GeeknativeWidgetRegistry.refreshWidget(context, name)
+        return ok(null)
+    }
+
+    private fun getSnapshot(context: Context, raw: String): String {
+        val body = parse(raw) ?: return invalidObject()
+        val name = identifier(body, "name") ?: return invalidName()
+        return ok(WidgetsStore.effectiveProps(context, name))
+    }
+
+    private suspend fun updateTimeline(context: Context, raw: String): String {
+        val body = parse(raw) ?: return invalidObject()
+        val name = identifier(body, "name") ?: return invalidName()
+        val entries = parseTimelineEntries(body)
+            ?: return err("invalid_payload", "entries must be an array of { date, props }")
+        if (!WidgetsStore.isWidgetRegistered(context, name)) {
+            return missingWidget()
+        }
+        WidgetsStore.storeTimeline(context, name, entries)
+        GeeknativeWidgetRegistry.refreshWidget(context, name)
+        return ok(null)
+    }
+
+    private fun getTimeline(context: Context, raw: String): String {
+        val body = parse(raw) ?: return invalidObject()
+        val name = identifier(body, "name") ?: return invalidName()
+        return ok(WidgetsStore.timeline(context, name))
+    }
+
+    private fun getPlacedWidgets(context: Context, raw: String): String {
+        val body = parse(raw) ?: return invalidObject()
+        val filterName: String? = if (!body.has("name") || body.isNull("name")) {
+            null
+        } else {
+            identifier(body, "name") ?: return invalidName()
+        }
+        val manager = AppWidgetManager.getInstance(context)
+        val rows = JSONArray()
+        for ((widgetName, component) in GeeknativeWidgetRegistry.findAllWidgetComponents(context)) {
+            if (filterName != null && widgetName != filterName) continue
+            val ids = runCatching { manager.getAppWidgetIds(component) }.getOrDefault(IntArray(0))
+            for (id in ids) {
+                val options = runCatching { manager.getAppWidgetOptions(id) }.getOrNull()
+                val minWidth = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+                val minHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+                val family = GeeknativeWidgetEnvironment.classifyFamily(minWidth, minHeight)
+                rows.put(
+                    JSONObject()
+                        .put("name", widgetName)
+                        .put("family", family)
+                        .put("widget_id", id),
+                )
+            }
+        }
+        return ok(rows)
+    }
+
+    private fun isPinWidgetSupported(context: Context): String {
+        val supported = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported }.getOrDefault(false)
+        } else {
+            false
+        }
+        return ok(supported)
+    }
+
+    private fun requestPinWidget(context: Context, raw: String): String {
+        val body = parse(raw) ?: return invalidObject()
+        val name = identifier(body, "name") ?: return invalidName()
+        val component = GeeknativeWidgetRegistry.findWidgetComponent(context, name)
+            ?: return err("missing_layout", "No AppWidgetProvider receiver registered in AndroidManifest.xml for widget '$name'")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return ok(false)
+        }
+        val manager = AppWidgetManager.getInstance(context)
+        if (!manager.isRequestPinAppWidgetSupported) {
+            return ok(false)
+        }
+        val accepted = manager.requestPinAppWidget(component, null, null)
+        return ok(accepted)
+    }
+
+    private suspend fun setConfigurationParameterEnum(context: Context, raw: String): String {
+        val body = parse(raw) ?: return invalidObject()
+        val name = identifier(body, "name") ?: return invalidName()
+        val parameter = requiredText(body, "parameter_name")
+            ?: return err("invalid_payload", "parameter_name is required")
+        val options: JSONArray? = if (!body.has("options") || body.isNull("options")) {
+            null
+        } else {
+            parseConfigOptions(body) ?: return err("invalid_payload", "options must be an array of { name, value }")
+        }
+        WidgetsStore.setConfigurationOptions(context, name, parameter, options)
+        GeeknativeWidgetRegistry.refreshWidget(context, name)
         return ok(null)
     }
 
@@ -110,6 +191,30 @@ object WidgetsPlugin {
         val dir = File(context.filesDir, "widgets")
         if (!dir.isDirectory && !dir.mkdirs()) return err("unavailable", "Could not create the widgets directory")
         return ok(dir.toURI().toString())
+    }
+
+    internal fun handleNotificationInteraction(
+        context: Context,
+        factoryName: String,
+        notificationId: String,
+        target: String,
+        nextProps: JSONObject?,
+        patchProps: JSONObject?,
+    ) {
+        val stored = readItem(context, notificationId) ?: return
+        if (stored.name != factoryName) return
+        val updatedProps = WidgetsStore.applyInteraction(
+            context = context,
+            source = factoryName,
+            target = target,
+            nextProps = nextProps,
+            patchProps = patchProps,
+            basePropsOverride = stored.props,
+            notificationId = notificationId,
+        )
+        val updatedStored = stored.copy(props = updatedProps)
+        publish(context, updatedStored)
+        writeItem(context, updatedStored)
     }
 
     private fun createNotification(context: Context, raw: String): String {
@@ -277,6 +382,16 @@ object WidgetsPlugin {
         builder.setAutoCancel(stored.autoCancel)
         if (stored.alertOnlyOnce) builder.setOnlyAlertOnce(true)
         if (stored.timeoutAfter != null) builder.setTimeoutAfter(stored.timeoutAfter)
+
+        val customViews = GeeknativeCustomNotifications.buildViews(context, stored.name, stored.id, stored.props)
+        if (customViews != null) {
+            builder.setCustomContentView(customViews.first)
+            if (customViews.second != null) {
+                builder.setCustomBigContentView(customViews.second)
+            }
+            builder.setStyle(Notification.DecoratedCustomViewStyle())
+        }
+
         if (stored.url != null) {
             val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             if (launch != null) {
@@ -290,7 +405,7 @@ object WidgetsPlugin {
     }
 
     private fun resolve(
-        context: Context,
+        @Suppress("UNUSED_PARAMETER") context: Context,
         name: String,
         id: String,
         props: JSONObject,
@@ -398,7 +513,6 @@ object WidgetsPlugin {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun widget(name: String, field: String) = "widget.$name.$field"
     private fun itemKey(id: String) = "notification.item.$id"
     private fun idsKey(name: String) = "notification.ids.$name"
 
@@ -425,6 +539,38 @@ object WidgetsPlugin {
     private fun objectField(body: JSONObject, key: String): ObjectField {
         if (!body.has(key) || body.isNull(key)) return ObjectField.Missing
         return body.optJSONObject(key)?.let { ObjectField.Value(it) } ?: ObjectField.Invalid
+    }
+
+    private fun parseTimelineEntries(body: JSONObject): List<Pair<Long, JSONObject>>? {
+        if (!body.has("entries") || body.isNull("entries")) return null
+        val rows = body.optJSONArray("entries") ?: return null
+        val parsed = ArrayList<Pair<Long, JSONObject>>(rows.length())
+        for (index in 0 until rows.length()) {
+            val entry = rows.optJSONObject(index) ?: return null
+            if (!entry.has("date") || entry.isNull("date")) return null
+            val rawDate = entry.get("date")
+            if (rawDate !is Number) return null
+            val props = entry.optJSONObject("props") ?: return null
+            parsed.add(rawDate.toLong() to props)
+        }
+        return parsed
+    }
+
+    private fun parseConfigOptions(body: JSONObject): JSONArray? {
+        val rows = body.optJSONArray("options") ?: return null
+        val clean = JSONArray()
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: return null
+            val name = row.opt("name") as? String ?: return null
+            val choice = row.opt("value") as? String ?: return null
+            val item = JSONObject().put("name", name).put("value", choice)
+            if (row.has("subtitle") && !row.isNull("subtitle")) {
+                val subtitle = row.opt("subtitle") as? String ?: return null
+                item.put("subtitle", subtitle)
+            }
+            clean.put(item)
+        }
+        return clean
     }
 
     private fun stringList(array: JSONArray): List<String> {
@@ -454,6 +600,7 @@ object WidgetsPlugin {
     private fun invalidObject() = err("invalid_payload", "payload is not a JSON object")
     private fun invalidName() = err("invalid_payload", "name must be a widget identifier")
     private fun propsError(field: String) = err("invalid_payload", "$field must be an object")
+    private fun missingWidget() = err("missing_layout", "update needs create_widget first")
 
     private fun ok(value: Any?): String = JSONObject().put("ok", true).put("data", value ?: JSONObject.NULL).toString()
 

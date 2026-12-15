@@ -448,7 +448,13 @@ ${copy}
 
 /** @param {StoreModel} store */
 function typescriptStore(store) {
-  const valueImports = [...new Set([store.store, store.load, ...store.actions.map((action) => action.factory)])].sort()
+  const unitEffects = store.effects.length > 0 && store.effects.every((effect) => effect.fields.length === 0)
+  const valueImports = [...new Set([
+    store.store,
+    store.load,
+    ...store.actions.map((action) => action.factory),
+    ...(unitEffects ? [store.effect] : []),
+  ])].sort()
   const typeOnly = [
     ...new Set([
       store.action,
@@ -487,6 +493,12 @@ function typescriptStore(store) {
   const ctorPass = store.inputs.map((input) => input.camel).join(', ')
   const arms = store.effects
     .map((effect) => {
+      if (unitEffects) {
+        return `      case ${store.effect}.${effect.variant}: {
+        await repository.${effect.method}()
+        break
+      }`
+      }
       const locals = effect.fields
         .map((field) => `        const ${field.camel} = effect.${field.camel}\n        if (${field.camel} == null) throw new Error('${store.effect}.${effect.variant} is missing ${field.camel}')`)
         .join('\n')
@@ -526,19 +538,27 @@ ${locals}
     .map((action) => {
       const params = action.fields.map((field) => `${field.camel}: ${typeName(field.ty, 'ts')}`).join(', ')
       const call = action.fields.map((field) => field.camel).join(', ')
+      const clientArg = store.inputs.length ? 'queryClient, ' : ''
       return `    ${action.method}: (${params}) => {
       const action = ${action.factory}(${call})
       const current = handle.current
-      if (!current) return perform${store.feature}Action(queryClient, repository, action)
-      return performEffects(queryClient, repository, current.dispatch(action))
+      if (!current) return perform${store.feature}Action(${clientArg}repository, action)
+      return performEffects(${clientArg}repository, current.dispatch(action))
     },`
     })
     .join('\n')
   const returned = store.fields.map((field) => `    ${field.camel},`).join('\n')
   const readInputs = store.inputs.map((input) => `await repository.${input.getter}()`).join(', ')
-  return `import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useRouteContext } from '@tanstack/react-router'
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+  const queryImport = store.inputs.length
+    ? `import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'\n`
+    : ''
+  const effectSwitch = unitEffects ? 'effect' : 'effect.tag'
+  const effectDetail = unitEffects ? 'String(effect)' : 'effect.tag'
+  const clientParam = store.inputs.length ? 'queryClient: QueryClient, ' : ''
+  const clientArg = store.inputs.length ? 'queryClient, ' : ''
+  const queryClientLine = store.inputs.length ? '  const queryClient = useQueryClient()\n' : ''
+  return `${queryImport}import { useRouteContext } from '@tanstack/react-router'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ${typeImports.join(', ')} } from '#/generated/logic/logic'
 import { useHydrated } from '#/generated/hydrated'
 
@@ -579,23 +599,23 @@ ${publish}
   }
 }
 
-async function performEffects(queryClient: QueryClient, repository: ${store.feature}Repository, effects: ${store.effect}[]) {
+async function performEffects(${clientParam}repository: ${store.feature}Repository, effects: ${store.effect}[]) {
   for (const effect of effects) {
-    switch (effect.tag) {
+    switch (${effectSwitch}) {
 ${arms}
       default:
-        throw new Error(\`Unhandled ${store.camelFeature} effect: \${effect.tag}\`)
+        throw new Error(\`Unhandled ${store.camelFeature} effect: \${${effectDetail}}\`)
     }
   }
 ${refresh}
 }
 
 /** Runs one action outside the screen, for tests and for a hook that has no store yet. */
-export async function perform${store.feature}Action(queryClient: QueryClient, repository: ${store.feature}Repository, action: ${store.action}) {
+export async function perform${store.feature}Action(${clientParam}repository: ${store.feature}Repository, action: ${store.action}) {
   const store = new ${store.store}(${readInputs})
   const effects = store.dispatch(action)
   store.free()
-  await performEffects(queryClient, repository, effects)
+  await performEffects(${clientArg}repository, effects)
 }
 
 const subscribeToNothing = () => () => {}
@@ -604,15 +624,25 @@ const subscribeToNothing = () => () => {}
 export function use${store.feature}ViewModel() {
   const { container } = useRouteContext({ from: '__root__' })
   const repository = container.${store.camelFeature}Repository
-  const queryClient = useQueryClient()
-${queryHooks}
+${queryClientLine}${queryHooks}
   const hydrated = useHydrated()
   // The server has no storage. The store is created only after hydration, from the stored input.
   const ready = ${readyTerms.join(' && ')}
   const handle = useRef<${store.feature}Handle | null>(null)
-  if (ready && handle.current == null) {
-    handle.current = create${store.feature}Handle(${createArgs})
-  }
+  // Development remounts effects. The store is created in the effect so that replay
+  // frees the first store and installs a live one before the screen reads it.
+  const [generation, setGeneration] = useState(0)
+
+  useEffect(() => {
+    if (!ready || handle.current != null) return
+    const store = create${store.feature}Handle(${createArgs})
+    handle.current = store
+    setGeneration((value) => value + 1)
+    return () => {
+      store.free()
+      if (handle.current === store) handle.current = null
+    }
+  }, [ready${store.inputs.map((input) => `, ${input.camel}Query.data`).join('')}])
 
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
@@ -620,17 +650,10 @@ ${queryHooks}
       if (!current) return subscribeToNothing()
       return current.subscribe(onStoreChange)
     },
-    [ready],
+    [generation],
   )
 
 ${subscriptions}
-
-  useEffect(() => {
-    return () => {
-      handle.current?.free()
-      handle.current = null
-    }
-  }, [])
 
   return {
 ${returned}
@@ -651,7 +674,3 @@ export function useHydrated() {
 }
 `
 }
-
-// queryRefs is unused if I left it. Remove it - I assigned queryRefs but didn't use it.
-// I'll check the file... I declared queryRefs and never used it. ESLint might fail on unused vars.
-// The project uses // @ts-check not eslint necessarily. npm test might not lint unused. I'll remove queryRefs to be clean.

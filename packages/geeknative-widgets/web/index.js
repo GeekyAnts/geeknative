@@ -1,7 +1,7 @@
 /**
  * Host plugin for `geeknative_widgets`. One function, same JSON envelope as a native module.
  * Safe to call during server rendering: there is no widget surface, so every call returns an error.
- * This mirrors expo-widgets. A browser cannot show a home screen widget, Live Activity, or custom notification.
+ * A browser cannot show a device home screen widget, Live Activity, or native custom notification.
  * @param {string} method
  * @param {string} _payloadJson
  * @returns {Promise<string>}
@@ -18,9 +18,15 @@ export async function widgetsPlugin(method, _payloadJson) {
 const METHODS = new Set([
   'create_widget',
   'reload',
+  'reload_all',
   'update_snapshot',
+  'get_snapshot',
   'update_timeline',
   'get_timeline',
+  'get_placed_widgets',
+  'is_pin_widget_supported',
+  'request_pin_widget',
+  'take_user_interactions',
   'set_configuration_parameter_enum',
   'widgets_directory',
   'create_live_activity',

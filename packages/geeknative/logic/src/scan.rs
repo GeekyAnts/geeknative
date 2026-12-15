@@ -402,7 +402,13 @@ fn lower_method(method: &syn::ImplItemFn, object: &str, known: Known) -> anyhow:
             }
             MethodKind::Constructor
         }
-        None => anyhow::bail!("{}: a store method needs self or arguments", method.sig.ident),
+        None => {
+            if method.sig.ident == "new" {
+                MethodKind::Constructor
+            } else {
+                anyhow::bail!("{}: a store method needs self or arguments", method.sig.ident)
+            }
+        }
     };
     let typed_inputs: Vec<&syn::FnArg> = if kind == MethodKind::Constructor {
         method.sig.inputs.iter().collect()

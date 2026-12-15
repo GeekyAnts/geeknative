@@ -4,9 +4,12 @@ import path from 'node:path'
 import { readApp } from '../codegen/app.js'
 import { generateAll, staleFiles } from '../codegen/index.js'
 import { LEGACY_APP_ICON } from '../codegen/assets.js'
+import { readInstalledPackages } from '../codegen/packages.js'
+import { readWidgets, syncWidgetProjectTargets } from '../codegen/widgets.js'
 import { writeIfChanged } from '../lib/fsutil.js'
 import { CliError, log } from '../lib/log.js'
 import { orchestrate } from '../logic/orchestrate.js'
+import { renderPackageSwift } from './add-package.js'
 
 /**
  * Regenerates platform code from contracts/ and, when logic/ is present, the shared Rust crate.
@@ -19,8 +22,14 @@ import { orchestrate } from '../logic/orchestrate.js'
  */
 export function gen(root, { check = false, quiet = false, platforms = [] } = {}) {
   const { outputs, warnings, assetWarnings } = generateAll(root)
+  const app = readApp(root)
+  const packages = readInstalledPackages(root)
+  const widgets = readWidgets(root, app)
   const contracts = apply(root, outputs, { check })
-  if (check && contracts.changed.length) failOutOfDate(contracts.changed)
+  const projectSync = syncWidgetProjectTargets(root, widgets, app, packages, { check, renderPackageSwift })
+  if (check && (contracts.changed.length || projectSync.changed.length)) {
+    failOutOfDate([...contracts.changed, ...projectSync.changed])
+  }
 
   const logic = orchestrate(root, { platforms, quiet, check })
   const bindings = apply(root, logic.sources, { check })
@@ -57,7 +66,7 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
   if (!quiet) {
     for (const warning of warnings) log.warn('secrets', warning)
     for (const warning of assetWarnings) log.warn('assets', warning)
-    const changed = check ? [] : [...contracts.changed, ...bindings.changed]
+    const changed = check ? [] : [...contracts.changed, ...projectSync.changed, ...bindings.changed]
     if (check) log.ok('contracts', 'valid, generated files up to date')
     else if (changed.length || removed.length) {
       log.ok('gen', `${changed.length} file${changed.length === 1 ? '' : 's'} updated${removed.length ? `, ${removed.length} removed` : ''}`)
@@ -68,7 +77,7 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
       for (const file of logic.binaries) log.detail(file)
     }
   }
-  return { changed: check ? [] : [...contracts.changed, ...bindings.changed], removed: check ? [] : removed }
+  return { changed: check ? [] : [...contracts.changed, ...projectSync.changed, ...bindings.changed], removed: check ? [] : removed }
 }
 
 /**

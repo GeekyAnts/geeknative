@@ -223,6 +223,10 @@ export function linkPackages(root, packages, platforms, { install = true, quiet 
     mkdirSync(path.join(dir, 'Sources', 'GeeknativePackages'), { recursive: true })
     writeFileSync(path.join(dir, 'Package.swift'), renderPackageSwift(packages))
     writeFileSync(path.join(dir, 'Sources', 'GeeknativePackages', 'Exports.swift'), renderPackageExports(packages))
+    if (packages.some((item) => item.id === 'widgets')) {
+      mkdirSync(path.join(dir, 'Sources', 'GeeknativeWidgetsKit'), { recursive: true })
+      writeFileSync(path.join(dir, 'Sources', 'GeeknativeWidgetsKit', 'Exports.swift'), '@_exported import GeeknativeWidgets\n')
+    }
   }
 }
 
@@ -293,6 +297,12 @@ export function renderPackageSwift(packages) {
       return `                .product(name: ${JSON.stringify(pkg.ios.product)}, package: ${JSON.stringify(packageName)}),`
     })
     .join('\n')
+  const widgetsPkg = packages.find((pkg) => pkg.id === 'widgets')
+  const widgetsPackageName = widgetsPkg ? (widgetsPkg.local?.package ? widgetsPkg.rust.crate : spmName(widgetsPkg.ios.url)) : null
+  const extraProduct = widgetsPkg ? `\n        .library(name: "GeeknativeWidgetsKit", targets: ["GeeknativeWidgetsKit"]),` : ''
+  const extraTarget = widgetsPkg
+    ? `\n        .target(\n            name: "GeeknativeWidgetsKit",\n            dependencies: [\n                .product(name: ${JSON.stringify(widgetsPkg.ios.product)}, package: ${JSON.stringify(widgetsPackageName)}),\n            ]\n        ),`
+    : ''
   return `// swift-tools-version: 5.9
 import PackageDescription
 
@@ -301,7 +311,7 @@ let package = Package(
     name: "GeeknativePackages",
     platforms: [.iOS(.v17)],
     products: [
-        .library(name: "GeeknativePackages", targets: ["GeeknativePackages"]),
+        .library(name: "GeeknativePackages", targets: ["GeeknativePackages"]),${extraProduct}
     ],
     dependencies: [
 ${dependencies}
@@ -312,7 +322,7 @@ ${dependencies}
             dependencies: [
 ${products}
             ]
-        ),
+        ),${extraTarget}
     ]
 )
 `
