@@ -228,7 +228,7 @@ function typeName(ty, lang) {
     case 'i32':
       return lang === 'ts' ? 'number' : lang === 'kotlin' ? 'Int' : 'Int32'
     case 'i64':
-      return lang === 'ts' ? 'number' : lang === 'kotlin' ? 'Long' : 'Int64'
+      return lang === 'ts' ? 'bigint' : lang === 'kotlin' ? 'Long' : 'Int64'
     case 'f64':
       return lang === 'ts' ? 'number' : lang === 'kotlin' ? 'Double' : 'Double'
     case 'string':

@@ -158,6 +158,25 @@ export async function hostStorageClear() {
   const store = activeStorage()
   if (typeof store.clear === 'function') await store.clear()
 }
+
+const logicPlugins = new Map()
+
+export function registerLogicPlugin(sdk, plugin) {
+  logicPlugins.set(sdk, plugin)
+}
+
+export async function hostPluginInvoke(sdk, method, payloadJson) {
+  const plugin = logicPlugins.get(sdk)
+  if (!plugin) {
+    return JSON.stringify({
+      ok: false,
+      code: 'not_installed',
+      message: "SDK plugin '" + sdk + "' host is not configured",
+    })
+  }
+  const result = await plugin(method, payloadJson)
+  return typeof result === 'string' ? result : JSON.stringify(result)
+}
 `
 
 const WEB_RUNTIME_DTS = `export interface WebHttpHeader {
@@ -196,6 +215,11 @@ export function hostStorageGet(key: string): Promise<string | null>
 export function hostStorageSet(key: string, value: string): Promise<void>
 export function hostStorageRemove(key: string): Promise<void>
 export function hostStorageClear(): Promise<void>
+export function registerLogicPlugin(
+  sdk: string,
+  plugin: (method: string, payloadJson: string) => Promise<string> | string,
+): void
+export function hostPluginInvoke(sdk: string, method: string, payloadJson: string): Promise<string>
 `
 
 /**
