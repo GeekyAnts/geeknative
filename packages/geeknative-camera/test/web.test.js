@@ -172,6 +172,160 @@ test('a desktop browser takes a still at the camera photo size', async () => {
   })
 })
 
+test('a phone records with the device camera', async () => {
+  /** @type {{ accept: string, capture: string } | undefined} */
+  let input
+  const clip = new Blob([Uint8Array.from([1, 2, 3])], { type: 'video/mp4' })
+  await withHost(() => {
+    globalThis.URL.createObjectURL = () => 'blob:clip'
+    input = installDocument({
+      userAgent: 'Mozilla/5.0 (Linux; Android 14)',
+      onClick(element) {
+        element.files = [clip]
+        element.listeners.change()
+      },
+    })
+  }, async () => {
+    const body = JSON.parse(await cameraPlugin('record_video', '{"facing":"front","max_duration_seconds":8,"quality":"low"}'))
+    assert.equal(body.ok, true)
+    assert.equal(body.data.mime_type, 'video/mp4')
+    assert.equal(body.data.uri, 'blob:clip')
+    assert.equal(input.accept, 'video/*')
+    assert.equal(input.capture, 'user')
+  })
+})
+
+test('a desktop browser records from the webcam until the duration limit', async () => {
+  /** @type {Record<string, unknown> | undefined} */
+  let constraints
+  await withHost(() => {
+    globalThis.window = {
+      matchMedia: () => ({ matches: false }),
+      setTimeout(fn) { fn() },
+    }
+    globalThis.document = {
+      body: {},
+      createElement() {
+        return {
+          play() {},
+          set src(_value) { this.onloadedmetadata?.() },
+        }
+      },
+    }
+    const track = { stop() {}, getSettings: () => ({ width: 1280, height: 720 }) }
+    setNavigator({
+      userAgent: 'Mozilla/5.0 (Macintosh)',
+      maxTouchPoints: 0,
+      mediaDevices: {
+        async getUserMedia(requested) {
+          constraints = requested
+          return { getVideoTracks: () => [track], getTracks: () => [track] }
+        },
+      },
+    })
+    globalThis.MediaRecorder = class {
+      constructor(_stream, options) {
+        this.mimeType = options?.mimeType || 'video/webm'
+        this.state = 'inactive'
+      }
+      start() { this.state = 'recording' }
+      stop() {
+        this.state = 'inactive'
+        this.dispatchEvent({ type: 'dataavailable', data: new Blob([Uint8Array.from([9])], { type: this.mimeType }) })
+        this.dispatchEvent({ type: 'stop' })
+      }
+      addEventListener(name, fn) {
+        this.listeners = this.listeners || {}
+        this.listeners[name] = fn
+      }
+      dispatchEvent(event) {
+        this.listeners?.[event.type]?.(event)
+      }
+      static isTypeSupported(type) { return type === 'video/webm' }
+    }
+    globalThis.URL.createObjectURL = () => 'blob:webcam'
+  }, async () => {
+    const body = JSON.parse(await cameraPlugin('record_video', '{"facing":"back","max_duration_seconds":2,"quality":"high"}'))
+    assert.equal(body.ok, true)
+    assert.equal(body.data.mime_type, 'video/webm')
+    assert.equal(body.data.uri, 'blob:webcam')
+    assert.equal(body.data.duration_ms, 2000)
+    assert.equal(constraints.audio, true)
+    assert.deepEqual(constraints.video.facingMode, { ideal: 'environment' })
+  })
+})
+
+test('a phone scan reads the first barcode from the still', async () => {
+  /** @type {{ formats?: string[] } | undefined} */
+  let constructed
+  await withHost(() => {
+    globalThis.BarcodeDetector = class {
+      constructor(options) { constructed = options }
+      async detect() {
+        return [{ rawValue: 'https://example.test/item', format: 'qr_code' }]
+      }
+    }
+    installDocument({
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+      onClick(element) {
+        element.files = [new Blob([jpegBytes], { type: 'image/jpeg' })]
+        element.listeners.change()
+      },
+    })
+  }, async () => {
+    const body = JSON.parse(await cameraPlugin('scan_barcode', '{"facing":"back","types":["qr"]}'))
+    assert.equal(body.ok, true)
+    assert.equal(body.data.type, 'qr')
+    assert.equal(body.data.value, 'https://example.test/item')
+    assert.deepEqual(constructed.formats, ['qr_code'])
+  })
+})
+
+test('a still with no barcode is not_found', async () => {
+  await withHost(() => {
+    globalThis.BarcodeDetector = class {
+      async detect() { return [] }
+    }
+    installDocument({
+      userAgent: 'Mozilla/5.0 (Linux; Android 14)',
+      onClick(element) {
+        element.files = [new Blob([jpegBytes], { type: 'image/jpeg' })]
+        element.listeners.change()
+      },
+    })
+  }, async () => {
+    const body = JSON.parse(await cameraPlugin('scan_barcode', '{"facing":"back","types":[]}'))
+    assert.equal(body.ok, false)
+    assert.equal(body.code, 'not_found')
+  })
+})
+
+test('a browser without BarcodeDetector cannot scan', async () => {
+  await withHost(() => {
+    delete globalThis.BarcodeDetector
+    globalThis.window = { matchMedia: () => ({ matches: false }) }
+    globalThis.document = { body: {} }
+    setNavigator({ userAgent: 'Mozilla/5.0 (Macintosh)', maxTouchPoints: 0 })
+  }, async () => {
+    const body = JSON.parse(await cameraPlugin('scan_barcode', '{"facing":"back","types":["qr"]}'))
+    assert.equal(body.ok, false)
+    assert.equal(body.code, 'unavailable')
+  })
+})
+
+test('an unknown barcode type is rejected', async () => {
+  await withHost(() => {
+    globalThis.BarcodeDetector = class { async detect() { return [] } }
+    globalThis.window = { matchMedia: () => ({ matches: false }) }
+    globalThis.document = { body: {} }
+    setNavigator({ userAgent: 'Mozilla/5.0 (Macintosh)', maxTouchPoints: 0 })
+  }, async () => {
+    const body = JSON.parse(await cameraPlugin('scan_barcode', '{"facing":"back","types":["nope"]}'))
+    assert.equal(body.ok, false)
+    assert.equal(body.code, 'invalid_payload')
+  })
+})
+
 test('a denied webcam permission stays permission_denied', async () => {
   await withHost(() => {
     globalThis.window = { matchMedia: () => ({ matches: false }) }
@@ -208,6 +362,9 @@ async function withHost(install, run) {
     window: globalThis.window,
     ImageCapture: globalThis.ImageCapture,
     createImageBitmap: globalThis.createImageBitmap,
+    MediaRecorder: globalThis.MediaRecorder,
+    BarcodeDetector: globalThis.BarcodeDetector,
+    createObjectURL: globalThis.URL?.createObjectURL,
   }
   install()
   try {
@@ -218,6 +375,10 @@ async function withHost(install, run) {
       else globalThis[key] = saved[key]
     }
     if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator)
+    if (globalThis.URL) {
+      if (saved.createObjectURL) globalThis.URL.createObjectURL = saved.createObjectURL
+      else delete globalThis.URL.createObjectURL
+    }
   }
 }
 

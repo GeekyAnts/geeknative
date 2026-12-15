@@ -41,13 +41,20 @@ class CameraCaptureActivity : Activity() {
 
     private fun launch(request: CameraRequest) {
         val uri = CameraFileProvider.uri(this, request.file)
-        val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+        val action = if (request.video) MediaStore.ACTION_VIDEO_CAPTURE else MediaStore.ACTION_IMAGE_CAPTURE
+        val capture = Intent(action).apply {
             putExtra(MediaStore.EXTRA_OUTPUT, uri)
-            clipData = ClipData.newUri(contentResolver, "photo", uri)
+            clipData = ClipData.newUri(contentResolver, if (request.video) "video" else "photo", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             putExtra("android.intent.extra.USE_FRONT_CAMERA", request.front)
             putExtra("android.intent.extras.CAMERA_FACING", if (request.front) 1 else 0)
             putExtra("android.intent.extras.LENS_FACING_FRONT", if (request.front) 1 else 0)
+            if (request.video) {
+                putExtra(MediaStore.EXTRA_VIDEO_QUALITY, if (request.quality == "low") 0 else 1)
+                if (request.maxDurationSeconds > 0) {
+                    putExtra(MediaStore.EXTRA_DURATION_LIMIT, request.maxDurationSeconds)
+                }
+            }
         }
         grantToCameraApps(capture, uri)
         if (capture.resolveActivity(packageManager) == null) {
@@ -83,7 +90,9 @@ class CameraCaptureActivity : Activity() {
             finish()
             return
         }
-        if (file != null && file.exists() && file.length() > 0L) {
+        if (request.video && file != null && file.exists() && file.length() > 0L) {
+            request.succeedKept(file)
+        } else if (file != null && file.exists() && file.length() > 0L) {
             val bytes = runCatching { file.readBytes() }.getOrNull()
             file.delete()
             if (bytes != null && bytes.isNotEmpty()) {

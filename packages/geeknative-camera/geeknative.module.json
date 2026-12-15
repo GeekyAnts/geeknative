@@ -12,16 +12,21 @@
     "coordinate": "dev.geeknative:camera:0.1.0",
     "type": "dev.geeknative.camera.CameraPlugin"
   },
-  "methods": ["request_permission", "get_permission", "capture_photo"],
+  "methods": ["request_permission", "get_permission", "capture_photo", "record_video", "scan_barcode"],
   "permissions": {
     "ios": [
       {
         "key": "INFOPLIST_KEY_NSCameraUsageDescription",
         "reason": "Set this in apps/ios/Config/App.xcconfig so iOS can ask for the camera."
+      },
+      {
+        "key": "INFOPLIST_KEY_NSMicrophoneUsageDescription",
+        "reason": "Set this in apps/ios/Config/App.xcconfig so a video recording can include audio."
       }
     ],
     "android": [
-      "android.permission.CAMERA"
+      "android.permission.CAMERA",
+      "android.permission.RECORD_AUDIO"
     ]
   }
 }

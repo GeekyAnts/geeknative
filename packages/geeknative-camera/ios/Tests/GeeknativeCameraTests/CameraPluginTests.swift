@@ -1,13 +1,14 @@
 import UIKit
+import Vision
 import XCTest
 @testable import GeeknativeCamera
 
 final class CameraPluginTests: XCTestCase {
     func testUnknownMethodIsAnErrorEnvelope() async throws {
-        let body = try await json(CameraPlugin.invoke(method: "take_video", payloadJson: "{}"))
+        let body = try await json(CameraPlugin.invoke(method: "nope", payloadJson: "{}"))
         XCTAssertEqual(body["ok"] as? Bool, false)
         XCTAssertEqual(body["code"] as? String, "method_not_found")
-        XCTAssertTrue((body["message"] as? String)?.contains("take_video") == true)
+        XCTAssertTrue((body["message"] as? String)?.contains("nope") == true)
     }
 
     func testGetPermissionIsOneOfTheKnownStates() async throws {
@@ -24,6 +25,35 @@ final class CameraPluginTests: XCTestCase {
         XCTAssertEqual(body["ok"] as? Bool, false)
         XCTAssertEqual(body["code"] as? String, "camera_unavailable")
         XCTAssertEqual(body["message"] as? String, "No camera is available")
+    }
+
+    func testRecordWithoutACameraIsUnavailable() async throws {
+        CameraAvailability.overrideAvailable = false
+        defer { CameraAvailability.overrideAvailable = nil }
+        let body = try await json(CameraPlugin.invoke(method: "record_video", payloadJson: #"{"facing":"back","max_duration_seconds":10,"quality":"high"}"#))
+        XCTAssertEqual(body["ok"] as? Bool, false)
+        XCTAssertEqual(body["code"] as? String, "camera_unavailable")
+    }
+
+    func testScanWithoutACameraIsUnavailable() async throws {
+        CameraAvailability.overrideAvailable = false
+        defer { CameraAvailability.overrideAvailable = nil }
+        let body = try await json(CameraPlugin.invoke(method: "scan_barcode", payloadJson: #"{"facing":"back","types":["qr"]}"#))
+        XCTAssertEqual(body["ok"] as? Bool, false)
+        XCTAssertEqual(body["code"] as? String, "camera_unavailable")
+    }
+
+    func testAnUnknownBarcodeTypeIsRejected() async throws {
+        let body = try await json(CameraPlugin.invoke(method: "scan_barcode", payloadJson: #"{"facing":"back","types":["nope"]}"#))
+        XCTAssertEqual(body["ok"] as? Bool, false)
+        XCTAssertEqual(body["code"] as? String, "invalid_payload")
+    }
+
+    func testBarcodeTypeNames() {
+        XCTAssertEqual(barcodeType(.qr), "qr")
+        XCTAssertEqual(barcodeType(.ean13), "ean13")
+        XCTAssertEqual(barcodeType(.dataMatrix), "data_matrix")
+        XCTAssertNil(barcodeSymbology("nope"))
     }
 
     func testJpegPhotoKeepsTheUprightSize() throws {

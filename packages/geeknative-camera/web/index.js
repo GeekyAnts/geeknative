@@ -16,6 +16,10 @@ export async function cameraPlugin(method, payloadJson) {
       return ok(await permission(media))
     case 'capture_photo':
       return capture(media, payloadJson)
+    case 'record_video':
+      return recordVideo(media, payloadJson)
+    case 'scan_barcode':
+      return scanBarcode(media, payloadJson)
     default:
       return err('method_not_found', `Unknown camera method '${method}'`)
   }
@@ -44,10 +48,216 @@ async function capture(media, payloadJson) {
   if (typeof document === 'undefined') return err('camera_unavailable', 'Camera is not available')
   const front = payloadJson.includes('"front"')
   if (canOpenDeviceCamera()) {
-    const system = await captureWithDeviceCamera(front)
+    const system = await captureWithDeviceCamera(front, { accept: 'image/*', kind: 'photo' })
     if (system !== 'fallback') return system
   }
   return captureWithWebcam(media, front)
+}
+
+/**
+ * @param {MediaDevices | undefined} media
+ * @param {string} payloadJson
+ */
+async function recordVideo(media, payloadJson) {
+  if (typeof document === 'undefined') return err('camera_unavailable', 'Camera is not available')
+  const options = readPayload(payloadJson)
+  const front = options.facing === 'front'
+  const maxDuration = Math.max(0, Number(options.max_duration_seconds) || 0)
+  const quality = options.quality === 'low' ? 'low' : 'high'
+  if (canOpenDeviceCamera()) {
+    const system = await captureWithDeviceCamera(front, { accept: 'video/*', kind: 'video' })
+    if (system !== 'fallback') return system
+  }
+  return recordWithWebcam(media, front, maxDuration, quality)
+}
+
+/**
+ * @param {MediaDevices | undefined} media
+ * @param {boolean} front
+ * @param {number} maxDuration
+ * @param {'high' | 'low'} quality
+ */
+async function recordWithWebcam(media, front, maxDuration, quality) {
+  if (!media?.getUserMedia) return err('camera_unavailable', 'Camera is not available')
+  if (typeof MediaRecorder !== 'function') return err('camera_unavailable', 'This browser cannot record video')
+  const seconds = maxDuration > 0 ? maxDuration : 15
+  /** @type {MediaStream | undefined} */
+  let stream
+  try {
+    stream = await media.getUserMedia({
+      audio: true,
+      video: {
+        facingMode: { ideal: front ? 'user' : 'environment' },
+        width: { ideal: quality === 'low' ? 640 : 1920 },
+        height: { ideal: quality === 'low' ? 480 : 1080 },
+      },
+    })
+    const mime = pickVideoMime()
+    const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
+    const blob = await new Promise((resolve, reject) => {
+      /** @type {Blob[]} */
+      const chunks = []
+      recorder.addEventListener('dataavailable', (event) => {
+        if (event.data && event.data.size > 0) chunks.push(event.data)
+      })
+      recorder.addEventListener('error', () => reject(new Error('Could not record video')))
+      recorder.addEventListener('stop', () => resolve(new Blob(chunks, { type: recorder.mimeType || mime || 'video/webm' })))
+      recorder.start()
+      const timer = (typeof window !== 'undefined' && window.setTimeout) || setTimeout
+      timer(() => {
+        if (recorder.state !== 'inactive') recorder.stop()
+      }, seconds * 1000)
+    })
+    const size = await videoSize(blob)
+    const uri = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(blob) : ''
+    return ok({
+      mime_type: blob.type || 'video/webm',
+      uri,
+      duration_ms: seconds * 1000,
+      width: size.width,
+      height: size.height,
+    })
+  } catch (error) {
+    return cameraError(error, 'Could not record video')
+  } finally {
+    stream?.getTracks().forEach((track) => track.stop())
+  }
+}
+
+function pickVideoMime() {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return ''
+  if (MediaRecorder.isTypeSupported('video/mp4')) return 'video/mp4'
+  if (MediaRecorder.isTypeSupported('video/webm')) return 'video/webm'
+  return ''
+}
+
+/**
+ * @param {MediaDevices | undefined} media
+ * @param {string} payloadJson
+ */
+async function scanBarcode(media, payloadJson) {
+  if (typeof document === 'undefined') return err('camera_unavailable', 'Camera is not available')
+  if (typeof BarcodeDetector !== 'function') {
+    return err('unavailable', 'This browser cannot read barcodes')
+  }
+  const options = readPayload(payloadJson)
+  const front = options.facing === 'front'
+  const types = Array.isArray(options.types) ? options.types.map(String) : []
+  const formats = types.map(barcodeFormat)
+  if (formats.some((format) => format == null)) return err('invalid_payload', 'Unknown barcode type')
+  /** @type {string[]} */
+  const accepted = formats.filter((format) => typeof format === 'string')
+  let detector
+  try {
+    detector = accepted.length ? new BarcodeDetector({ formats: accepted }) : new BarcodeDetector()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Could not start a barcode scan'
+    return err('unavailable', message)
+  }
+  if (canOpenDeviceCamera()) {
+    const system = await captureWithDeviceCamera(front, { accept: 'image/*', kind: 'barcode', detector })
+    if (system !== 'fallback') return system
+  }
+  return scanWithWebcam(media, front, detector)
+}
+
+/**
+ * @param {MediaDevices | undefined} media
+ * @param {boolean} front
+ * @param {{ detect: (source: CanvasImageSource | Blob) => Promise<Array<{ rawValue?: string, format?: string }>> }} detector
+ */
+async function scanWithWebcam(media, front, detector) {
+  if (!media?.getUserMedia) return err('camera_unavailable', 'Camera is not available')
+  /** @type {MediaStream | undefined} */
+  let stream
+  try {
+    stream = await media.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: front ? 'user' : 'environment' } },
+    })
+    const track = stream.getVideoTracks()[0]
+    if (!track) return err('camera_unavailable', 'No video track')
+    const video = document.createElement('video')
+    video.srcObject = new MediaStream([track])
+    video.muted = true
+    video.playsInline = true
+    await video.play()
+    await paintedFrame(video)
+    const found = await detector.detect(video)
+    const code = firstBarcode(found)
+    if (!code) return err('not_found', 'No barcode was found')
+    return ok(code)
+  } catch (error) {
+    return cameraError(error, 'Could not scan a barcode')
+  } finally {
+    stream?.getTracks().forEach((track) => track.stop())
+  }
+}
+
+/** @param {string} payloadJson */
+function readPayload(payloadJson) {
+  try {
+    const body = JSON.parse(payloadJson)
+    return body && typeof body === 'object' ? body : {}
+  } catch {
+    return {}
+  }
+}
+
+/** @param {unknown} error @param {string} fallback */
+function cameraError(error, fallback) {
+  const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : ''
+  const message = error instanceof Error ? error.message : fallback
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return err('permission_denied', message)
+  }
+  return err('camera_unavailable', message)
+}
+
+/** @param {string} name */
+function barcodeFormat(name) {
+  switch (name) {
+    case 'qr': return 'qr_code'
+    case 'ean13': return 'ean_13'
+    case 'ean8': return 'ean_8'
+    case 'code128': return 'code_128'
+    case 'code39': return 'code_39'
+    case 'code93': return 'code_93'
+    case 'upce': return 'upc_e'
+    case 'pdf417': return 'pdf417'
+    case 'aztec': return 'aztec'
+    case 'data_matrix': return 'data_matrix'
+    case 'itf': return 'itf'
+    case 'codabar': return 'codabar'
+    default: return null
+  }
+}
+
+/** @param {string} format */
+function barcodeType(format) {
+  switch (format) {
+    case 'qr_code': return 'qr'
+    case 'ean_13': return 'ean13'
+    case 'ean_8': return 'ean8'
+    case 'code_128': return 'code128'
+    case 'code_39': return 'code39'
+    case 'code_93': return 'code93'
+    case 'upc_e': return 'upce'
+    case 'upc_a': return 'upca'
+    case 'pdf417': return 'pdf417'
+    case 'aztec': return 'aztec'
+    case 'data_matrix': return 'data_matrix'
+    case 'itf': return 'itf'
+    case 'codabar': return 'codabar'
+    default: return format
+  }
+}
+
+/** @param {Array<{ rawValue?: string, format?: string }> | undefined} codes */
+function firstBarcode(codes) {
+  const code = codes?.find((item) => item && item.rawValue)
+  if (!code?.rawValue) return null
+  return { type: barcodeType(String(code.format || '')), value: String(code.rawValue) }
 }
 
 /** A phone or tablet can hand the shot to the device camera. A desktop browser uses the webcam. */
@@ -64,15 +274,16 @@ function canOpenDeviceCamera() {
  * and recompressed only when it is not already a JPEG.
  * Resolves `'fallback'` when the picker never opens, so a desktop-style still can run instead.
  * @param {boolean} front
+ * @param {{ accept: string, kind: 'photo' | 'video' | 'barcode', detector?: { detect: (source: Blob) => Promise<Array<{ rawValue?: string, format?: string }>> } }} options
  * @returns {Promise<string | 'fallback'>}
  */
-function captureWithDeviceCamera(front) {
+function captureWithDeviceCamera(front, options) {
   const body = document.body
   if (!body) return Promise.resolve(err('camera_unavailable', 'Camera is not available'))
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
-    input.accept = 'image/*'
+    input.accept = options.accept
     input.capture = front ? 'user' : 'environment'
     // display:none makes some mobile browsers ignore the click, so the control sits off-screen.
     input.style.position = 'fixed'
@@ -93,8 +304,8 @@ function captureWithDeviceCamera(front) {
         finish(err('cancelled', 'The camera was dismissed'))
         return
       }
-      blobToJpeg(file).then((photo) => finish(ok(photo)), (error) => {
-        const message = error instanceof Error ? error.message : 'Could not read the photo'
+      readDeviceFile(file, options).then((body) => finish(body), (error) => {
+        const message = error instanceof Error ? error.message : 'Could not read the camera'
         finish(err('camera_unavailable', message))
       })
     })
@@ -215,6 +426,69 @@ async function frameStill(track) {
   const blob = await canvasToJpeg(canvas)
   video.pause()
   return blobToJpeg(blob)
+}
+
+/**
+ * @param {Blob} file
+ * @param {{ kind: 'photo' | 'video' | 'barcode', detector?: { detect: (source: Blob) => Promise<Array<{ rawValue?: string, format?: string }>> } }} options
+ */
+async function readDeviceFile(file, options) {
+  if (options.kind === 'video') {
+    const size = await videoSize(file)
+    const uri = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(file) : ''
+    return ok({
+      mime_type: file.type || 'video/mp4',
+      uri,
+      duration_ms: size.durationMs,
+      width: size.width,
+      height: size.height,
+    })
+  }
+  if (options.kind === 'barcode') {
+    const found = await options.detector.detect(file)
+    const code = firstBarcode(found)
+    if (!code) return err('not_found', 'No barcode was found')
+    return ok(code)
+  }
+  return ok(await blobToJpeg(file))
+}
+
+/**
+ * @param {Blob} blob
+ * @returns {Promise<{ width: number, height: number, durationMs: number }>}
+ */
+function videoSize(blob) {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined') {
+      resolve({ width: 0, height: 0, durationMs: 0 })
+      return
+    }
+    let video
+    try {
+      video = document.createElement('video')
+    } catch {
+      resolve({ width: 0, height: 0, durationMs: 0 })
+      return
+    }
+    if (!video || typeof video.play !== 'function') {
+      resolve({ width: 0, height: 0, durationMs: 0 })
+      return
+    }
+    const url = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(blob) : ''
+    const finish = () => {
+      const width = video.videoWidth || 0
+      const height = video.videoHeight || 0
+      const durationMs = Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : 0
+      if (url && URL.revokeObjectURL) URL.revokeObjectURL(url)
+      resolve({ width, height, durationMs })
+    }
+    video.preload = 'metadata'
+    video.muted = true
+    video.onloadedmetadata = finish
+    video.onerror = finish
+    if (url) video.src = url
+    else finish()
+  })
 }
 
 /**

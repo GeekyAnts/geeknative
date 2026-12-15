@@ -15,7 +15,10 @@ import java.io.FileNotFoundException
 class CameraFileProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
-    override fun getType(uri: Uri): String = "image/jpeg"
+    override fun getType(uri: Uri): String {
+        val name = fileFor(uri)?.name ?: return "application/octet-stream"
+        return if (name.endsWith(".mp4")) "video/mp4" else "image/jpeg"
+    }
 
     override fun query(
         uri: Uri,

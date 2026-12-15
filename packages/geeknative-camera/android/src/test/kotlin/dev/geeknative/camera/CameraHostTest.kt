@@ -13,6 +13,8 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.runBlocking
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -40,10 +42,10 @@ class CameraHostTest {
 
     @Test
     fun unknownMethodIsAnErrorEnvelope() = runBlocking {
-        val body = JSONObject(CameraPlugin.invoke(context, "take_video", "{}"))
+        val body = JSONObject(CameraPlugin.invoke(context, "nope", "{}"))
         assertFalse(body.getBoolean("ok"))
         assertEquals("method_not_found", body.getString("code"))
-        assertTrue(body.getString("message").contains("take_video"))
+        assertTrue(body.getString("message").contains("nope"))
     }
 
     @Test
@@ -62,6 +64,47 @@ class CameraHostTest {
         assertFalse(body.getBoolean("ok"))
         assertEquals("camera_unavailable", body.getString("code"))
         assertEquals("No camera app is available", body.getString("message"))
+    }
+
+    @Test
+    fun recordWithoutACameraAppIsUnavailable() = runBlocking {
+        shadowOf(context).grantPermissions(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        val body = JSONObject(CameraPlugin.invoke(context, "record_video", """{"facing":"back","max_duration_seconds":5,"quality":"low"}"""))
+        assertFalse(body.getBoolean("ok"))
+        assertEquals("camera_unavailable", body.getString("code"))
+        assertEquals("No camera app is available", body.getString("message"))
+    }
+
+    @Test
+    fun scanWithoutACameraAppIsUnavailable() = runBlocking {
+        val body = JSONObject(CameraPlugin.invoke(context, "scan_barcode", """{"facing":"back","types":["qr"]}"""))
+        assertFalse(body.getBoolean("ok"))
+        assertEquals("camera_unavailable", body.getString("code"))
+    }
+
+    @Test
+    fun anUnknownBarcodeTypeIsRejected() = runBlocking {
+        val body = JSONObject(CameraPlugin.invoke(context, "scan_barcode", """{"facing":"back","types":["nope"]}"""))
+        assertFalse(body.getBoolean("ok"))
+        assertEquals("invalid_payload", body.getString("code"))
+    }
+
+    @Test
+    fun aQrCodeRoundTripsThroughTheDecoder() {
+        val matrix = QRCodeWriter().encode("https://example.test/item", BarcodeFormat.QR_CODE, 240, 240)
+        val bitmap = Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                bitmap.setPixel(x, y, if (matrix.get(x, y)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
+            }
+        }
+        val encoded = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 100, encoded)
+        bitmap.recycle()
+        val decoded = BarcodeDecoder.decode(encoded.toByteArray(), listOf("qr"))
+        assertEquals("qr", decoded?.first)
+        assertEquals("https://example.test/item", decoded?.second)
+        assertNull(BarcodeDecoder.decode(encoded.toByteArray(), listOf("ean13")))
     }
 
     @Test
@@ -128,9 +171,9 @@ class CameraHostTest {
         assertEquals("camera_unavailable", (first.result!!.exceptionOrNull() as CameraFailure).code)
         assertTrue(current.front)
         current.succeed(byteArrayOf(1, 2, 3))
-        assertArrayEquals(byteArrayOf(1, 2, 3), second.result!!.getOrThrow())
+        assertArrayEquals(byteArrayOf(1, 2, 3), second.result!!.getOrThrow().bytes)
         current.succeed(byteArrayOf(9))
-        assertArrayEquals(byteArrayOf(1, 2, 3), second.result!!.getOrThrow())
+        assertArrayEquals(byteArrayOf(1, 2, 3), second.result!!.getOrThrow().bytes)
     }
 
     @Test
@@ -149,7 +192,7 @@ class CameraHostTest {
             .get()
 
         activity.deliverCaptureResult(Activity.RESULT_OK)
-        assertArrayEquals(jpeg, box.result!!.getOrThrow())
+        assertArrayEquals(jpeg, box.result!!.getOrThrow().bytes)
         assertFalse(file.exists())
         assertTrue(activity.isFinishing)
     }
@@ -189,11 +232,11 @@ class CameraHostTest {
     }
 }
 
-private class Box : Continuation<ByteArray> {
+private class Box : Continuation<Captured> {
     override val context: CoroutineContext = EmptyCoroutineContext
-    var result: Result<ByteArray>? = null
+    var result: Result<Captured>? = null
 
-    override fun resumeWith(result: Result<ByteArray>) {
+    override fun resumeWith(result: Result<Captured>) {
         this.result = result
     }
 }
