@@ -1,6 +1,6 @@
 // @ts-check
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -139,6 +139,33 @@ test('add-package writes crates.io, npm, Swift, and Maven coordinates and gen re
     assert.match(appSdksKt, /register\("location"\)/)
     assert.match(sdksTs, /import \{ locationPlugin \} from "@geeknative\/location"/)
     assert.match(sdksTs, /register\("location", \(method, payloadJson\) => locationPlugin\(method, payloadJson\)\)/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('add-package links only the apps in contracts/app.json platforms', () => {
+  const root = makeProject()
+  try {
+    const appFile = path.join(root, 'contracts', 'app.json')
+    const app = JSON.parse(readFileSync(appFile, 'utf8'))
+    app.platforms = ['ios']
+    writeFileSync(appFile, `${JSON.stringify(app, null, 2)}\n`)
+    rmSync(path.join(root, 'apps', 'android'), { recursive: true, force: true })
+    rmSync(path.join(root, 'apps', 'web'), { recursive: true, force: true })
+
+    addPackage(root, LOCATION, { runGen: false, install: false, quiet: true })
+
+    const recorded = JSON.parse(readFileSync(path.join(root, 'contracts', 'packages.json'), 'utf8'))
+    assert.equal(recorded.packages[0].npm.name, '@geeknative/location')
+    assert.equal(recorded.packages[0].android.coordinate, 'dev.geeknative:location:0.1.0')
+    assert.match(readFileSync(path.join(root, 'logic', 'Cargo.toml'), 'utf8'), /geeknative-location/)
+    assert.match(
+      readFileSync(path.join(root, 'apps', 'ios', 'GeeknativePackages', 'Package.swift'), 'utf8'),
+      /GeeknativeLocation/,
+    )
+    assert.equal(existsSync(path.join(root, 'apps', 'android')), false)
+    assert.equal(existsSync(path.join(root, 'apps', 'web')), false)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -12,7 +12,7 @@ npx geeknative add-package geeknative-haptic
 
 Haptic calls `geeknative_haptic::impact`, `geeknative_haptic::notification`, and `geeknative_haptic::selection`. The rest of this page uses location as the example. Camera, the image picker, and the image manipulator are described below. Each package installs the same way.
 
-The project must use `"logic": "shared"`. The command reads `geeknative.module.json` and writes the coordinates. A package found on disk is linked by path: a Cargo path for the crate and `geeknative-sdk-core`, a Swift package path, a Gradle project, and an npm `file:` link. A published package keeps the registry coordinates below.
+The project must use `"logic": "shared"`. The command reads `geeknative.module.json` and writes the coordinates. Cargo always links the crate and `geeknative-sdk-core`. A package found on disk uses a Cargo path. The Swift package, the Gradle project, and the npm `file:` link are written only for the apps in `contracts/app.json` `platforms`. A published package keeps the registry coordinates below, and `geeknative add` links those coordinates into an app that was left out at create.
 
 | Registry | What it installs | What links it |
 |---|---|---|

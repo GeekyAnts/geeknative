@@ -16,8 +16,8 @@ import { capabilityPackageRoots } from '../lib/project.js'
 import { gen } from './gen.js'
 
 /**
- * Installs a capability package from a local checkout or npm, writes its four
- * registry coordinates, and regenerates AppSdks.
+ * Installs a capability package from a local checkout or npm, writes its
+ * registry coordinates, links the apps in contracts/app.json `platforms`, and regenerates AppSdks.
  * @param {string} root
  * @param {string | undefined} spec crate name, npm name, or path to a package directory
  * @param {{ runGen?: boolean, install?: boolean, quiet?: boolean }} [options]
@@ -59,41 +59,21 @@ export function addPackage(root, spec, { runGen = true, install = true, quiet = 
 
   const cargoFile = path.join(root, 'logic', 'Cargo.toml')
   writeFileSync(cargoFile, stampCargo(readFileSync(cargoFile, 'utf8'), packages))
-
-  if (existsSync(path.join(root, 'apps', 'web', 'package.json'))) {
-    const webFile = path.join(root, 'apps', 'web', 'package.json')
-    const web = JSON.parse(readFileSync(webFile, 'utf8'))
-    web.dependencies = web.dependencies ?? {}
-    web.dependencies[pkg.npm.name] = resolved.localDir
-      ? `file:${path.relative(path.dirname(webFile), resolved.localDir)}`
-      : pkg.npm.version
-    writeFileSync(webFile, `${JSON.stringify(web, null, 2)}\n`)
-    if (install) npmInstall(root, quiet)
-  }
-
-  if (existsSync(path.join(root, 'apps', 'android'))) {
-    writeFileSync(path.join(root, 'apps', 'android', 'geeknative.packages.gradle.kts'), renderGradlePackages(packages))
-    writeGradleSettings(root, packages)
-    linkAndroidLibraryPlugin(root, packages)
-    linkAndroidPackageReader(root)
-  }
-
-  if (existsSync(path.join(root, 'apps', 'ios'))) {
-    const dir = path.join(root, 'apps', 'ios', 'GeeknativePackages')
-    mkdirSync(path.join(dir, 'Sources', 'GeeknativePackages'), { recursive: true })
-    writeFileSync(path.join(dir, 'Package.swift'), renderPackageSwift(packages))
-    writeFileSync(path.join(dir, 'Sources', 'GeeknativePackages', 'Exports.swift'), renderPackageExports(packages))
-  }
+  linkPackages(root, packages, app.platforms, { install, quiet })
 
   if (!quiet) {
     log.ok('package', `${pkg.rust.crate} ${pkg.rust.version} (${pkg.id})`)
     log.detail(`rust ${pkg.rust.crate} = "${pkg.rust.version}", sdk-core ${pkg.rust.sdkCore}`)
-    log.detail(`npm ${pkg.npm.name}@${pkg.npm.version}`)
-    log.detail(`ios ${pkg.ios.url} from ${pkg.ios.from}`)
-    log.detail(`android ${pkg.android.coordinate}`)
-    for (const row of pkg.permissions?.ios ?? []) log.warn('ios', `${row.key}: ${row.reason}`)
-    for (const permission of pkg.permissions?.android ?? []) {
-      log.warn('android', `Add <uses-permission android:name="${permission}" /> to AndroidManifest.xml`)
+    if (app.platforms.includes('web')) log.detail(`npm ${pkg.npm.name}@${pkg.npm.version}`)
+    if (app.platforms.includes('ios')) {
+      log.detail(`ios ${pkg.ios.url} from ${pkg.ios.from}`)
+      for (const row of pkg.permissions?.ios ?? []) log.warn('ios', `${row.key}: ${row.reason}`)
+    }
+    if (app.platforms.includes('android')) {
+      log.detail(`android ${pkg.android.coordinate}`)
+      for (const permission of pkg.permissions?.android ?? []) {
+        log.warn('android', `Add <uses-permission android:name="${permission}" /> to AndroidManifest.xml`)
+      }
     }
     log.detail(`call geeknative_${pkg.id} from logic/src/. Web export: ${hostExportName(pkg.id)}`)
   }
@@ -198,6 +178,62 @@ function recordPackage(root, pkg, localDir) {
 function appRelative(root, abs) {
   const rel = path.relative(root, abs)
   return (rel || '.').split(path.sep).join('/')
+}
+
+/**
+ * Writes npm, Gradle, and Swift links for the given apps. Cargo and contracts/packages.json stay with the caller.
+ * An empty package list is a no-op, so a project with no packages keeps the starter Gradle and Swift files.
+ * @param {string} root
+ * @param {import('../codegen/packages.js').CapabilityPackage[]} packages
+ * @param {import('../codegen/app.js').PlatformId[]} platforms
+ * @param {{ install?: boolean, quiet?: boolean }} [options]
+ */
+export function linkPackages(root, packages, platforms, { install = true, quiet = false } = {}) {
+  if (!packages.length) return
+
+  if (platforms.includes('web')) {
+    const webFile = path.join(root, 'apps', 'web', 'package.json')
+    if (!existsSync(webFile)) {
+      throw new CliError('apps/web/package.json is missing. web is in contracts/app.json platforms.')
+    }
+    const web = JSON.parse(readFileSync(webFile, 'utf8'))
+    web.dependencies = web.dependencies ?? {}
+    for (const item of packages) web.dependencies[item.npm.name] = npmSpec(root, item)
+    writeFileSync(webFile, `${JSON.stringify(web, null, 2)}\n`)
+    if (install) npmInstall(root, quiet)
+  }
+
+  if (platforms.includes('android')) {
+    const android = path.join(root, 'apps', 'android')
+    if (!existsSync(android)) {
+      throw new CliError('apps/android is missing. android is in contracts/app.json platforms.')
+    }
+    writeFileSync(path.join(android, 'geeknative.packages.gradle.kts'), renderGradlePackages(packages))
+    writeGradleSettings(root, packages)
+    linkAndroidLibraryPlugin(root, packages)
+    linkAndroidPackageReader(root)
+  }
+
+  if (platforms.includes('ios')) {
+    const ios = path.join(root, 'apps', 'ios')
+    if (!existsSync(ios)) {
+      throw new CliError('apps/ios is missing. ios is in contracts/app.json platforms.')
+    }
+    const dir = path.join(ios, 'GeeknativePackages')
+    mkdirSync(path.join(dir, 'Sources', 'GeeknativePackages'), { recursive: true })
+    writeFileSync(path.join(dir, 'Package.swift'), renderPackageSwift(packages))
+    writeFileSync(path.join(dir, 'Sources', 'GeeknativePackages', 'Exports.swift'), renderPackageExports(packages))
+  }
+}
+
+/**
+ * @param {string} root
+ * @param {import('../codegen/packages.js').CapabilityPackage} pkg
+ */
+function npmSpec(root, pkg) {
+  if (!pkg.local?.package) return pkg.npm.version
+  const abs = path.resolve(root, pkg.local.package)
+  return `file:${path.relative(path.join(root, 'apps', 'web'), abs)}`
 }
 
 /**

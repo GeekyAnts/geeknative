@@ -72,6 +72,24 @@ test('add leaves a root doc that was edited after create', async () => {
   assert.ok(existsSync(path.join(dir, 'apps', 'ios')))
 })
 
+test('add links packages already installed into the new app', async () => {
+  const dir = path.join(tempDir(), 'web-only')
+  await create(dir, { platforms: ['web'], install: false, git: false })
+  const manifest = JSON.parse(readFileSync(path.join(
+    path.dirname(new URL(import.meta.url).pathname),
+    '../../geeknative-location/geeknative.module.json',
+  ), 'utf8'))
+  writeFileSync(path.join(dir, 'contracts', 'packages.json'), `${JSON.stringify({ packages: [manifest] }, null, 2)}\n`)
+
+  add(dir, ['android'])
+
+  const gradle = readFileSync(path.join(dir, 'apps', 'android', 'geeknative.packages.gradle.kts'), 'utf8')
+  assert.match(gradle, /implementation\("dev\.geeknative:location:0\.1\.0"\)/)
+  assert.equal(existsSync(path.join(dir, 'apps', 'ios')), false)
+  const web = readJson(path.join(dir, 'apps', 'web', 'package.json'))
+  assert.equal(web.dependencies?.['@geeknative/location'], undefined)
+})
+
 test('add refuses a platform the project already has and writes nothing', async () => {
   const dir = path.join(tempDir(), 'web-only')
   await create(dir, { platforms: ['web'], install: false, git: false })
