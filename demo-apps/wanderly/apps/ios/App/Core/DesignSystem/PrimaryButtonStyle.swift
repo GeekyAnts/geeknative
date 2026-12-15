@@ -12,10 +12,10 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(AppTypography.label)
             .foregroundStyle(AppColors.onPrimary)
             .padding(.horizontal, AppSpacing.lg)
-            .frame(minHeight: AppSize.touchTarget)
-            .background(AppColors.primary, in: .capsule)
+            .frame(maxWidth: .infinity, minHeight: AppSize.touchTarget)
+            .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
-            .contentShape(.capsule)
+            .contentShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
     }
 }
 
