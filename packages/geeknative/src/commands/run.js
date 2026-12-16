@@ -11,7 +11,7 @@ import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { capture, captureAsync, runInherit, runLogged } from '../lib/exec.js'
 import { CliError, color, log } from '../lib/log.js'
 import { createProgress, GRADLE_PHASES, XCODE_PHASES } from '../lib/progress.js'
-import { adb, emulator, findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
+import { activeAndroidAbi, adb, emulator, findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
 import { gen } from './gen.js'
 
 const ANDROID_AGENT_ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../assets/android-hotreload-agent')
@@ -48,7 +48,9 @@ export async function run(root, platform, { hot = false } = {}) {
     if (platform === 'android') assertAndroidHotReloadSetup(root)
   }
   // Regenerate first, so a launch never uses stale code or an old .env (AppSecrets).
-  gen(root, { quiet: true, platforms: [platform] })
+  // A launch compiles one native slice. make check and make gen still compile every slice.
+  const androidAbi = platform === 'android' ? androidAbiForRun(root) : undefined
+  gen(root, { quiet: true, platforms: [platform], active: platform !== 'web', androidAbi })
   // GEEKNATIVE_ENV picks the environment from contracts/config.json; unset means development.
   const environment = requestedEnvironment(readConfig(root).environments)
   if (environment) log.step('config', `running the ${environment} environment`)
@@ -731,6 +733,13 @@ function debounce(fn, ms) {
     if (timer) clearTimeout(timer)
     timer = setTimeout(fn, ms)
   }
+}
+
+/** @param {string} root */
+export function androidAbiForRun(root) {
+  const sdk = findAndroidSdk(root)
+  if (!sdk) throw new CliError('Android SDK not found. Run `make doctor`.')
+  return activeAndroidAbi(sdk)
 }
 
 /** @param {string} adbPath */

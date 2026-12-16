@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { capture } from './exec.js'
+import { ANDROID_ABIS } from '../logic/build.js'
 
 /** Android API level the app compiles against (apps/android/app/build.gradle.kts). */
 export const ANDROID_COMPILE_SDK = 37
@@ -73,6 +74,46 @@ export function adb(sdk) {
 export function emulator(sdk) {
   const bundled = path.join(sdk, 'emulator', 'emulator')
   return existsSync(bundled) ? bundled : 'emulator'
+}
+
+/**
+ * ABI name from an AVD config.ini. Null when the file names something this CLI does not build.
+ * @param {string} text
+ * @returns {string | null}
+ */
+export function abiFromAvdConfig(text) {
+  const line = text.split('\n').find((row) => row.startsWith('abi.type='))
+  const abi = line?.slice('abi.type='.length).trim()
+  return abi && ANDROID_ABIS.includes(abi) ? abi : null
+}
+
+/**
+ * The ABI `make run-android` should compile: the connected device, else the first AVD, else
+ * arm64 on Apple Silicon and x86_64 elsewhere.
+ * @param {string} sdk
+ */
+export function activeAndroidAbi(sdk) {
+  const adbPath = adb(sdk)
+  const serial = firstOnlineDevice(capture(adbPath, ['devices']) ?? '')
+  if (serial) {
+    const abi = capture(adbPath, ['-s', serial, 'shell', 'getprop', 'ro.product.cpu.abi'])?.trim()
+    if (abi && ANDROID_ABIS.includes(abi)) return abi
+  }
+  const name = (capture(emulator(sdk), ['-list-avds']) ?? '').split('\n').map((row) => row.trim()).find(Boolean)
+  if (name) {
+    const config = path.join(os.homedir(), '.android', 'avd', `${name}.avd`, 'config.ini')
+    if (existsSync(config)) {
+      const abi = abiFromAvdConfig(readFileSync(config, 'utf8'))
+      if (abi) return abi
+    }
+  }
+  return process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64'
+}
+
+/** @param {string} devices `adb devices` output @returns {string | null} */
+export function firstOnlineDevice(devices) {
+  const line = devices.split('\n').slice(1).find((row) => /\tdevice$/.test(row))
+  return line?.split('\t')[0] ?? null
 }
 
 // ---------- iOS ----------

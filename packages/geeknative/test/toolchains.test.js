@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chooseSimulator } from '../src/lib/toolchains.js'
+import { abiFromAvdConfig, chooseSimulator, firstOnlineDevice } from '../src/lib/toolchains.js'
+import { nativeTargetsFor } from '../src/logic/build.js'
 
 const list = {
   devices: {
@@ -34,4 +35,20 @@ test('simulator: GEEKNATIVE_IOS_SIMULATOR picks by name or UDID', () => {
 
 test('simulator: none without an iPhone', () => {
   assert.equal(chooseSimulator({ devices: {} }), null)
+})
+
+test('android ABI comes from the device list or an AVD config', () => {
+  assert.equal(firstOnlineDevice('List of devices attached\nemulator-5554\tdevice\n'), 'emulator-5554')
+  assert.equal(firstOnlineDevice('List of devices attached\nemulator-5554\toffline\n'), null)
+  assert.equal(abiFromAvdConfig('hw.cpu.arch=arm64\nabi.type=arm64-v8a\n'), 'arm64-v8a')
+  assert.equal(abiFromAvdConfig('abi.type=x86_64\n'), 'x86_64')
+  assert.equal(abiFromAvdConfig('abi.type=riscv64\n'), null)
+})
+
+test('a launch compiles one native slice and a full gen compiles every slice', () => {
+  assert.deepEqual(nativeTargetsFor('ios', { active: true }), ['simulator'])
+  assert.deepEqual(nativeTargetsFor('ios'), ['device', 'simulator'])
+  assert.deepEqual(nativeTargetsFor('android', { active: true, androidAbi: 'x86_64' }), ['x86_64'])
+  assert.deepEqual(nativeTargetsFor('android'), ['arm64-v8a', 'armeabi-v7a', 'x86_64'])
+  assert.throws(() => nativeTargetsFor('android', { active: true, androidAbi: 'riscv64' }), /unknown Android ABI/)
 })

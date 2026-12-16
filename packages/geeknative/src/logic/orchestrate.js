@@ -6,7 +6,7 @@ import { readInstalledPackages } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
 import { createPhaseTimer } from '../lib/timing.js'
 import { mobileBindings, webBindings } from './bindings.js'
-import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
+import { PLATFORMS, buildPlatform, hostLibrary, nativeTargetsFor, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
 import { hashLogicInputs, loadFreshOutputs } from './fingerprint.js'
@@ -18,7 +18,7 @@ import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.j
  * Bindings and view models are written for the apps in contracts/app.json `platforms`.
  * A plain gen refreshes web glue when web is one of those apps. Naming iOS or Android compiles that library and still refreshes bindings for every app the project includes. Web glue from an earlier gen stays when this gen does not rebuild web.
  * @param {string} root
- * @param {{ platforms?: string[], quiet?: boolean, check?: boolean }} [options]
+ * @param {{ platforms?: string[], quiet?: boolean, check?: boolean, active?: boolean, androidAbi?: string }} [options]
  * @returns {{
  *   sources: { path: string, content: string }[],
  *   binaries: string[],
@@ -29,7 +29,7 @@ import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.j
  *   scope: import('./fingerprint.js').LogicScope | null,
  * }}
  */
-export function orchestrate(root, { platforms = [], quiet = false, check = false } = {}) {
+export function orchestrate(root, { platforms = [], quiet = false, check = false, active = false, androidAbi } = {}) {
   for (const platform of platforms) {
     if (!PLATFORMS.includes(/** @type {'ios' | 'android' | 'web'} */ (platform))) {
       throw new CliError(`Unknown gen platform "${platform}". Use: ${PLATFORMS.join(', ')}.`)
@@ -76,12 +76,15 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   }
   const timer = createPhaseTimer()
   const inputs = hashLogicInputs(root, packages, sdk)
+  const iosSlices = platforms.includes('ios') ? nativeTargetsFor('ios', { active }) : []
+  const androidAbis = platforms.includes('android') ? nativeTargetsFor('android', { active, androidAbi }) : []
   const scope = {
     ios: includeIos,
     android: includeAndroid,
     web: includeWeb,
-    iosLibs: platforms.includes('ios'),
-    androidLibs: platforms.includes('android'),
+    iosDevice: iosSlices.includes('device'),
+    iosSimulator: iosSlices.includes('simulator'),
+    androidAbis,
   }
   const cached = loadFreshOutputs(root, inputs, scope)
   if (cached) {
@@ -135,9 +138,8 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
           sources.push(...web.sources)
           binaries.push(...web.binaries)
         }
-        for (const platform of platforms) {
-          if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform), timer))
-        }
+        if (iosSlices.length) binaries.push(...buildPlatform(root, 'ios', timer, iosSlices))
+        if (androidAbis.length) binaries.push(...buildPlatform(root, 'android', timer, androidAbis))
       })
     } finally {
       if (previous) {

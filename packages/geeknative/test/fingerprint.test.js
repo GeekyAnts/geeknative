@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { hashLogicInputs, loadFreshOutputs, logicInputFiles, saveFingerprint } from '../src/logic/fingerprint.js'
 import { tempDir } from './helpers.js'
 
-const scope = { ios: true, android: true, web: true, iosLibs: false, androidLibs: false }
+const scope = { ios: true, android: true, web: true, iosDevice: false, iosSimulator: false, androidAbis: [] }
 
 function fixture() {
   const root = tempDir()
@@ -40,7 +40,8 @@ test('a matching fingerprint reloads outputs, and a hand edit misses', () => {
   assert.ok(hit)
   assert.deepEqual(hit.sources, sources)
   assert.deepEqual(hit.binaries, ['apps/web/src/generated/logic/logic_bg.wasm'])
-  assert.equal(loadFreshOutputs(root, inputs, { ...scope, iosLibs: true }), null)
+  assert.equal(loadFreshOutputs(root, inputs, { ...scope, iosSimulator: true }), null)
+  assert.equal(loadFreshOutputs(root, inputs, { ...scope, androidAbis: ['arm64-v8a'] }), null)
 
   writeFileSync(path.join(root, 'logic', 'src', 'glue.rs'), '// edited\n')
   assert.equal(loadFreshOutputs(root, inputs, scope), null)

@@ -19,10 +19,10 @@ import { renderPackageSwift } from './add-package.js'
  * Gitignored secret files are still written. Named platforms also receive their compiled libraries.
  * `platforms` is `ios`, `android`, and/or `web`. Plain gen does not cross-compile.
  * @param {string} root
- * @param {{ check?: boolean, quiet?: boolean, platforms?: string[] }} [options]
+ * @param {{ check?: boolean, quiet?: boolean, platforms?: string[], active?: boolean, androidAbi?: string }} [options]
  * @returns {{ changed: string[], removed: string[], timings: import('../lib/timing.js').Phase[] }}
  */
-export function gen(root, { check = false, quiet = false, platforms = [] } = {}) {
+export function gen(root, { check = false, quiet = false, platforms = [], active = false, androidAbi } = {}) {
   // Quiet callers hide the file list, but the command still has to say it started.
   if (quiet) log.step('gen', check ? 'checking contracts and logic…' : 'updating contracts and logic…')
   const { outputs, warnings, assetWarnings } = generateAll(root)
@@ -35,7 +35,7 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
     failOutOfDate([...contracts.changed, ...projectSync.changed])
   }
 
-  const logic = orchestrate(root, { platforms, quiet, check })
+  const logic = orchestrate(root, { platforms, quiet, check, active, androidAbi })
   const bindings = apply(root, logic.sources, { check })
   const produced = new Set([
     ...outputs.map((output) => output.path),
