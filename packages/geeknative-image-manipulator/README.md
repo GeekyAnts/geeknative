@@ -10,4 +10,10 @@ Install it from an app with `"logic": "shared"`:
 npx geeknative add-package geeknative-image-manipulator
 ```
 
+| Function | What it does |
+|---|---|
+| `manipulate(uri, actions, save) -> Result<ManipulatedImage, PluginError>` | Loads `uri` (`file` or `data:image/...`), applies `actions`, and saves the result. |
+
+`SaveOptions::jpeg(compress)`, `SaveOptions::png()`, and `SaveOptions::webp(compress)` choose the file written by `manipulate`.
+
 `geeknative.module.json` is the index. Publish in this order: `geeknative-sdk-core`, this crate, the Swift package tag, the Android archive `dev.geeknative:image-manipulator`, then `@geeknative/image-manipulator` on npm.

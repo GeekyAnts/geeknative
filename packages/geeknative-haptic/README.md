@@ -16,4 +16,10 @@ geeknative_haptic::notification(geeknative_haptic::NotificationKind::Success).aw
 geeknative_haptic::selection().await?;
 ```
 
+| Function | What it does |
+|---|---|
+| `impact(style) -> Result<(), PluginError>` | Plays a short impact pulse. |
+| `notification(kind) -> Result<(), PluginError>` | Plays a notification pulse. |
+| `selection() -> Result<(), PluginError>` | Plays a selection pulse. |
+
 `geeknative.module.json` is the index. Publish in this order: `geeknative-sdk-core`, this crate, the Swift package tag, the Android archive `dev.geeknative:haptic`, then `@geeknative/haptic` on npm.

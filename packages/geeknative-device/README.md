@@ -18,4 +18,15 @@ let info = geeknative_device::get_info().await?;
 
 `is_rooted_experimental` only checks for well-known files. It can be wrong. `is_sideloading_enabled` is Android only and needs `REQUEST_INSTALL_PACKAGES`.
 
+| Function | What it does |
+|---|---|
+| `get_info() -> Result<DeviceInfo, PluginError>` | Reads the device snapshot. |
+| `get_device_type() -> Result<String, PluginError>` | `unknown`, `phone`, `tablet`, `desktop`, or `tv`. |
+| `get_uptime() -> Result<Option<f64>, PluginError>` | Milliseconds since boot. `None` on web. Android skips deep sleep. |
+| `get_max_memory() -> Result<Option<i64>, PluginError>` | Maximum bytes the Android runtime will use. `None` on iOS and web. |
+| `get_platform_features() -> Result<Vec<String>, PluginError>` | Android system features. Empty on iOS and web. |
+| `has_platform_feature(feature) -> Result<bool, PluginError>` | Whether the device has one Android system feature. False on iOS and web. |
+| `is_rooted_experimental() -> Result<bool, PluginError>` | Best-effort root or jailbreak check. This can be wrong in either direction. |
+| `is_sideloading_enabled() -> Result<bool, PluginError>` | Whether Android allows this app to request package installs. False on iOS and web. |
+
 `geeknative.module.json` is the index. Publish in this order: `geeknative-sdk-core`, this crate, the Swift package tag, the Android archive `dev.geeknative:device`, then `@geeknative/device` on npm.

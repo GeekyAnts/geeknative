@@ -12,4 +12,12 @@ iOS stores the value in the keychain. The default service is `app`. `require_aut
 
 A key contains only letters, digits, `.`, `-`, and `_`. A value is at most 2048 bytes. A missing key is `None`, not an error.
 
+| Function | What it does |
+|---|---|
+| `set_item(key, value, options) -> Result<(), PluginError>` | Stores `value` under `key`. Replaces a value already stored for the same key and options. |
+| `get_item(key, options) -> Result<Option<String>, PluginError>` | Reads the value stored under `key`. `Ok(None)` means the key is absent. |
+| `delete_item(key, options) -> Result<(), PluginError>` | Removes the value stored under `key`. Missing keys succeed. |
+| `is_available() -> Result<bool, PluginError>` | Whether this host can store a value. |
+| `can_use_biometric_authentication() -> Result<bool, PluginError>` | Whether the device can ask for a biometric before reading a value. |
+
 `geeknative.module.json` is the index. Publish in this order: `geeknative-sdk-core`, this crate, the Swift package tag, the Android archive `dev.geeknative:secure-store`, then `@geeknative/secure-store` on npm.

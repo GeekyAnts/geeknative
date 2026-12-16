@@ -15,4 +15,9 @@ let locales = geeknative_localization::get_locales().await?;
 let calendars = geeknative_localization::get_calendars().await?;
 ```
 
+| Function | What it does |
+|---|---|
+| `get_locales() -> Result<Vec<Locale>, PluginError>` | User locales in preference order. At least one. Web currency and measurement fields are null. |
+| `get_calendars() -> Result<Vec<Calendar>, PluginError>` | Preferred calendars. One entry: calendar id, time zone, 24-hour clock, and first weekday. |
+
 `geeknative.module.json` is the index. Publish in this order: `geeknative-sdk-core`, this crate, the Swift package tag, the Android archive `dev.geeknative:localization`, then `@geeknative/localization` on npm.

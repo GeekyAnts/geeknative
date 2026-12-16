@@ -18,4 +18,12 @@ Android reads the Google Maps key from the app manifest:
 
 Put the value in `.env` as `MAPS_API_KEY`. iOS and web need no key.
 
+| Function | What it does |
+|---|---|
+| `set_camera(camera) -> Result<(), PluginError>` | Moves the map. The host clamps zoom to 1...18. |
+| `get_camera() -> Result<MapCamera, PluginError>` | The camera the map is showing. |
+| `set_markers(markers) -> Result<(), PluginError>` | Replaces every marker. |
+| `get_markers() -> Result<Vec<MapMarker>, PluginError>` | The markers on the map. |
+| `take_events() -> Result<Vec<MapEvent>, PluginError>` | Taps and camera moves since the last call, then clears that list.  This package has no listeners. Call this when the app needs the events. `kind` is `map_click`, `marker_click`, or `camera_move`. A marker tap is only `marker_click`. |
+
 `geeknative.module.json` is the index. Publish in this order: `geeknative-sdk-core`, this crate, the Swift package tag, the Android archive `dev.geeknative:maps`, then `@geeknative/maps` on npm.
