@@ -8,6 +8,7 @@ import { readInstalledPackages } from '../codegen/packages.js'
 import { readWidgets, syncWidgetProjectTargets } from '../codegen/widgets.js'
 import { writeIfChanged } from '../lib/fsutil.js'
 import { CliError, log } from '../lib/log.js'
+import { formatPhases } from '../lib/timing.js'
 import { orchestrate } from '../logic/orchestrate.js'
 import { renderPackageSwift } from './add-package.js'
 
@@ -18,7 +19,7 @@ import { renderPackageSwift } from './add-package.js'
  * `platforms` is `ios`, `android`, and/or `web`. Plain gen does not cross-compile.
  * @param {string} root
  * @param {{ check?: boolean, quiet?: boolean, platforms?: string[] }} [options]
- * @returns {{ changed: string[], removed: string[] }}
+ * @returns {{ changed: string[], removed: string[], timings: import('../lib/timing.js').Phase[] }}
  */
 export function gen(root, { check = false, quiet = false, platforms = [] } = {}) {
   // Quiet callers hide the file list, but the command still has to say it started.
@@ -80,6 +81,7 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
       log.ok('gen', fileSummary)
       for (const file of [...changed, ...removed]) log.detail(file)
     }
+    if (logic.timings.length) log.ok('logic', formatPhases(logic.timings))
     if (libraries) {
       log.ok('logic', libraries)
       for (const file of logic.binaries) log.detail(file)
@@ -89,7 +91,7 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
   } else {
     log.ok('gen', libraries ? `${fileSummary}, ${libraries}` : fileSummary)
   }
-  return { changed, removed: check ? [] : removed }
+  return { changed, removed: check ? [] : removed, timings: logic.timings }
 }
 
 /**

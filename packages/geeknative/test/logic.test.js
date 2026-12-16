@@ -32,7 +32,7 @@ test('cargo output stays outside the project', () => {
 
 test('gen skips Rust when the project has no logic crate', () => {
   const dir = tempProject()
-  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [] })
+  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [], timings: [] })
   assert.throws(() => orchestrate(dir, { platforms: ['desktop'] }), /Unknown gen platform/)
 })
 
@@ -55,7 +55,7 @@ test('gen skips Rust when logic is native even if the crate is on disk', () => {
   const dir = tempProject()
   mkdirSync(path.join(dir, 'logic'), { recursive: true })
   writeFileSync(path.join(dir, 'logic', 'Cargo.toml'), '[package]\nname = "logic"\n')
-  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [] })
+  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [], timings: [] })
 })
 
 test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crates', { timeout: 300_000 }, () => {
@@ -89,7 +89,15 @@ test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crat
     const swift = first.changed.find((file) => file.startsWith('apps/ios/App/Generated/') && file.endsWith('.swift') && read(path.join(dir, file)).includes('LogicFFI'))
     assert.ok(swift, `expected a generated Swift binding, got ${first.changed.filter((file) => file.includes('ios')).join(', ')}`)
 
-    assert.deepEqual(gen(dir, { quiet: true }), { changed: [], removed: [] })
+    const again = gen(dir, { quiet: true })
+    assert.deepEqual(again.changed, [])
+    assert.deepEqual(again.removed, [])
+    assert.ok(again.timings.some((phase) => phase.name === 'prepare' && phase.ms >= 0))
+    assert.ok(again.timings.some((phase) => phase.name === 'test'))
+    assert.ok(again.timings.some((phase) => phase.name === 'host'))
+    assert.ok(again.timings.some((phase) => phase.name === 'bindgen kotlin'))
+    assert.ok(again.timings.some((phase) => phase.name === 'bindgen swift'))
+    assert.ok(again.timings.some((phase) => phase.name === 'wasm'))
     assert.doesNotThrow(() => gen(dir, { check: true, quiet: true }))
 
     const cargoPath = path.join(dir, 'logic', 'Cargo.toml')
