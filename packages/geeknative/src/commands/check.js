@@ -124,7 +124,7 @@ const CHECKS = {
     const simulator = pickSimulator()
     if (!simulator) return fail('no iPhone simulator found; run `make doctor`', [], root, logFile)
     const firstBuild = !existsSync(path.join(root, 'apps', 'ios', '.build'))
-    log.step('ios', `building and testing on ${simulator.name} (${simulator.runtime})…${firstBuild ? ' (first build: allow a few minutes)' : ''}`)
+    log.step('ios', `building and testing on ${simulator.name} (${simulator.runtime})…${firstBuild ? ' (first build: allow a few minutes)' : ''} ${color.dim(`log: ${shown(root, logFile)}`)}`)
     const progress = createProgress({
       phases: XCODE_PHASES,
       passed: XCODE_PASSED,
@@ -165,7 +165,7 @@ const CHECKS = {
     if (!sdk) return fail('Android SDK not found; run `make doctor`', [], root, logFile)
     if (!existsSync(path.join(root, 'apps', 'android', 'local.properties'))) writeLocalProperties(root, sdk)
     const firstBuild = !existsSync(path.join(root, 'apps', 'android', 'app', 'build'))
-    log.step('android', `building and running unit tests…${firstBuild ? ' (the first build downloads Gradle, JDK 21 and dependencies: allow several minutes)' : ''}`)
+    log.step('android', `building and running unit tests…${firstBuild ? ' (the first build downloads Gradle, JDK 21 and dependencies: allow several minutes)' : ''} ${color.dim(`log: ${shown(root, logFile)}`)}`)
     const progress = createProgress({
       phases: GRADLE_PHASES,
       initial: 'starting gradle',
@@ -201,7 +201,7 @@ const CHECKS = {
   async web(root, environment, { solo = false } = {}) {
     const logFile = logPath(root, 'web')
     if (!existsSync(path.join(root, 'node_modules'))) return fail('dependencies missing; run `npm install`', [], root, logFile)
-    log.step('web', 'type-checking, testing and building…')
+    log.step('web', `type-checking, testing and building… ${color.dim(`log: ${shown(root, logFile)}`)}`)
     const progress = createProgress({
       phases: WEB_PHASES,
       initial: 'type-checking',

@@ -9,7 +9,7 @@ import { readApp } from '../codegen/app.js'
 import { readConfig } from '../codegen/config.js'
 import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { capture, captureAsync, runInherit, runLogged } from '../lib/exec.js'
-import { CliError, log } from '../lib/log.js'
+import { CliError, color, log } from '../lib/log.js'
 import { createProgress, GRADLE_PHASES, XCODE_PHASES } from '../lib/progress.js'
 import { adb, emulator, findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
 import { gen } from './gen.js'
@@ -103,7 +103,7 @@ export async function runIos(root, environment, { hot = false, background = fals
   const { id } = readApp(root)
   const iosDir = realpathSync(path.join(root, 'apps', 'ios'))
   const derivedDataRel = hot ? '.build/DerivedDataHot' : '.build/DerivedData'
-  const logFile = path.join(root, '.geeknative', 'logs', hot ? 'ios-hot.log' : 'ios-run.log')
+  const logFile = path.join(root, '.geeknative', 'logs', hot ? 'ios-hot.log' : 'ios-run.log')  const logNote = color.dim(`log: ${path.relative(root, logFile)}`)
 
   if (simulator.state !== 'Booted') {
     log.step('ios', `booting ${simulator.name}…`)
@@ -113,7 +113,7 @@ export async function runIos(root, environment, { hot = false, background = fals
   }
   await captureAsync('open', ['-a', 'Simulator'])
 
-  log.step('ios', hot ? 'building for hot reload…' : 'building…')
+  log.step('ios', hot ? `building for hot reload… ${logNote}` : `building… ${logNote}`)
   const progress = createProgress({ phases: XCODE_PHASES, initial: 'starting xcodebuild' })
   const buildArgs = [
     'build',
@@ -134,7 +134,8 @@ export async function runIos(root, environment, { hot = false, background = fals
       : []),
     ...(environment ? [`APP_ENVIRONMENT=${environment}`] : []),
   ]
-  const build = await runLogged('xcodebuild', buildArgs, { cwd: iosDir, logFile, onLine: progress.onLine })  progress.stop()
+  const build = await runLogged('xcodebuild', buildArgs, { cwd: iosDir, logFile, onLine: progress.onLine })
+  progress.stop()
   if (build.code !== 0) throw new CliError(`Build failed. Run \`make check-ios\` for details (log: ${path.relative(root, logFile)}).`)
 
   const app = path.join(iosDir, derivedDataRel, 'Build', 'Products', 'Debug-iphonesimulator', 'App.app')
@@ -239,8 +240,8 @@ export async function runAndroid(root, environment, { hot = false, background = 
   }
 
   if (!hot) {
-    log.step('android', 'building and installing…')
     const logFile = path.join(root, '.geeknative', 'logs', 'android-run.log')
+    log.step('android', `building and installing… ${color.dim(`log: ${path.relative(root, logFile)}`)}`)
     const progress = createProgress({ phases: GRADLE_PHASES, initial: 'starting gradle' })
     const install = await runLogged('./gradlew', [':app:installDebug', '--console=plain', ...(environment ? [`-PappEnvironment=${environment}`] : [])], {
       cwd: androidDir,
@@ -508,7 +509,8 @@ async function rebuildIosHotApp(session) {
   const { iosDir, appDir, derivedDataRel, logFile, buildArgs, app, simulator, id, simHotLog } = session
   log.step('ios', 'resource or new file change; rebuilding and relaunching…')
   const progress = createProgress({ phases: XCODE_PHASES })
-  const build = await runLogged('xcodebuild', buildArgs, { cwd: iosDir, logFile, onLine: progress.onLine })  progress.stop()
+  const build = await runLogged('xcodebuild', buildArgs, { cwd: iosDir, logFile, onLine: progress.onLine })
+  progress.stop()
   if (build.code !== 0) {
     log.step('ios', 'rebuild failed; hot reload keeps the previous app')
     return
@@ -717,8 +719,7 @@ function runAndroidHotSession(session) {
       process.on('SIGTERM', onStop)
     }
     onReady?.(onStop)
-    attachChild()
-  })
+    attachChild()  })
 }
 
 /** @param {() => void} fn @param {number} ms */
