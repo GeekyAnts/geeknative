@@ -1,10 +1,10 @@
 // @ts-check
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { CliError, log } from '../lib/log.js'
+import { CliError, color, log } from '../lib/log.js'
 import { hold } from '../lib/progress.js'
 import { IOS_LIBS, LOGIC_DIR, abs, androidLib } from './layout.js'
 
@@ -34,6 +34,13 @@ export function cargoEnv(base = process.env) {
   return { ...base, [key]: current.split(path.delimiter).includes(cargoBin) ? current : `${cargoBin}${path.delimiter}${current}` }
 }
 
+/** Cargo output for every logic build in this project. @param {string} root */
+function logicLog(root) {
+  const file = path.join(root, '.geeknative', 'logs', 'logic.log')
+  mkdirSync(path.dirname(file), { recursive: true })
+  return file
+}
+
 /** @param {string[]} args */
 function cargoLabel(args) {
   const targetAt = args.indexOf('--target')
@@ -51,7 +58,9 @@ function cargoLabel(args) {
 export function runCargo(root, args, extraEnv = {}) {
   const label = cargoLabel(args)
   const first = !existsSync(targetDir(root))
-  log.step('logic', `${label}…${first ? ' (first build: allow a few minutes)' : ''}`)
+  const logFile = logicLog(root)
+  appendFileSync(logFile, `\n$ cargo ${args.join(' ')}\n`)
+  log.step('logic', `${label}…${first ? ' (first build: allow a few minutes)' : ''} ${color.dim(`log: ${path.relative(root, logFile)}`)}`)
   const pulse = hold(label)
   try {
     const result = spawnSync('cargo', args, {
@@ -59,6 +68,7 @@ export function runCargo(root, args, extraEnv = {}) {
       env: { ...cargoEnv(), CARGO_TARGET_DIR: targetDir(root), ...extraEnv },
       encoding: 'utf8',
     })
+    appendFileSync(logFile, `${result.stdout ?? ''}${result.stderr ?? ''}`)
     if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === 'ENOENT') {
       throw new CliError('logic: cargo was not found. Install Rust from https://rustup.rs, then run `make gen` again.')
     }
