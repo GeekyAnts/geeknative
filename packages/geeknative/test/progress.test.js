@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createProgress, GRADLE_PHASES, XCODE_PASSED, XCODE_PHASES, XCODE_STARTED } from '../src/lib/progress.js'
+import { createProgress, GRADLE_PHASES, WEB_PHASES, XCODE_PASSED, XCODE_PHASES, XCODE_STARTED, hold } from '../src/lib/progress.js'
 
 /** A progress reporter on a fake clock, recording what it prints. */
 function fakeProgress(options) {
@@ -87,10 +87,28 @@ test('progress: the heartbeat names the test that is running', () => {
   ])
 })
 
+test('progress: the heartbeat starts from the initial phase, before any tool output', () => {
+  const { progress, printed, advance } = fakeProgress({ phases: XCODE_PHASES, initial: 'starting xcodebuild' })
+  advance(8)
+  progress.onLine('SwiftCompile normal arm64 HomeScreen.swift')
+  assert.deepEqual(printed, ['still starting xcodebuild… (8s)', 'compiling… (8s)'])
+})
+
 test('progress: the heartbeat says nothing before the first phase', () => {
   const { printed, advance } = fakeProgress({ phases: XCODE_PHASES })
   advance(30)
   assert.deepEqual(printed, [])
+})
+
+test('progress: web check moves from tests to the production build', () => {
+  const { progress, printed } = fakeProgress({ phases: WEB_PHASES, initial: 'type-checking' })
+  progress.onLine(' Test Files  3 passed (3)')
+  progress.onLine(' ✓ built in 1.2s')
+  assert.deepEqual(printed, ['running tests… (0s)', 'building… (0s)'])
+})
+
+test('hold stops before the first heartbeat', () => {
+  hold('compiling').stop()
 })
 
 test('progress: Gradle tasks map onto compiling, packaging and unit tests', () => {

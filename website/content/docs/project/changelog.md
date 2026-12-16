@@ -5,7 +5,7 @@ description: Release notes for geeknative.
 
 ## Unreleased
 
-- **Progress:** a quiet `gen` prints one line when it starts and one line when it finishes, without listing every file. Compiling the logic crate and `npm install` after a package is added do the same.
+- **Progress:** a quiet `gen` prints one line when it starts and one line when it finishes, without listing every file. Compiling the logic crate and `npm install` after a package is added do the same. Long builds print a line every 8 seconds from the moment the tool starts, before the first phase, including web `check` and booting a simulator or emulator. Compiling and `npm install` keep that heartbeat even though they block the terminal.
 - **`make check` builds apps together:** iOS, Android, and web start at the same time. Progress lines name the app. Result lines print in platform order when every app has finished. A failure in one app still waits for the others and reports each of them. iOS test running stays on one simulator (`-parallel-testing-enabled NO`).
 
 - **Feature modules and colocated view models:** a feature's Rust lives in `logic/src/<name>.rs` and is re-exported from `logic/src/lib.rs`. `make gen` still builds one library. It writes that store's view model and repository interface beside the screen (`Features/<Name>/` on iOS, `features/<name>/` on Android and web) instead of a shared `viewmodels/` folder. Settings is the reference.

@@ -6,7 +6,7 @@ import { readConfig } from '../codegen/config.js'
 import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { runLogged } from '../lib/exec.js'
 import { CliError, color, log } from '../lib/log.js'
-import { createProgress, GRADLE_PHASES, XCODE_PASSED, XCODE_PHASES, XCODE_STARTED } from '../lib/progress.js'
+import { createProgress, GRADLE_PHASES, WEB_PHASES, XCODE_PASSED, XCODE_PHASES, XCODE_STARTED } from '../lib/progress.js'
 import { findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
 import { hostLibrary } from '../logic/build.js'
 import { hasLogic } from '../logic/layout.js'
@@ -128,6 +128,7 @@ const CHECKS = {
       phases: XCODE_PHASES,
       passed: XCODE_PASSED,
       started: XCODE_STARTED,
+      initial: 'starting xcodebuild',
       print: (message) => log.detail(`ios: ${message}`),
     })
     const { code, lines } = await runLogged(
@@ -165,6 +166,7 @@ const CHECKS = {
     log.step('android', `building and running unit tests…${firstBuild ? ' (the first build downloads Gradle, JDK 21 and dependencies: allow several minutes)' : ''}`)
     const progress = createProgress({
       phases: GRADLE_PHASES,
+      initial: 'starting gradle',
       print: (message) => log.detail(`android: ${message}`),
     })
     const { code, lines } = await runLogged(
@@ -198,12 +200,19 @@ const CHECKS = {
     const logFile = logPath(root, 'web')
     if (!existsSync(path.join(root, 'node_modules'))) return fail('dependencies missing; run `npm install`', [], root, logFile)
     log.step('web', 'type-checking, testing and building…')
+    const progress = createProgress({
+      phases: WEB_PHASES,
+      initial: 'type-checking',
+      print: (message) => log.detail(`web: ${message}`),
+    })
     const { code, lines } = await runLogged('npm', ['run', 'check', '--workspace', 'apps/web', '--silent'], {
       cwd: root,
       logFile,
+      onLine: progress.onLine,
       // .env is passed along so server code that reads process.env (AppSecrets) works during the build.
       env: { ...dotenvForChild(root), NO_COLOR: '1', CI: '1', ...(environment ? { VITE_APP_ENVIRONMENT: environment } : {}) },
     })
+    progress.stop()
     const tests = lines.map((l) => l.match(/^\s*Tests\s+(\d+) passed/)?.[1]).filter(Boolean).pop()
     if (code === 0) return { ok: true, summary: tests ? `types, ${tests} tests and build passed` : 'checks passed', details: [], log: shown(root, logFile) }
     const details = unique(

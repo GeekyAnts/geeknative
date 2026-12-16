@@ -5,6 +5,7 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync,
 import os from 'node:os'
 import path from 'node:path'
 import { CliError, log } from '../lib/log.js'
+import { hold } from '../lib/progress.js'
 import { IOS_LIBS, LOGIC_DIR, abs, androidLib } from './layout.js'
 
 /** @typedef {'ios' | 'android' | 'web'} Platform */
@@ -39,17 +40,22 @@ export function cargoEnv(base = process.env) {
  */
 export function runCargo(root, args, extraEnv = {}) {
   log.step('logic', 'compiling…')
-  const result = spawnSync('cargo', args, {
-    cwd: path.join(root, LOGIC_DIR),
-    env: { ...cargoEnv(), CARGO_TARGET_DIR: targetDir(root), ...extraEnv },
-    encoding: 'utf8',
-  })
-  if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === 'ENOENT') {
-    throw new CliError('logic: cargo was not found. Install Rust from https://rustup.rs, then run `make gen` again.')
-  }
-  if (result.status !== 0) {
-    const detail = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim().split('\n').slice(-30).join('\n')
-    throw new CliError(`logic: \`cargo ${args.join(' ')}\` failed.\n${detail}`)
+  const pulse = hold('compiling')
+  try {
+    const result = spawnSync('cargo', args, {
+      cwd: path.join(root, LOGIC_DIR),
+      env: { ...cargoEnv(), CARGO_TARGET_DIR: targetDir(root), ...extraEnv },
+      encoding: 'utf8',
+    })
+    if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === 'ENOENT') {
+      throw new CliError('logic: cargo was not found. Install Rust from https://rustup.rs, then run `make gen` again.')
+    }
+    if (result.status !== 0) {
+      const detail = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim().split('\n').slice(-30).join('\n')
+      throw new CliError(`logic: \`cargo ${args.join(' ')}\` failed.\n${detail}`)
+    }
+  } finally {
+    pulse.stop()
   }
   log.ok('logic', 'compiled')
 }
