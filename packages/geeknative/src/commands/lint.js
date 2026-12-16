@@ -366,7 +366,8 @@ function lintChanges(root, platforms) {
   // improving one app's tests is not a feature the others are missing. Launcher PNGs and the
   // favicon are drawn locally, and only the iOS copies live under Generated/.
   const ignored = /(\/Generated\/|\/generated\/|\/generated_[^/]*\.xml$|\/mipmap-[^/]+\/ic_launcher(_round|_foreground|_background|_monochrome)?\.png$|ic_launcher-playstore\.png$|favicon\.ico$|Identity\.xcconfig$|identity\.properties$|AGENTS\.md$|CLAUDE\.md$|^apps\/ios\/[^/]*Tests\/|^apps\/android\/app\/src\/(test|androidTest)\/|^apps\/web\/src\/testing\/|\.(test|spec)\.tsx?$)/
-  const changed = `${tracked}\n${untracked}`.split('\n').filter((file) => file.startsWith('apps/') && !ignored.test(file) && !isGeneratedAppFile(root, file))  const touched = platforms.filter((p) => changed.some((file) => file.startsWith(`apps/${p}/`)))
+  const changed = `${tracked}\n${untracked}`.split('\n').filter((file) => file.startsWith('apps/') && !ignored.test(file) && !isGeneratedAppFile(root, file))
+  const touched = platforms.filter((p) => changed.some((file) => file.startsWith(`apps/${p}/`)))
   if (touched.length === 0 || touched.length === platforms.length) return []
   const missing = platforms.filter((p) => !touched.includes(p))
   return [
