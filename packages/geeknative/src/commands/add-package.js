@@ -11,6 +11,7 @@ import {
   validatePackage,
 } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
+import { hold } from '../lib/progress.js'
 import { BRIDGE_DIR, sdkCoreVersion } from '../logic/manifest.js'
 import { capabilityPackageRoots } from '../lib/project.js'
 import { gen } from './gen.js'
@@ -446,13 +447,18 @@ function spmName(url) {
 /** @param {string} root @param {boolean} quiet */
 function npmInstall(root, quiet) {
   log.step('install', 'npm install…')
-  const result = spawnSync('npm', ['install', '--no-fund', '--no-audit'], {
-    cwd: root,
-    encoding: 'utf8',
-    stdio: quiet ? 'pipe' : 'inherit',
-  })
-  if (result.status !== 0) {
-    throw new CliError(result.stderr?.trim() || 'npm install failed after adding the package.')
+  const pulse = hold('npm install')
+  try {
+    const result = spawnSync('npm', ['install', '--no-fund', '--no-audit'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: quiet ? 'pipe' : 'inherit',
+    })
+    if (result.status !== 0) {
+      throw new CliError(result.stderr?.trim() || 'npm install failed after adding the package.')
+    }
+  } finally {
+    pulse.stop()
   }
   log.ok('install', 'dependencies installed')
 }
