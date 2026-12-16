@@ -1,9 +1,10 @@
 // @ts-check
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { CliError } from '../lib/log.js'
+import { CliError, log } from '../lib/log.js'
+import { hold } from '../lib/progress.js'
 import { cargoEnv, targetDir, wasmLibrary } from './build.js'
 import { GLUE, LOGIC_DIR, WEB_GLUE_DIR, abs, withBanner } from './layout.js'
 import { BRIDGE_DIR, sdkManifest } from './sdk.js'
@@ -240,17 +241,25 @@ export function hostPluginInvoke(sdk: string, method: string, payloadJson: strin
 function bindgen(root, library, language, outDir) {
   const env = cargoEnv()
   delete env.CARGO_TARGET_DIR
-  const built = spawnSync('cargo', ['build', '-p', 'logic-bindgen', '--quiet'], { cwd: BRIDGE_DIR, env, encoding: 'utf8' })
-  if (built.status !== 0) throw new CliError(`logic: could not build uniffi-bindgen.\n${tail(built)}`)
-  const bin = path.join(BRIDGE_DIR, 'target', 'debug', process.platform === 'win32' ? 'uniffi-bindgen.exe' : 'uniffi-bindgen')
-  const result = spawnSync(bin, [
-    'generate', '--library', library, '--language', language, '--out-dir', outDir, '--no-format',
-  ], {
-    cwd: path.join(root, LOGIC_DIR),
-    env,
-    encoding: 'utf8',
-  })
-  if (result.status !== 0) throw new CliError(`logic: uniffi-bindgen failed.\n${tail(result)}`)
+  const label = `generating ${language} bindings`
+  log.step('logic', `${label}…`)
+  const pulse = hold(label)
+  try {
+    const built = spawnSync('cargo', ['build', '-p', 'logic-bindgen', '--quiet'], { cwd: BRIDGE_DIR, env, encoding: 'utf8' })
+    if (built.status !== 0) throw new CliError(`logic: could not build uniffi-bindgen.\n${tail(built)}`)
+    const bin = path.join(BRIDGE_DIR, 'target', 'debug', process.platform === 'win32' ? 'uniffi-bindgen.exe' : 'uniffi-bindgen')
+    const result = spawnSync(bin, [
+      'generate', '--library', library, '--language', language, '--out-dir', outDir, '--no-format',
+    ], {
+      cwd: path.join(root, LOGIC_DIR),
+      env,
+      encoding: 'utf8',
+    })
+    if (result.status !== 0) throw new CliError(`logic: uniffi-bindgen failed.\n${tail(result)}`)
+  } finally {
+    pulse.stop()
+  }
+  log.ok('logic', label)
 }
 
 /**
@@ -260,12 +269,21 @@ function bindgen(root, library, language, outDir) {
 function wasmBindgenBin(root) {
   const tools = path.join(targetDir(root), 'tools')
   const bin = path.join(tools, 'bin', process.platform === 'win32' ? 'wasm-bindgen.exe' : 'wasm-bindgen')
-  const result = spawnSync(
-    'cargo',
-    ['install', 'wasm-bindgen-cli', '--version', WASM_BINDGEN_VERSION, '--root', tools, '--quiet'],
-    { cwd: os.tmpdir(), env: cargoEnv(), encoding: 'utf8' },
-  )
-  if (result.status !== 0) throw new CliError(`logic: could not install wasm-bindgen-cli ${WASM_BINDGEN_VERSION}.\n${tail(result)}`)
+  const label = 'installing wasm-bindgen'
+  const missing = !existsSync(bin)
+  if (missing) log.step('logic', `${label}…`)
+  const pulse = missing ? hold(label) : { stop() {} }
+  try {
+    const result = spawnSync(
+      'cargo',
+      ['install', 'wasm-bindgen-cli', '--version', WASM_BINDGEN_VERSION, '--root', tools, '--quiet'],
+      { cwd: os.tmpdir(), env: cargoEnv(), encoding: 'utf8' },
+    )
+    if (result.status !== 0) throw new CliError(`logic: could not install wasm-bindgen-cli ${WASM_BINDGEN_VERSION}.\n${tail(result)}`)
+  } finally {
+    pulse.stop()
+  }
+  if (missing) log.ok('logic', label)
   return bin
 }
 

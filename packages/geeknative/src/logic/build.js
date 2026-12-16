@@ -34,13 +34,24 @@ export function cargoEnv(base = process.env) {
   return { ...base, [key]: current.split(path.delimiter).includes(cargoBin) ? current : `${cargoBin}${path.delimiter}${current}` }
 }
 
+/** @param {string[]} args */
+function cargoLabel(args) {
+  const targetAt = args.indexOf('--target')
+  const target = targetAt >= 0 ? args[targetAt + 1] : ''
+  if (args[0] === 'test') return 'cargo test'
+  if (args[0] === 'build' && target) return `cargo build (${target})`
+  if (args[0] === 'build') return 'cargo build'
+  return `cargo ${args[0] ?? ''}`.trim()
+}
+
 /**
  * @param {string} root
  * @param {string[]} args
  */
 export function runCargo(root, args, extraEnv = {}) {
-  log.step('logic', 'compiling…')
-  const pulse = hold('compiling')
+  const label = cargoLabel(args)
+  log.step('logic', `${label}…`)
+  const pulse = hold(label)
   try {
     const result = spawnSync('cargo', args, {
       cwd: path.join(root, LOGIC_DIR),
@@ -57,7 +68,7 @@ export function runCargo(root, args, extraEnv = {}) {
   } finally {
     pulse.stop()
   }
-  log.ok('logic', 'compiled')
+  log.ok('logic', label)
 }
 
 /**

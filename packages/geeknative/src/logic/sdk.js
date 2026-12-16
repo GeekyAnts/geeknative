@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { posixRelative } from '../codegen/packages.js'
-import { CliError } from '../lib/log.js'
+import { CliError, log } from '../lib/log.js'
+import { hold } from '../lib/progress.js'
 import { cargoEnv } from './build.js'
 import { BRIDGE_DIR, sdkManifest } from './manifest.js'
 
@@ -35,6 +36,10 @@ export function prepareGlue(root, packages = []) {
   const abiFile = path.join(dir, 'abi.json')
   const sdkCore = packages[0]?.rust.sdkCore
   const sdkCorePath = packages.find((pkg) => pkg.local?.sdkCore)?.local?.sdkCore
+  log.step('logic', 'preparing the logic bridge…')
+  const pulse = hold('preparing the logic bridge')
+  /** @type {unknown} */
+  let abi
   try {
     const result = spawnSync(
       'cargo',
@@ -79,10 +84,13 @@ export function prepareGlue(root, packages = []) {
       const detail = `${result.stdout ?? ''}\n${result.stderr ?? ''}\n${result.error?.message ?? ''}`.trim()
       throw new CliError(detail || 'logic: could not read lib.rs.')
     }
-    return JSON.parse(readFileSync(abiFile, 'utf8'))
+    abi = JSON.parse(readFileSync(abiFile, 'utf8'))
   } finally {
+    pulse.stop()
     rmSync(dir, { recursive: true, force: true })
   }
+  log.ok('logic', 'prepared the logic bridge')
+  return abi
 }
 
 /**
