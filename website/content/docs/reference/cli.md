@@ -182,7 +182,7 @@ Any family on [Google Fonts](https://fonts.google.com) works; a name it doesn't 
 npx geeknative check [all | contracts | ios | android | web ...]   # or: make check, make check-ios, ...
 ```
 
-Always validates the contracts first and fails if generated files are out of date. `all` means every app in `contracts/app.json` `platforms`. Naming an app that list leaves out fails before a build starts. Then it runs [`lint`](#lint): for every selected app with a full `check`, with the spec rules too, or only for the app you name (`check ios`). Then it builds and tests each requested app. While iOS and Android build, it prints each phase as it starts (compiling, linking, running tests) and a line every 30 seconds with the time so far, then one result line per app. Full output goes to `.geeknative/logs/<platform>.log`; on failure, the most relevant lines are printed (up to 25). The exit code is 1 if anything failed.
+Always validates the contracts first and fails if generated files are out of date. `all` means every app in `contracts/app.json` `platforms`. Naming an app that list leaves out fails before a build starts. Then it runs [`lint`](#lint): for every selected app with a full `check`, with the spec rules too, or only for the app you name (`check ios`). Then it builds and tests the requested apps at the same time. While iOS and Android build, each progress line names its app (compiling, linking, running tests) and a line every 30 seconds names the app and the time so far. When they finish, it prints one result line per app, in platform order. Full output goes to `.geeknative/logs/<platform>.log`; on failure, the most relevant lines are printed (up to 25). The exit code is 1 if anything failed.
 
 | Target | What runs |
 |---|---|

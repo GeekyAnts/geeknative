@@ -58,7 +58,7 @@ The agent finishes when:
 
 - the docs and contracts describe the new behavior;
 - `make gen` leaves no changes;
-- checks pass for every platform it touched;
+- checks pass for every platform it touched. One agent runs `make check` once, and that command builds the apps together. A lead whose platform checks already passed after the last contract or logic edit runs `make lint` instead of building again;
 - each platform's status is recorded in the feature's front matter and `spec/parity.md` is current;
 - anything left undone is in its report, with the reason.
 

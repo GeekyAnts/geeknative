@@ -5,6 +5,8 @@ description: Release notes for geeknative.
 
 ## Unreleased
 
+- **`make check` builds apps together:** iOS, Android, and web start at the same time. Progress lines name the app. Result lines print in platform order when every app has finished. A failure in one app still waits for the others and reports each of them. iOS test running stays on one simulator (`-parallel-testing-enabled NO`).
+
 - **Feature modules and colocated view models:** a feature's Rust lives in `logic/src/<name>.rs` and is re-exported from `logic/src/lib.rs`. `make gen` still builds one library. It writes that store's view model and repository interface beside the screen (`Features/<Name>/` on iOS, `features/<name>/` on Android and web) instead of a shared `viewmodels/` folder. Settings is the reference.
 - **Generated view models:** `make gen` writes each platform's view model, and the repository interface it calls, from a `<Name>Store`. Screens call that view model. Repository implementations stay in the feature folder. Settings is the reference.
 - **Product state in Rust:** a feature's UI state is `load` and `reduce` in `logic/src/lib.rs`, and a `<Name>Store` keeps the current snapshot. `new` calls `load`. `dispatch` calls `reduce` and returns effects. View models copy `state()` into SwiftUI, Compose, or React and perform the effects (persist, navigate). They do not decide transitions. Settings is the reference: appearance defaults, unknown stored values, and the saved id come from `settings_load` and `settings_reduce`. Storage, copy, and navigation chrome stay in the apps.
