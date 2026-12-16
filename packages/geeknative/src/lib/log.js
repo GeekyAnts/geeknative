@@ -15,12 +15,40 @@ export const color = {
   cyan: paint(36),
 }
 
+/** A live status line is open on this terminal. The next real log line has to finish it first. */
+let statusOpen = false
+
+function endStatus() {
+  if (!statusOpen) return
+  process.stdout.write('\n')
+  statusOpen = false
+}
+
+/** @param {string} message */
+function writeStatus(message) {
+  const text = `             ${message}`
+  // A pipe or NO_COLOR keeps every tick, so CI logs stay readable. A terminal rewrites one line.
+  if (!process.stdout.isTTY || process.env.NO_COLOR) {
+    endStatus()
+    console.log(text)
+    return
+  }
+  process.stdout.write(`\r\x1b[2K${text}`)
+  statusOpen = true
+}
+
 /** @param {string} mark @param {string} label @param {string} message */
-const line = (mark, label, message) => console.log(`${mark} ${label.padEnd(10)} ${message}`)
+const line = (mark, label, message) => {
+  endStatus()
+  console.log(`${mark} ${label.padEnd(10)} ${message}`)
+}
 
 export const log = {
   /** @param {string} message */
-  info: (message) => console.log(message),
+  info: (message) => {
+    endStatus()
+    console.log(message)
+  },
   /** @param {string} label @param {string} message */
   step: (label, message) => line(color.cyan('▸'), label, message),
   /** @param {string} label @param {string} message */
@@ -30,7 +58,14 @@ export const log = {
   /** @param {string} label @param {string} message */
   fail: (label, message) => line(color.red('✖'), label, message),
   /** @param {string} message */
-  detail: (message) => console.log(`             ${message}`),
+  detail: (message) => {
+    endStatus()
+    console.log(`             ${message}`)
+  },
+  /** Rewrites one line on a terminal. Appends a line otherwise. @param {string} message */
+  status: writeStatus,
+  /** Finishes an open status line so the next log line starts on its own row. */
+  statusEnd: endStatus,
 }
 
 /** An expected failure: printed without a stack trace. */
