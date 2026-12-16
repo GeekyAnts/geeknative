@@ -103,7 +103,8 @@ export async function runIos(root, environment, { hot = false, background = fals
   const { id } = readApp(root)
   const iosDir = realpathSync(path.join(root, 'apps', 'ios'))
   const derivedDataRel = hot ? '.build/DerivedDataHot' : '.build/DerivedData'
-  const logFile = path.join(root, '.geeknative', 'logs', hot ? 'ios-hot.log' : 'ios-run.log')  const logNote = color.dim(`log: ${path.relative(root, logFile)}`)
+  const logFile = path.join(root, '.geeknative', 'logs', hot ? 'ios-hot.log' : 'ios-run.log')
+  const logNote = color.dim(`log: ${path.relative(root, logFile)}`)
 
   if (simulator.state !== 'Booted') {
     log.step('ios', `booting ${simulator.name}…`)
@@ -114,7 +115,7 @@ export async function runIos(root, environment, { hot = false, background = fals
   await captureAsync('open', ['-a', 'Simulator'])
 
   log.step('ios', hot ? `building for hot reload… ${logNote}` : `building… ${logNote}`)
-  const progress = createProgress({ phases: XCODE_PHASES, initial: 'starting xcodebuild' })
+  const progress = createProgress({ phases: XCODE_PHASES, initial: 'starting xcodebuild', tool: 'xcodebuild', log: path.relative(root, logFile) })
   const buildArgs = [
     'build',
     '-project',
@@ -242,7 +243,7 @@ export async function runAndroid(root, environment, { hot = false, background = 
   if (!hot) {
     const logFile = path.join(root, '.geeknative', 'logs', 'android-run.log')
     log.step('android', `building and installing… ${color.dim(`log: ${path.relative(root, logFile)}`)}`)
-    const progress = createProgress({ phases: GRADLE_PHASES, initial: 'starting gradle' })
+    const progress = createProgress({ phases: GRADLE_PHASES, initial: 'starting gradle', tool: 'gradle', log: path.relative(root, logFile) })
     const install = await runLogged('./gradlew', [':app:installDebug', '--console=plain', ...(environment ? [`-PappEnvironment=${environment}`] : [])], {
       cwd: androidDir,
       logFile,

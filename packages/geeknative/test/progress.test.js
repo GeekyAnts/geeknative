@@ -94,6 +94,35 @@ test('progress: the heartbeat starts from the initial phase, before any tool out
   assert.deepEqual(printed, ['still starting xcodebuild… (8s)', 'compiling… (8s)'])
 })
 
+test('progress: says when a tool has produced nothing', () => {
+  const { printed, advance } = fakeProgress({
+    phases: XCODE_PHASES,
+    initial: 'starting xcodebuild',
+    tool: 'xcodebuild',
+    log: '.geeknative/logs/ios.log',
+    silent: 24_000,
+  })
+  advance(8)
+  advance(16)
+  assert.deepEqual(printed, [
+    'still starting xcodebuild… (8s)',
+    'no output yet from xcodebuild; see .geeknative/logs/ios.log',
+  ])
+})
+
+test('progress: output that is not a phase is not silence', () => {
+  const { progress, printed, advance } = fakeProgress({
+    phases: XCODE_PHASES,
+    initial: 'starting xcodebuild',
+    tool: 'xcodebuild',
+    log: '.geeknative/logs/ios.log',
+    silent: 24_000,
+  })
+  progress.onLine('Resolve Package Graph')
+  advance(24)
+  assert.deepEqual(printed, ['still starting xcodebuild… (24s)'])
+})
+
 test('progress: the heartbeat says nothing before the first phase', () => {
   const { printed, advance } = fakeProgress({ phases: XCODE_PHASES })
   advance(30)

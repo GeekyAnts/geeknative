@@ -10,6 +10,9 @@ import { log } from './log.js'
  *   started?: RegExp, a test starting; its first set capture group is the test's name
  *   heartbeat?: number,
  *   initial?: string, the phase to report before the tool has printed one, so the wait is visible immediately
+ *   silent?: number, how long with no output before saying the tool has produced nothing
+ *   tool?: string, the command name used in that silence warning
+ *   log?: string, the log path named in that silence warning
  *   now?: () => number,
  *   print?: (message: string) => void, when set, every line is appended here. Omit it to rewrite one line on a terminal.
  *   schedule?: (callback: () => void, ms: number) => { stop: () => void },
@@ -19,6 +22,9 @@ import { log } from './log.js'
 /** How often a long command says it is still working. */
 export const HEARTBEAT_MS = 8_000
 
+/** How long with no output before a command says the tool has produced nothing. */
+export const SILENT_MS = 24_000
+
 /**
  * Turns a long build's output into a few progress lines: one when it enters a new phase
  * (compiling, linking, running tests, ...), and a heartbeat while a phase runs long, so a
@@ -27,14 +33,17 @@ export const HEARTBEAT_MS = 8_000
  * to the log file.
  * @param {ProgressOptions} options
  */
-export function createProgress({ phases, passed, started, heartbeat = HEARTBEAT_MS, initial = null, now = Date.now, print, schedule = interval }) {
+export function createProgress({ phases, passed, started, heartbeat = HEARTBEAT_MS, initial = null, silent = SILENT_MS, tool = null, log: logFile = null, now = Date.now, print, schedule = interval }) {
   // A caller that supplies print is sharing the terminal (a check of several apps) or a test.
   // Those lines append. One command on a terminal rewrites a single status line.
-  const live = print === undefined
+  const append = print
+  const live = append === undefined
   const begun = now()
   /** @type {string | null} */
   let current = initial
   let reached = -1
+  let seen = false
+  let warned = false
   let tests = 0
   /** @type {string | null} the test running now, named in the heartbeat so a slow UI test doesn't look like a hang */
   let running = null
@@ -43,7 +52,7 @@ export function createProgress({ phases, passed, started, heartbeat = HEARTBEAT_
   /** @param {string} message @param {boolean} rewrite */
   const emit = (message, rewrite) => {
     if (!live) {
-      print(message)
+      append(message)
       return
     }
     if (!rewrite) log.statusEnd()
@@ -51,12 +60,20 @@ export function createProgress({ phases, passed, started, heartbeat = HEARTBEAT_
   }
 
   const timer = schedule(() => {
+    // Lines that are not a phase still count as output. Only a tool that has printed nothing
+    // gets the warning, so Gradle configuration is not reported as a hang.
+    if (!seen && tool && now() - begun >= silent && !warned) {
+      warned = true
+      emit(`no output yet from ${tool}${logFile ? `; see ${logFile}` : ''}`, false)
+      return
+    }
     if (current) emit(`still ${current}… (${elapsed()}${testsSoFar()}${running ? `, now: ${running}` : ''})`, true)
   }, heartbeat)
 
   return {
     /** @param {string} line */
     onLine(line) {
+      seen = true
       if (passed?.test(line)) {
         tests++
         running = null
