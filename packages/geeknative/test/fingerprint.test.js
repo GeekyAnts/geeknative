@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
+import { copyIfChanged } from '../src/lib/fsutil.js'
 import { hashLogicInputs, loadFreshOutputs, logicInputFiles, saveFingerprint } from '../src/logic/fingerprint.js'
 import { tempDir } from './helpers.js'
 
@@ -45,4 +46,18 @@ test('a matching fingerprint reloads outputs, and a hand edit misses', () => {
 
   writeFileSync(path.join(root, 'logic', 'src', 'glue.rs'), '// edited\n')
   assert.equal(loadFreshOutputs(root, inputs, scope), null)
+})
+
+test('copyIfChanged leaves an identical file untouched', () => {
+  const root = tempDir()
+  const from = path.join(root, 'from.bin')
+  const to = path.join(root, 'out', 'to.bin')
+  writeFileSync(from, Buffer.from([1, 2, 3]))
+  assert.equal(copyIfChanged(from, to), true)
+  const stamped = statSync(to).mtimeMs
+  assert.equal(copyIfChanged(from, to), false)
+  assert.equal(statSync(to).mtimeMs, stamped)
+  writeFileSync(from, Buffer.from([4, 5, 6]))
+  assert.equal(copyIfChanged(from, to), true)
+  assert.deepEqual([...readFileSync(to)], [4, 5, 6])
 })

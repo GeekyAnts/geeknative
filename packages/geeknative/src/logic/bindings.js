@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { copyIfChanged } from '../lib/fsutil.js'
 import { CliError, log } from '../lib/log.js'
 import { hold } from '../lib/progress.js'
 import { timePhase } from '../lib/timing.js'
@@ -83,9 +84,7 @@ export function webBindings(root, timer) {
     const binaries = []
     if (wasmOut) {
       const rel = `${WEB_GLUE_DIR}/${path.basename(wasmOut)}`
-      const dest = abs(root, rel)
-      mkdirSync(path.dirname(dest), { recursive: true })
-      copyFileSync(wasmOut, dest)
+      copyIfChanged(wasmOut, abs(root, rel))
       binaries.push(rel)
     }
     const generatedSources = glueFiles
@@ -251,9 +250,12 @@ function bindgen(root, library, language, outDir) {
   log.step('logic', `${label}…`)
   const pulse = hold(label)
   try {
-    const built = spawnSync('cargo', ['build', '-p', 'logic-bindgen', '--quiet'], { cwd: BRIDGE_DIR, env, encoding: 'utf8' })
-    if (built.status !== 0) throw new CliError(`logic: could not build uniffi-bindgen.\n${tail(built)}`)
     const bin = path.join(BRIDGE_DIR, 'target', 'debug', process.platform === 'win32' ? 'uniffi-bindgen.exe' : 'uniffi-bindgen')
+    // Kotlin and Swift share this binary. Build it once per process, not once per language.
+    if (!existsSync(bin)) {
+      const built = spawnSync('cargo', ['build', '-p', 'logic-bindgen', '--quiet'], { cwd: BRIDGE_DIR, env, encoding: 'utf8' })
+      if (built.status !== 0) throw new CliError(`logic: could not build uniffi-bindgen.\n${tail(built)}`)
+    }
     const result = spawnSync(bin, [
       'generate', '--library', library, '--language', language, '--out-dir', outDir, '--no-format',
     ], {
@@ -275,10 +277,13 @@ function bindgen(root, library, language, outDir) {
 function wasmBindgenBin(root) {
   const tools = path.join(targetDir(root), 'tools')
   const bin = path.join(tools, 'bin', process.platform === 'win32' ? 'wasm-bindgen.exe' : 'wasm-bindgen')
+  if (existsSync(bin)) {
+    const version = spawnSync(bin, ['--version'], { encoding: 'utf8' })
+    if (version.status === 0 && version.stdout.includes(WASM_BINDGEN_VERSION)) return bin
+  }
   const label = 'installing wasm-bindgen'
-  const missing = !existsSync(bin)
-  if (missing) log.step('logic', `${label}… (first time: allow a minute)`)
-  const pulse = missing ? hold(label) : { stop() {} }
+  log.step('logic', `${label}… (first time: allow a minute)`)
+  const pulse = hold(label)
   try {
     const result = spawnSync(
       'cargo',
@@ -289,7 +294,7 @@ function wasmBindgenBin(root) {
   } finally {
     pulse.stop()
   }
-  if (missing) log.ok('logic', label)
+  log.ok('logic', label)
   return bin
 }
 

@@ -88,11 +88,14 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   }
   const cached = loadFreshOutputs(root, inputs, scope)
   if (cached) {
+    // make check still runs the crate tests. make gen and make run do not.
+    if (check) timer.time('test', () => runCargo(root, ['test']))
+    else timer.phases.push({ name: 'up to date', ms: 0 })
     return {
       sources: cached.sources,
       binaries: [],
       kept: cached.binaries,
-      timings: [{ name: 'up to date', ms: 0 }],
+      timings: timer.phases,
       inputs,
       skipped: true,
       scope,
@@ -127,7 +130,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     const binaries = []
     try {
       withTargetLock(targetDir(root), () => {
-        timer.time('test', () => runCargo(root, ['test']))
+        if (check) timer.time('test', () => runCargo(root, ['test']))
         timer.time('host', () => runCargo(root, ['build', '--lib']))
         const mobile = includeIos || includeAndroid
           ? mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos, timer })
