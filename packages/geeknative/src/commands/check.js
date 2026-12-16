@@ -130,6 +130,8 @@ const CHECKS = {
       passed: XCODE_PASSED,
       started: XCODE_STARTED,
       initial: 'starting xcodebuild',
+      tool: 'xcodebuild',
+      log: shown(root, logFile),
       // Several apps share the terminal, so each line names its app and stays put.
       ...(solo ? {} : { print: (message) => log.detail(`ios: ${message}`) }),
     })
@@ -169,6 +171,8 @@ const CHECKS = {
     const progress = createProgress({
       phases: GRADLE_PHASES,
       initial: 'starting gradle',
+      tool: 'gradle',
+      log: shown(root, logFile),
       ...(solo ? {} : { print: (message) => log.detail(`android: ${message}`) }),
     })
     const { code, lines } = await runLogged(
@@ -205,6 +209,8 @@ const CHECKS = {
     const progress = createProgress({
       phases: WEB_PHASES,
       initial: 'type-checking',
+      tool: 'npm',
+      log: shown(root, logFile),
       ...(solo ? {} : { print: (message) => log.detail(`web: ${message}`) }),
     })
     const { code, lines } = await runLogged('npm', ['run', 'check', '--workspace', 'apps/web', '--silent'], {
