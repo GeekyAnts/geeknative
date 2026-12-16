@@ -9,6 +9,7 @@ import { readWidgets, syncWidgetProjectTargets } from '../codegen/widgets.js'
 import { writeIfChanged } from '../lib/fsutil.js'
 import { CliError, log } from '../lib/log.js'
 import { formatPhases } from '../lib/timing.js'
+import { saveFingerprint } from '../logic/fingerprint.js'
 import { orchestrate } from '../logic/orchestrate.js'
 import { renderPackageSwift } from './add-package.js'
 
@@ -81,7 +82,8 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
       log.ok('gen', fileSummary)
       for (const file of [...changed, ...removed]) log.detail(file)
     }
-    if (logic.timings.length) log.ok('logic', formatPhases(logic.timings))
+    if (logic.skipped) log.ok('logic', 'up to date')
+    else if (logic.timings.length) log.ok('logic', formatPhases(logic.timings))
     if (libraries) {
       log.ok('logic', libraries)
       for (const file of logic.binaries) log.detail(file)
@@ -90,6 +92,9 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
     log.ok('contracts', 'valid, generated files up to date')
   } else {
     log.ok('gen', libraries ? `${fileSummary}, ${libraries}` : fileSummary)
+  }
+  if (logic.inputs && logic.scope && !logic.skipped) {
+    saveFingerprint(root, logic.inputs, logic.scope, logic.sources, logic.binaries)
   }
   return { changed, removed: check ? [] : removed, timings: logic.timings }
 }

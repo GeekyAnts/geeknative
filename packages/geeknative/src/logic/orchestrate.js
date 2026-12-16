@@ -9,6 +9,7 @@ import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
+import { hashLogicInputs, loadFreshOutputs } from './fingerprint.js'
 import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.js'
 
 /**
@@ -18,7 +19,15 @@ import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.j
  * A plain gen refreshes web glue when web is one of those apps. Naming iOS or Android compiles that library and still refreshes bindings for every app the project includes. Web glue from an earlier gen stays when this gen does not rebuild web.
  * @param {string} root
  * @param {{ platforms?: string[], quiet?: boolean, check?: boolean }} [options]
- * @returns {{ sources: { path: string, content: string }[], binaries: string[], kept: string[], timings: import('../lib/timing.js').Phase[] }}
+ * @returns {{
+ *   sources: { path: string, content: string }[],
+ *   binaries: string[],
+ *   kept: string[],
+ *   timings: import('../lib/timing.js').Phase[],
+ *   inputs: string | null,
+ *   skipped: boolean,
+ *   scope: import('./fingerprint.js').LogicScope | null,
+ * }}
  */
 export function orchestrate(root, { platforms = [], quiet = false, check = false } = {}) {
   for (const platform of platforms) {
@@ -66,6 +75,26 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     )
   }
   const timer = createPhaseTimer()
+  const inputs = hashLogicInputs(root, packages, sdk)
+  const scope = {
+    ios: includeIos,
+    android: includeAndroid,
+    web: includeWeb,
+    iosLibs: platforms.includes('ios'),
+    androidLibs: platforms.includes('android'),
+  }
+  const cached = loadFreshOutputs(root, inputs, scope)
+  if (cached) {
+    return {
+      sources: cached.sources,
+      binaries: [],
+      kept: cached.binaries,
+      timings: [{ name: 'up to date', ms: 0 }],
+      inputs,
+      skipped: true,
+      scope,
+    }
+  }
   const previous = check ? new Map([
     [libFile, readFileSync(libFile)],
     [sdkFile, existsSync(sdkFile) ? readFileSync(sdkFile) : null],
@@ -122,7 +151,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       ...(includeWeb || !projectPlatforms.includes('web') ? [] : existingWebGlue(root)),
       ...existingNativeLibs(root, projectPlatforms),
     ]
-    return { sources, binaries, kept, timings: timer.phases }
+    return { sources, binaries, kept, timings: timer.phases, inputs, skipped: false, scope }
   } finally {
     removeProjectTarget(root)
   }
@@ -171,7 +200,7 @@ function retireGeneratedApi(root) {
 }
 
 function emptyLogic() {
-  return { sources: [], binaries: [], kept: [], timings: [] }
+  return { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, scope: null }
 }
 
 /**
