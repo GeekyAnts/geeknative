@@ -69,7 +69,10 @@ Before changing anything, decide what kind of request it is. State it as the fir
 3. **Implement on each platform.** Before editing under `apps/<platform>/`, read `apps/<platform>/AGENTS.md`.
    - If you can run sub-agents in parallel, give each platform its own, with the spec path, the acceptance criteria IDs and what changed in contracts/. Only you, the lead, edit `spec/`, `contracts/`, PRODUCT.md and DESIGN.md; platform agents report gaps back to you.
    - Otherwise, do the platforms one after another.
-4. **Verify** with `make check-<platform>` for each platform in contracts/app.json (or `make check` for all of them). Fix until they pass. Each one also lints that app's code: user-facing text written in code, test IDs no spec lists, and centered screen titles.
+4. **Verify.** Fix until the checks you run pass. Each platform check lints that app's code: user-facing text written in code, test IDs no spec lists, and centered screen titles.
+   - One agent doing every platform runs `make check` once. It builds the apps in contracts/app.json at the same time.
+   - Platform subagents each run `make check-<platform>`. When those passed after the last edit to `contracts/` and `logic/`, the lead does not run `make check` again. Set each platform's status, run `make parity`, then `make lint`. A single-platform check does not lint spec status or parity.
+   - If `contracts/` or `logic/` changes after those platform checks, run `make check` once.
 5. **Record** each platform's status in the feature's front matter, then run `make parity`.
 6. **Report** one line per platform (done, partial or skipped, and why), the checks you ran, and any assumptions you made.
 
@@ -93,7 +96,7 @@ Ask only when a wrong guess is expensive to undo: the data model, the navigation
 
 - The docs and contracts describe the new behavior.
 - `make gen` leaves no changes.
-- Checks pass for every platform you touched, and the full `make check` passes: it also lints the specs (stale statuses, an out-of-date spec/parity.md).
+- Checks pass for every platform you touched. One agent confirms that with a single `make check`. A lead whose platform checks already passed after the last contract or logic edit confirms the specs with `make lint` instead of building again. Both catch stale statuses and an out-of-date spec/parity.md. A single-platform check does not.
 - Each platform's status is recorded and spec/parity.md is current.
 - Anything left undone is in your report, with the reason.
 
@@ -106,7 +109,7 @@ Ask only when a wrong guess is expensive to undo: the data model, the navigation
 | `make font FAMILY="Open Sans"` | Switches the typeface of every app in this project to a Google Fonts family (`FAMILY=system` for each platform's own) |
 | `make packages` | List capability packages in this checkout. If one matches the feature, install it instead of writing device code |
 | `make add-package CRATE=geeknative-location` | Install a capability package from that list (a crate in `packages/` is linked from disk) and run gen. Blob: `CRATE=geeknative-blob`. Camera: `CRATE=geeknative-camera`. Haptic: `CRATE=geeknative-haptic`. File system: `CRATE=geeknative-file-system`. Secure store: `CRATE=geeknative-secure-store`. Screen capture: `CRATE=geeknative-screen-capture`. Screen orientation: `CRATE=geeknative-screen-orientation`. Keep awake: `CRATE=geeknative-keep-awake`. Hinge: `CRATE=geeknative-hinge`. Image picker: `CRATE=geeknative-image-picker`. Image manipulator: `CRATE=geeknative-image-manipulator`. Maps: `CRATE=geeknative-maps`. Speech: `CRATE=geeknative-speech`. SMS: `CRATE=geeknative-sms`. Video: `CRATE=geeknative-video`. Widgets: `CRATE=geeknative-widgets`. Calendar: `CRATE=geeknative-calendar`. Clipboard: `CRATE=geeknative-clipboard`. Sharing: `CRATE=geeknative-sharing`. Crypto: `CRATE=geeknative-crypto`. Document picker: `CRATE=geeknative-document-picker`. Media library: `CRATE=geeknative-media-library`. Audio: `CRATE=geeknative-audio`. Localization: `CRATE=geeknative-localization`. Sensors: `CRATE=geeknative-sensors`. Contacts: `CRATE=geeknative-contacts` |
-| `make check` | Validates contracts, then builds and tests every app in contracts/app.json |
+| `make check` | Validates contracts, then builds and tests every app in contracts/app.json at the same time |
 | `make check-ios`, `make check-android`, `make check-web` | One app; full logs go to .geeknative/logs/ |
 | `make run-ios`, `make run-android`, `make run-web` | Builds and launches one app (`HOT=1` or the `hot` goal on `run-ios` or `run-android` enables live UI hot reload; Make rejects `--hot`) |
 | `make run-all` | Starts the web dev server and launches iOS or Android from the same terminal (`HOT=1` or the `hot` goal hot-reloads native apps; otherwise `r` rebuilds them. Make rejects `--hot`) |
