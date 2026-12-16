@@ -50,7 +50,8 @@ function cargoLabel(args) {
  */
 export function runCargo(root, args, extraEnv = {}) {
   const label = cargoLabel(args)
-  log.step('logic', `${label}…`)
+  const first = !existsSync(targetDir(root))
+  log.step('logic', `${label}…${first ? ' (first build: allow a few minutes)' : ''}`)
   const pulse = hold(label)
   try {
     const result = spawnSync('cargo', args, {

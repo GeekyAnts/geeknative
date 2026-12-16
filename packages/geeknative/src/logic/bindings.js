@@ -271,7 +271,7 @@ function wasmBindgenBin(root) {
   const bin = path.join(tools, 'bin', process.platform === 'win32' ? 'wasm-bindgen.exe' : 'wasm-bindgen')
   const label = 'installing wasm-bindgen'
   const missing = !existsSync(bin)
-  if (missing) log.step('logic', `${label}…`)
+  if (missing) log.step('logic', `${label}… (first time: allow a minute)`)
   const pulse = missing ? hold(label) : { stop() {} }
   try {
     const result = spawnSync(
