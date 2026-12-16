@@ -99,6 +99,8 @@ Validates every contract and `assets/`, writes the generated files that changed,
 
 A missing `icon.png` does not fail the build. If `assets/` exists without it, `make gen` warns and leaves the current app icon in place. Adaptive layers without the master icon fail. A file that is not a square PNG of the required size fails.
 
+Commands that run `gen` quietly (`create`, `add`, `run`, and the others) still print one line when it starts and one line when it finishes. They do not list every file. Compiling the logic crate, and `npm install` after adding a package, print a line before they start and a line when they finish.
+
 When `logic` is `shared` and the project has `logic/src/lib.rs`, `make gen` publishes that public API to each app in `contracts/app.json` `platforms`: Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). A `native` project skips the crate even if `logic/` is still on disk. A `shared` project with no `logic/Cargo.toml` is told to restore it. `make gen ios` or `make gen android` also compiles that platform's native library, and still refreshes bindings for every app the project includes. A gen that names only iOS or Android leaves the previous web glue in place when web is one of those apps. Naming an app that `platforms` leaves out fails before anything is written.
 
 ## import-api

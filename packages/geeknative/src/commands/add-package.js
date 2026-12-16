@@ -445,6 +445,7 @@ function spmName(url) {
 
 /** @param {string} root @param {boolean} quiet */
 function npmInstall(root, quiet) {
+  log.step('install', 'npm install…')
   const result = spawnSync('npm', ['install', '--no-fund', '--no-audit'], {
     cwd: root,
     encoding: 'utf8',
@@ -453,4 +454,5 @@ function npmInstall(root, quiet) {
   if (result.status !== 0) {
     throw new CliError(result.stderr?.trim() || 'npm install failed after adding the package.')
   }
+  log.ok('install', 'dependencies installed')
 }

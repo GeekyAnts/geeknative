@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { CliError } from '../lib/log.js'
+import { CliError, log } from '../lib/log.js'
 import { IOS_LIBS, LOGIC_DIR, abs, androidLib } from './layout.js'
 
 /** @typedef {'ios' | 'android' | 'web'} Platform */
@@ -38,6 +38,7 @@ export function cargoEnv(base = process.env) {
  * @param {string[]} args
  */
 export function runCargo(root, args, extraEnv = {}) {
+  log.step('logic', 'compiling…')
   const result = spawnSync('cargo', args, {
     cwd: path.join(root, LOGIC_DIR),
     env: { ...cargoEnv(), CARGO_TARGET_DIR: targetDir(root), ...extraEnv },
@@ -50,6 +51,7 @@ export function runCargo(root, args, extraEnv = {}) {
     const detail = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim().split('\n').slice(-30).join('\n')
     throw new CliError(`logic: \`cargo ${args.join(' ')}\` failed.\n${detail}`)
   }
+  log.ok('logic', 'compiled')
 }
 
 /**
