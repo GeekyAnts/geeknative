@@ -21,6 +21,8 @@ import { renderPackageSwift } from './add-package.js'
  * @returns {{ changed: string[], removed: string[] }}
  */
 export function gen(root, { check = false, quiet = false, platforms = [] } = {}) {
+  // Quiet callers hide the file list, but the command still has to say it started.
+  if (quiet) log.step('gen', check ? 'checking contracts and logic…' : 'updating contracts and logic…')
   const { outputs, warnings, assetWarnings } = generateAll(root)
   const app = readApp(root)
   const packages = readInstalledPackages(root)
@@ -63,21 +65,31 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
     removeEmptyViewModelDirs(root)
   }
 
+  const changed = check ? [] : [...contracts.changed, ...projectSync.changed, ...bindings.changed]
+  const fileSummary = changed.length || removed.length
+    ? `${changed.length} file${changed.length === 1 ? '' : 's'} updated${removed.length ? `, ${removed.length} removed` : ''}`
+    : 'already up to date'
+  const libraries = !check && logic.binaries.length
+    ? `${logic.binaries.length} ${logic.binaries.length === 1 ? 'library' : 'libraries'}`
+    : ''
   if (!quiet) {
     for (const warning of warnings) log.warn('secrets', warning)
     for (const warning of assetWarnings) log.warn('assets', warning)
-    const changed = check ? [] : [...contracts.changed, ...projectSync.changed, ...bindings.changed]
     if (check) log.ok('contracts', 'valid, generated files up to date')
-    else if (changed.length || removed.length) {
-      log.ok('gen', `${changed.length} file${changed.length === 1 ? '' : 's'} updated${removed.length ? `, ${removed.length} removed` : ''}`)
+    else {
+      log.ok('gen', fileSummary)
       for (const file of [...changed, ...removed]) log.detail(file)
-    } else log.ok('gen', 'already up to date')
-    if (logic.binaries.length && !check) {
-      log.ok('logic', `${logic.binaries.length} ${logic.binaries.length === 1 ? 'library' : 'libraries'}`)
+    }
+    if (libraries) {
+      log.ok('logic', libraries)
       for (const file of logic.binaries) log.detail(file)
     }
+  } else if (check) {
+    log.ok('contracts', 'valid, generated files up to date')
+  } else {
+    log.ok('gen', libraries ? `${fileSummary}, ${libraries}` : fileSummary)
   }
-  return { changed: check ? [] : [...contracts.changed, ...projectSync.changed, ...bindings.changed], removed: check ? [] : removed }
+  return { changed, removed: check ? [] : removed }
 }
 
 /**
