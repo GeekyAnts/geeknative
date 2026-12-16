@@ -446,7 +446,8 @@ function spmName(url) {
 
 /** @param {string} root @param {boolean} quiet */
 function npmInstall(root, quiet) {
-  log.step('install', 'npm install…')
+  const first = !existsSync(path.join(root, 'node_modules'))
+  log.step('install', `npm install…${first ? ' (first install: allow a minute)' : ''}`)
   const pulse = hold('npm install')
   try {
     const result = spawnSync('npm', ['install', '--no-fund', '--no-audit'], {

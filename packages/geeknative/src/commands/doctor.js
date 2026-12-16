@@ -105,7 +105,7 @@ export async function doctor(root, { fix = false }) {
 
   if (existsSync(path.join(root, 'node_modules'))) log.ok('deps', 'installed')
   else if (fix) {
-    log.step('deps', 'running npm install…')
+    log.step('deps', 'running npm install… (first install: allow a minute)')
     if ((await runInherit('npm', ['install'], { cwd: root })) === 0) log.ok('deps', 'installed')
     else problem('deps', 'npm install failed')
   } else problem('deps', 'not installed', 'Run `npm install` (or `make doctor FIX=1`).')

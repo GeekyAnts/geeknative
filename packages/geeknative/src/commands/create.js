@@ -103,7 +103,7 @@ export async function create(dir, { name, id, consistency, platforms, logic, ins
   log.ok('create', 'project files written')
 
   if (install) {
-    log.step('install', 'npm install…')
+    log.step('install', 'npm install… (first install: allow a minute)')
     if ((await runInherit('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: root })) !== 0) {
       log.warn('install', 'npm install failed; run it again inside the project')
     } else log.ok('install', 'dependencies installed')
