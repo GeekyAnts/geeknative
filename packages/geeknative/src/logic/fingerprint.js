@@ -9,7 +9,14 @@ export const FINGERPRINT_FILE = '.geeknative/logic-fingerprint.json'
 /**
  * Which binding outputs a gen must already have before it can skip Cargo.
  * A later gen that asks for a native library the record does not cover still compiles.
- * @typedef {{ ios: boolean, android: boolean, web: boolean, iosLibs: boolean, androidLibs: boolean }} LogicScope
+ * @typedef {{
+ *   ios: boolean,
+ *   android: boolean,
+ *   web: boolean,
+ *   iosDevice: boolean,
+ *   iosSimulator: boolean,
+ *   androidAbis: string[],
+ * }} LogicScope
  */
 
 /**
@@ -117,6 +124,7 @@ function readRecord(root) {
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
     if (!parsed || typeof parsed.inputs !== 'string' || !parsed.scope || !parsed.sources || !parsed.binaries) return null
+    if (!Array.isArray(parsed.scope.androidAbis)) return null
     return parsed
   } catch {
     return null
@@ -128,11 +136,13 @@ function readRecord(root) {
  * @param {LogicScope} needed
  */
 function scopeCovered(saved, needed) {
+  const abis = Array.isArray(saved.androidAbis) ? saved.androidAbis : []
   return (!needed.ios || saved.ios)
     && (!needed.android || saved.android)
     && (!needed.web || saved.web)
-    && (!needed.iosLibs || saved.iosLibs)
-    && (!needed.androidLibs || saved.androidLibs)
+    && (!needed.iosDevice || saved.iosDevice)
+    && (!needed.iosSimulator || saved.iosSimulator)
+    && needed.androidAbis.every((abi) => abis.includes(abi))
 }
 
 /** @param {unknown} value */

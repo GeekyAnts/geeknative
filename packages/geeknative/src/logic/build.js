@@ -24,6 +24,25 @@ const IOS_TARGETS = [
   ['aarch64-apple-ios-sim', 'simulator'],
 ]
 
+/** Android ABI directory names, in build order. */
+export const ANDROID_ABIS = ANDROID_TARGETS.map(([, abi]) => abi)
+
+/**
+ * Slices a launch or a full gen compiles. A launch builds the simulator, or the one Android ABI
+ * the device or emulator uses. `make gen` and `make check` build every slice.
+ * @param {'ios' | 'android'} platform
+ * @param {{ active?: boolean, androidAbi?: string }} [options]
+ * @returns {string[]}
+ */
+export function nativeTargetsFor(platform, { active = false, androidAbi = 'arm64-v8a' } = {}) {
+  if (platform === 'ios') return active ? ['simulator'] : ['device', 'simulator']
+  if (!active) return [...ANDROID_ABIS]
+  if (!ANDROID_ABIS.includes(androidAbi)) {
+    throw new CliError(`logic: unknown Android ABI "${androidAbi}". Use: ${ANDROID_ABIS.join(', ')}.`)
+  }
+  return [androidAbi]
+}
+
 /**
  * PATH plus ~/.cargo/bin, so gen works when the shell was not restarted after rustup.
  * @param {NodeJS.ProcessEnv} [base]
@@ -178,23 +197,25 @@ export function hostLibrary(root) {
  * @param {string} root
  * @param {Platform} platform
  * @param {import('../lib/timing.js').PhaseTimer} [timer]
+ * @param {string[]} [only] iOS dest names (`device`, `simulator`) or Android ABIs. Omit to build every slice.
  * @returns {string[]} relative paths written
  */
-export function buildPlatform(root, platform, timer) {
-  if (platform === 'android') return buildAndroid(root, timer)
-  if (platform === 'ios') return buildIos(root, timer)
+export function buildPlatform(root, platform, timer, only) {
+  if (platform === 'android') return buildAndroid(root, timer, only)
+  if (platform === 'ios') return buildIos(root, timer, only)
   throw new CliError(`logic: ${platform} is not a native library target.`)
 }
 
 /**
  * @param {string} root
  * @param {import('../lib/timing.js').PhaseTimer} [timer]
+ * @param {string[]} [only]
  */
-function buildAndroid(root, timer) {
+function buildAndroid(root, timer, only) {
   /** @type {string[]} */
   const written = []
   const link = androidLinkEnv()
-  for (const [triple, abi] of ANDROID_TARGETS) {
+  for (const [triple, abi] of selectedTargets(ANDROID_TARGETS, only, 'Android ABI')) {
     timePhase(timer, `android ${abi}`, () => {
       runCargo(root, ['build', '--lib', '--target', triple], link)
       const from = path.join(targetDir(root), triple, 'debug', 'liblogic.so')
@@ -210,14 +231,15 @@ function buildAndroid(root, timer) {
 /**
  * @param {string} root
  * @param {import('../lib/timing.js').PhaseTimer} [timer]
+ * @param {string[]} [only]
  */
-function buildIos(root, timer) {
+function buildIos(root, timer, only) {
   if (process.platform !== 'darwin') {
     throw new CliError('logic: iOS libraries need macOS with Xcode.')
   }
   /** @type {string[]} */
   const written = []
-  for (const [triple, dest] of IOS_TARGETS) {
+  for (const [triple, dest] of selectedTargets(IOS_TARGETS, only, 'iOS slice')) {
     timePhase(timer, `ios ${dest}`, () => {
       runCargo(root, ['build', '--lib', '--target', triple])
       const from = path.join(targetDir(root), triple, 'debug', 'liblogic.a')
@@ -228,6 +250,20 @@ function buildIos(root, timer) {
     })
   }
   return written
+}
+
+/**
+ * @param {[string, string][]} targets
+ * @param {string[] | undefined} only
+ * @param {string} label
+ */
+function selectedTargets(targets, only, label) {
+  if (!only) return targets
+  const known = new Set(targets.map(([, name]) => name))
+  for (const name of only) {
+    if (!known.has(name)) throw new CliError(`logic: unknown ${label} "${name}". Use: ${[...known].join(', ')}.`)
+  }
+  return targets.filter(([, name]) => only.includes(name))
 }
 
 /** Linker and compiler for the Android NDK, keyed the way Cargo expects. */
