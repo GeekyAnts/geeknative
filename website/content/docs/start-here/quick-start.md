@@ -24,7 +24,7 @@ description: Create a geeknative project, check your toolchains, build all three
    make doctor
    ```
 
-   `make doctor` checks Node, the npm dependencies, the contracts, Xcode and an iPhone simulator, Java, and the Android SDK. `make doctor FIX=1` installs what it safely can: npm dependencies and the Android API level the app compiles against. See [Requirements](/docs/start-here/requirements/).
+   `make doctor` checks Node, the npm dependencies, the contracts, Xcode and an iPhone simulator, Java, and the Android SDK. When product state is shared Rust, it also checks Cargo and the Rust targets. `make doctor FIX=1` installs what it safely can: npm dependencies, the Android API level the app compiles against, missing Rust targets, wasm-bindgen, and the Gradle distribution with JDK 21. See [Requirements](/docs/start-here/requirements/).
 
 3. **Build and test all three apps.**
 

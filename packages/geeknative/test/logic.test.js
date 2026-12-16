@@ -3,7 +3,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileS
 import path from 'node:path'
 import { test } from 'node:test'
 import { gen } from '../src/commands/gen.js'
-import { cacheTargetDir } from '../src/logic/build.js'
+import { cacheTargetDir, rustTargetsFor } from '../src/logic/build.js'
 import { withBanner } from '../src/logic/layout.js'
 import { sdkManifest } from '../src/logic/manifest.js'
 import { orchestrate } from '../src/logic/orchestrate.js'
@@ -28,6 +28,17 @@ test('cargo output stays outside the project', () => {
   const cache = cacheTargetDir(dir)
   assert.ok(!cache.startsWith(dir))
   assert.ok(!cache.includes(`${path.sep}logic${path.sep}target`))
+})
+
+test('rust targets follow the apps this project builds', () => {
+  assert.deepEqual(rustTargetsFor(['web']), ['wasm32-unknown-unknown'])
+  assert.deepEqual(rustTargetsFor(['android']), ['aarch64-linux-android', 'armv7-linux-androideabi', 'x86_64-linux-android'])
+  assert.deepEqual(rustTargetsFor([]), [])
+  if (process.platform === 'darwin') {
+    assert.deepEqual(rustTargetsFor(['ios']), ['aarch64-apple-ios', 'aarch64-apple-ios-sim'])
+  } else {
+    assert.deepEqual(rustTargetsFor(['ios']), [])
+  }
 })
 
 test('gen skips Rust when the project has no logic crate', () => {
