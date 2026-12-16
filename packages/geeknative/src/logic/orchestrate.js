@@ -4,6 +4,7 @@ import path from 'node:path'
 import { PLATFORM_IDS, readApp } from '../codegen/app.js'
 import { readInstalledPackages } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
+import { createPhaseTimer } from '../lib/timing.js'
 import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
@@ -17,7 +18,7 @@ import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.j
  * A plain gen refreshes web glue when web is one of those apps. Naming iOS or Android compiles that library and still refreshes bindings for every app the project includes. Web glue from an earlier gen stays when this gen does not rebuild web.
  * @param {string} root
  * @param {{ platforms?: string[], quiet?: boolean, check?: boolean }} [options]
- * @returns {{ sources: { path: string, content: string }[], binaries: string[], kept: string[] }}
+ * @returns {{ sources: { path: string, content: string }[], binaries: string[], kept: string[], timings: import('../lib/timing.js').Phase[] }}
  */
 export function orchestrate(root, { platforms = [], quiet = false, check = false } = {}) {
   for (const platform of platforms) {
@@ -37,12 +38,12 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   const includeAndroid = projectPlatforms.includes('android')
   const includeWeb = projectPlatforms.includes('web') && (platforms.length === 0 || platforms.includes('web'))
   const mode = logicMode(root)
-  if (mode === 'native') return { sources: [], binaries: [], kept: [] }
+  if (mode === 'native') return emptyLogic()
   if (!hasLogic(root)) {
     if (mode === 'shared') {
       throw new CliError('contracts/app.json "logic" is "shared", but logic/Cargo.toml is missing. Restore the crate, or set "logic" to "native".')
     }
-    return { sources: [], binaries: [], kept: [] }
+    return emptyLogic()
   }
   if (!quiet) {
     const named = [...platforms.filter((platform) => platform !== 'web'), ...(includeWeb ? ['web'] : [])]
@@ -64,6 +65,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       `logic SDK mismatch: project is ${projectSdk ?? 'unset'}, this CLI is ${sdk.version}. Run \`make gen\`.`,
     )
   }
+  const timer = createPhaseTimer()
   const previous = check ? new Map([
     [libFile, readFileSync(libFile)],
     [sdkFile, existsSync(sdkFile) ? readFileSync(sdkFile) : null],
@@ -79,7 +81,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       mkdirSync(path.dirname(full), { recursive: true })
       writeFileSync(full, item.content)
     }
-    const abi = prepareGlue(root, packages)
+    const abi = timer.time('prepare', () => prepareGlue(root, packages))
     const viewModels = viewModelOutputs(abi).filter((output) => forProjectPlatform(output.path, projectPlatforms))
     const bridge = [
       { path: 'logic/src/sdk.rs', content: readFileSync(sdkFile, 'utf8') },
@@ -93,19 +95,19 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     const binaries = []
     try {
       withTargetLock(targetDir(root), () => {
-        runCargo(root, ['test'])
-        runCargo(root, ['build', '--lib'])
+        timer.time('test', () => runCargo(root, ['test']))
+        timer.time('host', () => runCargo(root, ['build', '--lib']))
         const mobile = includeIos || includeAndroid
-          ? mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos })
+          ? mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos, timer })
           : []
         sources = [...bridge, ...mobile, ...viewModels]
         if (includeWeb) {
-          const web = webBindings(root)
+          const web = webBindings(root, timer)
           sources.push(...web.sources)
           binaries.push(...web.binaries)
         }
         for (const platform of platforms) {
-          if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
+          if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform), timer))
         }
       })
     } finally {
@@ -120,7 +122,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       ...(includeWeb || !projectPlatforms.includes('web') ? [] : existingWebGlue(root)),
       ...existingNativeLibs(root, projectPlatforms),
     ]
-    return { sources, binaries, kept }
+    return { sources, binaries, kept, timings: timer.phases }
   } finally {
     removeProjectTarget(root)
   }
@@ -166,6 +168,10 @@ function retireGeneratedApi(root) {
   const source = readFileSync(lib, 'utf8')
   const next = source.replace(/^[ \t]*pub mod api;\r?\n/m, '')
   if (next !== source) writeFileSync(lib, next)
+}
+
+function emptyLogic() {
+  return { sources: [], binaries: [], kept: [], timings: [] }
 }
 
 /**

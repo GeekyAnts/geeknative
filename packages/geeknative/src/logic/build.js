@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { CliError, color, log } from '../lib/log.js'
 import { hold } from '../lib/progress.js'
+import { timePhase } from '../lib/timing.js'
 import { IOS_LIBS, LOGIC_DIR, abs, androidLib } from './layout.js'
 
 /** @typedef {'ios' | 'android' | 'web'} Platform */
@@ -176,52 +177,59 @@ export function hostLibrary(root) {
  * Compiles gitignored binaries for the named platforms.
  * @param {string} root
  * @param {Platform} platform
+ * @param {import('../lib/timing.js').PhaseTimer} [timer]
  * @returns {string[]} relative paths written
  */
-export function buildPlatform(root, platform) {
-  if (platform === 'android') return buildAndroid(root)
-  if (platform === 'ios') return buildIos(root)
+export function buildPlatform(root, platform, timer) {
+  if (platform === 'android') return buildAndroid(root, timer)
+  if (platform === 'ios') return buildIos(root, timer)
   throw new CliError(`logic: ${platform} is not a native library target.`)
 }
 
-/** @param {string} root */
-function buildAndroid(root) {
+/**
+ * @param {string} root
+ * @param {import('../lib/timing.js').PhaseTimer} [timer]
+ */
+function buildAndroid(root, timer) {
   /** @type {string[]} */
   const written = []
   const link = androidLinkEnv()
   for (const [triple, abi] of ANDROID_TARGETS) {
-    runCargo(root, ['build', '--lib', '--target', triple], link)
-    const from = path.join(targetDir(root), triple, 'debug', 'liblogic.so')
-    const rel = androidLib(abi)
-    mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
-    copyFileSync(from, abs(root, rel))
-    written.push(rel)
+    timePhase(timer, `android ${abi}`, () => {
+      runCargo(root, ['build', '--lib', '--target', triple], link)
+      const from = path.join(targetDir(root), triple, 'debug', 'liblogic.so')
+      const rel = androidLib(abi)
+      mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
+      copyFileSync(from, abs(root, rel))
+      written.push(rel)
+    })
   }
   return written
 }
 
-/** @param {string} root */
-function buildIos(root) {
+/**
+ * @param {string} root
+ * @param {import('../lib/timing.js').PhaseTimer} [timer]
+ */
+function buildIos(root, timer) {
   if (process.platform !== 'darwin') {
     throw new CliError('logic: iOS libraries need macOS with Xcode.')
   }
   /** @type {string[]} */
   const written = []
   for (const [triple, dest] of IOS_TARGETS) {
-    runCargo(root, ['build', '--lib', '--target', triple])
-    const from = path.join(targetDir(root), triple, 'debug', 'liblogic.a')
-    const rel = IOS_LIBS[/** @type {'device' | 'simulator'} */ (dest)]
-    mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
-    copyFileSync(from, abs(root, rel))
-    written.push(rel)
+    timePhase(timer, `ios ${dest}`, () => {
+      runCargo(root, ['build', '--lib', '--target', triple])
+      const from = path.join(targetDir(root), triple, 'debug', 'liblogic.a')
+      const rel = IOS_LIBS[/** @type {'device' | 'simulator'} */ (dest)]
+      mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
+      copyFileSync(from, abs(root, rel))
+      written.push(rel)
+    })
   }
   return written
 }
 
-/**
- * wasm32 compile only. wasm-bindgen glue is produced by bindings.js, which needs this artifact.
- * @param {string} root
- */
 /** Linker and compiler for the Android NDK, keyed the way Cargo expects. */
 function androidLinkEnv() {
   const ndk = findNdk()
@@ -262,6 +270,7 @@ function findNdk() {
   return path.join(root, latest)
 }
 
+/** wasm32 compile only. wasm-bindgen glue is produced by bindings.js, which needs this artifact. @param {string} root */
 export function wasmLibrary(root) {
   runCargo(root, ['build', '--lib', '--target', 'wasm32-unknown-unknown'])
   return path.join(targetDir(root), 'wasm32-unknown-unknown', 'debug', 'logic.wasm')

@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { CliError, log } from '../lib/log.js'
 import { hold } from '../lib/progress.js'
+import { timePhase } from '../lib/timing.js'
 import { cargoEnv, targetDir, wasmLibrary } from './build.js'
 import { GLUE, LOGIC_DIR, WEB_GLUE_DIR, abs, withBanner } from './layout.js'
 import { BRIDGE_DIR, sdkManifest } from './sdk.js'
@@ -21,28 +22,32 @@ const WASM_BINDGEN_VERSION = sdkManifest().wasmBindgen.replace(/^=/, '')
  * A language left out is not generated, so a project without that app does not run its bindgen.
  * @param {string} root
  * @param {string} library absolute path to the host cdylib
- * @param {{ kotlin?: boolean, swift?: boolean }} [which]
+ * @param {{ kotlin?: boolean, swift?: boolean, timer?: import('../lib/timing.js').PhaseTimer }} [which]
  * @returns {SourceOutput[]}
  */
-export function mobileBindings(root, library, { kotlin = true, swift = true } = {}) {
+export function mobileBindings(root, library, { kotlin = true, swift = true, timer } = {}) {
   if (!kotlin && !swift) return []
   const dir = mkdtempSync(path.join(os.tmpdir(), 'geeknative-uniffi-'))
   try {
     /** @type {SourceOutput[]} */
     const sources = []
     if (kotlin) {
-      const kotlinDir = path.join(dir, 'kotlin')
-      bindgen(root, library, 'kotlin', kotlinDir)
-      sources.push(source(GLUE.kotlin, findFile(kotlinDir, (name) => name.endsWith('.kt'))))
+      timePhase(timer, 'bindgen kotlin', () => {
+        const kotlinDir = path.join(dir, 'kotlin')
+        bindgen(root, library, 'kotlin', kotlinDir)
+        sources.push(source(GLUE.kotlin, findFile(kotlinDir, (name) => name.endsWith('.kt'))))
+      })
     }
     if (swift) {
-      const swiftDir = path.join(dir, 'swift')
-      bindgen(root, library, 'swift', swiftDir)
-      sources.push(
-        ...listFiles(swiftDir)
-          .filter((file) => /\.(swift|h|modulemap)$/.test(file))
-          .map((file) => source(`${path.dirname(GLUE.swift)}/${path.basename(file)}`, file)),
-      )
+      timePhase(timer, 'bindgen swift', () => {
+        const swiftDir = path.join(dir, 'swift')
+        bindgen(root, library, 'swift', swiftDir)
+        sources.push(
+          ...listFiles(swiftDir)
+            .filter((file) => /\.(swift|h|modulemap)$/.test(file))
+            .map((file) => source(`${path.dirname(GLUE.swift)}/${path.basename(file)}`, file)),
+        )
+      })
     }
     return sources
   } finally {
@@ -53,18 +58,19 @@ export function mobileBindings(root, library, { kotlin = true, swift = true } = 
 /**
  * wasm-bindgen JavaScript and TypeScript. Copies the gitignored .wasm next to them.
  * @param {string} root
- * @returns {SourceOutput[]}
+ * @param {import('../lib/timing.js').PhaseTimer} [timer]
+ * @returns {{ sources: SourceOutput[], binaries: string[] }}
  */
-export function webBindings(root) {
-  const wasm = wasmLibrary(root)
+export function webBindings(root, timer) {
+  const wasm = timePhase(timer, 'wasm', () => wasmLibrary(root))
   const dir = mkdtempSync(path.join(os.tmpdir(), 'geeknative-wasm-'))
   try {
-    const bin = wasmBindgenBin(root)
-    const result = spawnSync(bin, [wasm, '--out-dir', dir, '--target', 'bundler'], {
+    const bin = timePhase(timer, 'wasm-bindgen-cli', () => wasmBindgenBin(root))
+    const result = timePhase(timer, 'wasm-bindgen', () => spawnSync(bin, [wasm, '--out-dir', dir, '--target', 'bundler'], {
       cwd: path.join(root, 'logic'),
       env: cargoEnv(),
       encoding: 'utf8',
-    })
+    }))
     if (result.status !== 0) {
       throw new CliError(`logic: wasm-bindgen failed.\n${tail(result)}`)
     }
