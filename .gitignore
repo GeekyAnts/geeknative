@@ -15,6 +15,7 @@ template/apps/android/app/src/main/jniLibs/
 template/apps/web/src/generated/logic/*.wasm
 template/package-lock.json
 template/.geeknative/logs/
+template/.geeknative/logic-fingerprint.json
 template/apps/ios/.build/
 template/apps/android/.gradle/
 template/apps/android/.kotlin/
