@@ -74,7 +74,8 @@ export async function check(root, targets) {
 
   // Builds share the machine but not each other's logs. A failure resolves so the
   // other apps still finish, and the summary stays in platform order.
-  const outcomes = await runPlatformChecks(runnable, (platform) => CHECKS[platform](root, environment))
+  const solo = runnable.length === 1
+  const outcomes = await runPlatformChecks(runnable, (platform) => CHECKS[platform](root, environment, { solo }))
   for (const { platform, result, seconds } of outcomes) {
     const elapsed = `${seconds}s`
     if (result.ok) {
@@ -115,9 +116,9 @@ const logPath = (root, platform) => path.join(root, '.geeknative', 'logs', `${pl
 /** @param {string} root @param {string} file */
 const shown = (root, file) => path.relative(root, file)
 
-/** @type {Record<string, (root: string, environment?: string) => Promise<CheckResult>>} */
+/** @type {Record<string, (root: string, environment?: string, options?: { solo?: boolean }) => Promise<CheckResult>>} */
 const CHECKS = {
-  async ios(root, environment) {
+  async ios(root, environment, { solo = false } = {}) {
     const logFile = logPath(root, 'ios')
     if (process.platform !== 'darwin') return fail('iOS builds need macOS with Xcode', [], root, logFile)
     const simulator = pickSimulator()
@@ -129,7 +130,8 @@ const CHECKS = {
       passed: XCODE_PASSED,
       started: XCODE_STARTED,
       initial: 'starting xcodebuild',
-      print: (message) => log.detail(`ios: ${message}`),
+      // Several apps share the terminal, so each line names its app and stays put.
+      ...(solo ? {} : { print: (message) => log.detail(`ios: ${message}`) }),
     })
     const { code, lines } = await runLogged(
       'xcodebuild',
@@ -157,7 +159,7 @@ const CHECKS = {
     return fail(details.length ? 'build or tests failed' : `xcodebuild exited with ${code}`, details, root, logFile)
   },
 
-  async android(root, environment) {
+  async android(root, environment, { solo = false } = {}) {
     const logFile = logPath(root, 'android')
     const sdk = findAndroidSdk(root)
     if (!sdk) return fail('Android SDK not found; run `make doctor`', [], root, logFile)
@@ -167,7 +169,7 @@ const CHECKS = {
     const progress = createProgress({
       phases: GRADLE_PHASES,
       initial: 'starting gradle',
-      print: (message) => log.detail(`android: ${message}`),
+      ...(solo ? {} : { print: (message) => log.detail(`android: ${message}`) }),
     })
     const { code, lines } = await runLogged(
       './gradlew',
@@ -196,14 +198,14 @@ const CHECKS = {
     return fail('build or tests failed', details, root, logFile)
   },
 
-  async web(root, environment) {
+  async web(root, environment, { solo = false } = {}) {
     const logFile = logPath(root, 'web')
     if (!existsSync(path.join(root, 'node_modules'))) return fail('dependencies missing; run `npm install`', [], root, logFile)
     log.step('web', 'type-checking, testing and building…')
     const progress = createProgress({
       phases: WEB_PHASES,
       initial: 'type-checking',
-      print: (message) => log.detail(`web: ${message}`),
+      ...(solo ? {} : { print: (message) => log.detail(`web: ${message}`) }),
     })
     const { code, lines } = await runLogged('npm', ['run', 'check', '--workspace', 'apps/web', '--silent'], {
       cwd: root,

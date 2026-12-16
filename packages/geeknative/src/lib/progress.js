@@ -11,7 +11,7 @@ import { log } from './log.js'
  *   heartbeat?: number,
  *   initial?: string, the phase to report before the tool has printed one, so the wait is visible immediately
  *   now?: () => number,
- *   print?: (message: string) => void,
+ *   print?: (message: string) => void, when set, every line is appended here. Omit it to rewrite one line on a terminal.
  *   schedule?: (callback: () => void, ms: number) => { stop: () => void },
  * }} ProgressOptions
  */
@@ -27,7 +27,10 @@ export const HEARTBEAT_MS = 8_000
  * to the log file.
  * @param {ProgressOptions} options
  */
-export function createProgress({ phases, passed, started, heartbeat = HEARTBEAT_MS, initial = null, now = Date.now, print = log.detail, schedule = interval }) {
+export function createProgress({ phases, passed, started, heartbeat = HEARTBEAT_MS, initial = null, now = Date.now, print, schedule = interval }) {
+  // A caller that supplies print is sharing the terminal (a check of several apps) or a test.
+  // Those lines append. One command on a terminal rewrites a single status line.
+  const live = print === undefined
   const begun = now()
   /** @type {string | null} */
   let current = initial
@@ -37,9 +40,18 @@ export function createProgress({ phases, passed, started, heartbeat = HEARTBEAT_
   let running = null
   const elapsed = () => `${Math.round((now() - begun) / 1000)}s`
   const testsSoFar = () => (passed && tests ? `, ${tests} test${tests === 1 ? '' : 's'} passed so far` : '')
+  /** @param {string} message @param {boolean} rewrite */
+  const emit = (message, rewrite) => {
+    if (!live) {
+      print(message)
+      return
+    }
+    if (!rewrite) log.statusEnd()
+    log.status(message)
+  }
 
   const timer = schedule(() => {
-    if (current) print(`still ${current}… (${elapsed()}${testsSoFar()}${running ? `, now: ${running}` : ''})`)
+    if (current) emit(`still ${current}… (${elapsed()}${testsSoFar()}${running ? `, now: ${running}` : ''})`, true)
   }, heartbeat)
 
   return {
@@ -58,11 +70,12 @@ export function createProgress({ phases, passed, started, heartbeat = HEARTBEAT_
       if (index > reached) {
         reached = index
         current = phases[index].phase
-        print(`${current}… (${elapsed()})`)
+        emit(`${current}… (${elapsed()})`, false)
       }
     },
     stop() {
       timer.stop()
+      if (live) log.statusEnd()
     },
   }
 }
@@ -76,14 +89,22 @@ function interval(callback, ms) {
 
 const HOLD_SCRIPT = `
 const { parentPort, workerData } = require('node:worker_threads')
-const { label, started, heartbeat, done } = workerData
+const { label, started, heartbeat, done, live } = workerData
 const flag = new Int32Array(done)
+let wrote = false
 const id = setInterval(() => {
   const seconds = Math.round((Date.now() - started) / 1000)
-  process.stdout.write('             still ' + label + '… (' + seconds + 's)\\n')
+  const text = '             still ' + label + '… (' + seconds + 's)'
+  if (live) {
+    wrote = true
+    process.stdout.write('\\r\\x1b[2K' + text)
+  } else {
+    process.stdout.write(text + '\\n')
+  }
 }, heartbeat)
 parentPort.on('message', () => {
   clearInterval(id)
+  if (live && wrote) process.stdout.write('\\n')
   Atomics.store(flag, 0, 1)
   Atomics.notify(flag, 0)
 })
@@ -99,9 +120,10 @@ parentPort.on('message', () => {
 export function hold(label) {
   const done = new SharedArrayBuffer(4)
   const flag = new Int32Array(done)
+  const live = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR
   const worker = new Worker(HOLD_SCRIPT, {
     eval: true,
-    workerData: { label, started: Date.now(), heartbeat: HEARTBEAT_MS, done },
+    workerData: { label, started: Date.now(), heartbeat: HEARTBEAT_MS, done, live },
   })
   worker.unref()
   return {
