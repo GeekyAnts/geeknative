@@ -21,5 +21,10 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
 js-sys = "=0.3.107"
 
+# Line tables only, so a debug static library does not carry full debuginfo into the app link.
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
 [package.metadata.geeknative]
 logic-sdk = "0.1.0"

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { copyIfChanged } from '../lib/fsutil.js'
 import { CliError, color, log } from '../lib/log.js'
 import { hold } from '../lib/progress.js'
 import { timePhase } from '../lib/timing.js'
@@ -220,8 +221,7 @@ function buildAndroid(root, timer, only) {
       runCargo(root, ['build', '--lib', '--target', triple], link)
       const from = path.join(targetDir(root), triple, 'debug', 'liblogic.so')
       const rel = androidLib(abi)
-      mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
-      copyFileSync(from, abs(root, rel))
+      copyIfChanged(from, abs(root, rel))
       written.push(rel)
     })
   }
@@ -244,8 +244,7 @@ function buildIos(root, timer, only) {
       runCargo(root, ['build', '--lib', '--target', triple])
       const from = path.join(targetDir(root), triple, 'debug', 'liblogic.a')
       const rel = IOS_LIBS[/** @type {'device' | 'simulator'} */ (dest)]
-      mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
-      copyFileSync(from, abs(root, rel))
+      copyIfChanged(from, abs(root, rel))
       written.push(rel)
     })
   }

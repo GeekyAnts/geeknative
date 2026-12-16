@@ -90,14 +90,16 @@ test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crat
     assert.ok(swift, `expected a generated Swift binding, got ${first.changed.filter((file) => file.includes('ios')).join(', ')}`)
 
     assert.ok(first.timings.some((phase) => phase.name === 'prepare' && phase.ms >= 0))
-    assert.ok(first.timings.some((phase) => phase.name === 'test'))
+    assert.ok(!first.timings.some((phase) => phase.name === 'test'))
     assert.ok(first.timings.some((phase) => phase.name === 'wasm'))
 
     const again = gen(dir, { quiet: true })
     assert.deepEqual(again.changed, [])
     assert.deepEqual(again.removed, [])
     assert.deepEqual(again.timings, [{ name: 'up to date', ms: 0 }])
-    assert.doesNotThrow(() => gen(dir, { check: true, quiet: true }))
+    const checked = gen(dir, { check: true, quiet: true })
+    assert.ok(checked.timings.some((phase) => phase.name === 'test'))
+    assert.ok(!checked.timings.some((phase) => phase.name === 'wasm'))
 
     const cargoPath = path.join(dir, 'logic', 'Cargo.toml')
     writeFileSync(cargoPath, cargo.replace('logic-sdk = "0.1.0"', 'logic-sdk = "0.0.0"'))
