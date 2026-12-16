@@ -105,4 +105,8 @@ export function copyTemplate(from, to, { keepGitignoreNames = false } = {}) {
     mkdirSync(path.dirname(target), { recursive: true })
     copyFileSync(file, target)
   }
+  // walk skips lockfiles so lint does not scan them. create still needs the root one,
+  // so npm install reuses the versions this template was tested with.
+  const lock = path.join(from, 'package-lock.json')
+  if (existsSync(lock)) copyFileSync(lock, path.join(to, 'package-lock.json'))
 }

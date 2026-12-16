@@ -7,7 +7,7 @@ import { copyIfChanged } from '../lib/fsutil.js'
 import { CliError, log } from '../lib/log.js'
 import { hold } from '../lib/progress.js'
 import { timePhase } from '../lib/timing.js'
-import { cargoEnv, targetDir, wasmLibrary } from './build.js'
+import { cargoEnv, logicToolDir, wasmLibrary, withToolLock } from './build.js'
 import { GLUE, LOGIC_DIR, WEB_GLUE_DIR, abs, withBanner } from './layout.js'
 import { BRIDGE_DIR, sdkManifest } from './sdk.js'
 
@@ -66,7 +66,7 @@ export function webBindings(root, timer) {
   const wasm = timePhase(timer, 'wasm', () => wasmLibrary(root))
   const dir = mkdtempSync(path.join(os.tmpdir(), 'geeknative-wasm-'))
   try {
-    const bin = timePhase(timer, 'wasm-bindgen-cli', () => wasmBindgenBin(root))
+    const bin = timePhase(timer, 'wasm-bindgen-cli', () => wasmBindgenBin())
     const result = timePhase(timer, 'wasm-bindgen', () => spawnSync(bin, [wasm, '--out-dir', dir, '--target', 'bundler'], {
       cwd: path.join(root, 'logic'),
       env: cargoEnv(),
@@ -270,33 +270,47 @@ function bindgen(root, library, language, outDir) {
   log.ok('logic', label)
 }
 
-/**
- * Cached install of the CLI whose version matches the wasm-bindgen crate.
- * @param {string} root
- */
-function wasmBindgenBin(root) {
-  const tools = path.join(targetDir(root), 'tools')
-  const bin = path.join(tools, 'bin', process.platform === 'win32' ? 'wasm-bindgen.exe' : 'wasm-bindgen')
-  if (existsSync(bin)) {
-    const version = spawnSync(bin, ['--version'], { encoding: 'utf8' })
-    if (version.status === 0 && version.stdout.includes(WASM_BINDGEN_VERSION)) return bin
-  }
-  const label = 'installing wasm-bindgen'
-  log.step('logic', `${label}… (first time: allow a minute)`)
-  const pulse = hold(label)
-  try {
-    const result = spawnSync(
-      'cargo',
-      ['install', 'wasm-bindgen-cli', '--version', WASM_BINDGEN_VERSION, '--root', tools, '--quiet'],
-      { cwd: os.tmpdir(), env: cargoEnv(), encoding: 'utf8' },
-    )
-    if (result.status !== 0) throw new CliError(`logic: could not install wasm-bindgen-cli ${WASM_BINDGEN_VERSION}.\n${tail(result)}`)
-  } finally {
-    pulse.stop()
-  }
-  log.ok('logic', label)
-  return bin
+function wasmBindgenHome() {
+  return logicToolDir(`wasm-bindgen-${WASM_BINDGEN_VERSION}`)
 }
+
+function wasmBindgenPath() {
+  return path.join(wasmBindgenHome(), 'bin', process.platform === 'win32' ? 'wasm-bindgen.exe' : 'wasm-bindgen')
+}
+
+/** True when the wasm-bindgen CLI matching this SDK is already installed for every project. */
+export function wasmBindgenReady() {
+  const bin = wasmBindgenPath()
+  if (!existsSync(bin)) return false
+  const version = spawnSync(bin, ['--version'], { encoding: 'utf8' })
+  return version.status === 0 && version.stdout.includes(WASM_BINDGEN_VERSION)
+}
+
+/** Installs the wasm-bindgen CLI when the cached binary is missing or the wrong version. */
+export function ensureWasmBindgen() {
+  return wasmBindgenBin()
+}
+
+function wasmBindgenBin() {
+  if (wasmBindgenReady()) return wasmBindgenPath()
+  return withToolLock(`wasm-bindgen-${WASM_BINDGEN_VERSION}`, () => {
+    if (wasmBindgenReady()) return wasmBindgenPath()
+    const label = 'installing wasm-bindgen'
+    log.step('logic', `${label}… (first time: allow a minute)`)
+    const pulse = hold(label)
+    try {
+      const result = spawnSync(
+        'cargo',
+        ['install', 'wasm-bindgen-cli', '--version', WASM_BINDGEN_VERSION, '--root', wasmBindgenHome(), '--quiet'],
+        { cwd: os.tmpdir(), env: cargoEnv(), encoding: 'utf8' },
+      )
+      if (result.status !== 0) throw new CliError(`logic: could not install wasm-bindgen-cli ${WASM_BINDGEN_VERSION}.\n${tail(result)}`)
+    } finally {
+      pulse.stop()
+    }
+    log.ok('logic', label)
+    return wasmBindgenPath()
+  })}
 
 /**
  * Cargo's `-C metadata` includes the host, so a wasm32 build names the

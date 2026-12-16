@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import path from 'node:path'
 import { capture, runInherit } from '../lib/exec.js'
 import { copyTemplate } from '../lib/fsutil.js'
+import { npmInstallArgs } from '../lib/npm.js'
 import { CliError, color, log } from '../lib/log.js'
 import { extractBlock, hashContent, readLock, writeLock } from '../lib/managed.js'
 import { knownMigrationIds } from '../migrations/registry.js'
@@ -103,9 +104,10 @@ export async function create(dir, { name, id, consistency, platforms, logic, ins
   log.ok('create', 'project files written')
 
   if (install) {
-    log.step('install', 'npm install… (first install: allow a minute)')
-    if ((await runInherit('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: root })) !== 0) {
-      log.warn('install', 'npm install failed; run it again inside the project')
+    const npmArgs = npmInstallArgs(root)
+    log.step('install', `npm ${npmArgs[0]}…${npmArgs[0] === 'install' ? ' (first install: allow a minute)' : ''}`)
+    if ((await runInherit('npm', npmArgs, { cwd: root })) !== 0) {
+      log.warn('install', `npm ${npmArgs[0]} failed; run it again inside the project`)
     } else log.ok('install', 'dependencies installed')
   }
 

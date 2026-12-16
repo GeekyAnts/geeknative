@@ -1,7 +1,7 @@
 // @ts-check
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { copyIfChanged } from '../lib/fsutil.js'
@@ -77,6 +77,7 @@ function cargoLabel(args) {
  * @param {string[]} args
  */
 export function runCargo(root, args, extraEnv = {}) {
+  withLogicCacheLock(root, () => {
   const label = cargoLabel(args)
   const first = !existsSync(targetDir(root))
   const logFile = logicLog(root)
@@ -101,11 +102,15 @@ export function runCargo(root, args, extraEnv = {}) {
     pulse.stop()
   }
   log.ok('logic', label)
+  })
 }
 
 /**
  * Cargo output for the logic crate. An explicit CARGO_TARGET_DIR wins. Otherwise the
  * cache lives outside the project, so `make gen` does not leave `logic/target` behind.
+ * Projects with the same `logic/Cargo.lock` and the same Rust compiler share a cache,
+ * so a new folder reuses compiled dependencies such as UniFFI. The logic crate itself
+ * still rebuilds when its sources change. One build holds the cache at a time.
  * @param {string} root
  */
 export function targetDir(root) {
@@ -166,10 +171,98 @@ function reclaimStaleLock(lock) {
   }
 }
 
+/** Rust targets a shared-logic build needs for these apps. iOS targets are macOS-only. @param {readonly string[]} platforms */
+export function rustTargetsFor(platforms) {
+  /** @type {string[]} */
+  const targets = []
+  if (platforms.includes('ios') && process.platform === 'darwin') targets.push(...IOS_TARGETS.map(([triple]) => triple))
+  if (platforms.includes('android')) targets.push(...ANDROID_TARGETS.map(([triple]) => triple))
+  if (platforms.includes('web')) targets.push('wasm32-unknown-unknown')
+  return targets
+}
+
 /** @param {string} root */
 export function cacheTargetDir(root) {
-  const id = createHash('sha256').update(path.resolve(root)).digest('hex').slice(0, 16)
+  const lock = path.join(root, LOGIC_DIR, 'Cargo.lock')
+  const material = existsSync(lock) ? readFileSync(lock) : path.resolve(root)
+  const id = createHash('sha256').update(rustcVersion()).update('\0').update(material).digest('hex').slice(0, 16)
   return path.join(cargoCacheRoot(), id)
+}
+
+let cachedRustcVersion = ''
+
+function rustcVersion() {
+  if (cachedRustcVersion) return cachedRustcVersion
+  const result = spawnSync('rustc', ['--version'], { encoding: 'utf8', env: cargoEnv() })
+  cachedRustcVersion = result.status === 0 ? result.stdout.trim() : 'unknown'
+  return cachedRustcVersion
+}
+
+const CACHE_LOCK_WAIT_MS = 30 * 60 * 1000
+
+/**
+ * Holds the shared Cargo cache while `fn` runs. A second build waits, instead of writing
+ * the same target directory at the same time.
+ * @template T
+ * @param {string} root
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function withLogicCacheLock(root, fn) {
+  const lockFile = acquireCacheLock(targetDir(root))
+  try {
+    return fn()
+  } finally {
+    rmSync(lockFile, { force: true })
+  }
+}
+
+/** @param {string} dir */
+function acquireCacheLock(dir) {
+  mkdirSync(dir, { recursive: true })
+  const lockFile = path.join(dir, '.geeknative-cargo.lock')
+  const started = Date.now()
+  while (true) {
+    try {
+      const fd = openSync(lockFile, 'wx')
+      writeSync(fd, String(process.pid))
+      closeSync(fd)
+      return lockFile
+    } catch (error) {
+      if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error
+      if (cacheLockStale(lockFile)) {
+        try {
+          rmSync(lockFile, { force: true })
+        } catch {
+          // The owner released it between the check and the remove.
+        }
+        continue
+      }
+      if (Date.now() - started > CACHE_LOCK_WAIT_MS) {
+        throw new CliError('logic: the shared Cargo cache stayed busy. Wait for the other build to finish, then run `make gen` again.')
+      }
+      spawnSync('sleep', ['0.25'])
+    }
+  }
+}
+
+/** @param {string} lockFile */
+function cacheLockStale(lockFile) {
+  /** @type {string} */
+  let text
+  try {
+    text = readFileSync(lockFile, 'utf8')
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT'
+  }
+  const pid = Number(text)
+  if (!pid) return true
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code === 'ESRCH'
+  }
 }
 
 /** Removes a Cargo target left in the project by an earlier gen. The live cache is kept. @param {string} root */
@@ -177,6 +270,27 @@ export function removeProjectTarget(root) {
   const dir = path.join(root, LOGIC_DIR, 'target')
   if (path.resolve(dir) === path.resolve(targetDir(root))) return
   rmSync(dir, { recursive: true, force: true })
+}
+
+/** Directory for a tool shared by every project, such as one wasm-bindgen version. @param {string} name */
+export function logicToolDir(name) {
+  return path.join(cargoCacheRoot(), name)
+}
+
+/**
+ * Holds a shared tool directory while `fn` installs into it.
+ * @template T
+ * @param {string} name
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function withToolLock(name, fn) {
+  const lockFile = acquireCacheLock(logicToolDir(name))
+  try {
+    return fn()
+  } finally {
+    rmSync(lockFile, { force: true })
+  }
 }
 
 function cargoCacheRoot() {

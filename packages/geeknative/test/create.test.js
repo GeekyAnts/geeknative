@@ -34,6 +34,7 @@ test('create copies the template and applies the app identity everywhere', async
   assert.doesNotMatch(packed, /logic\/target\//)
 
   assert.ok(existsSync(path.join(dir, '.gitignore')), '_gitignore becomes .gitignore')
+  assert.ok(existsSync(path.join(dir, 'package-lock.json')), 'the template lockfile is copied')
   assert.ok(!existsSync(path.join(dir, '_gitignore')))
   assert.match(readFileSync(path.join(dir, 'README.md'), 'utf8'), /^# Acme Notes$/m)
   assert.match(readFileSync(path.join(dir, 'apps', 'ios', 'Config', 'Identity.xcconfig'), 'utf8'), /APP_BUNDLE_ID = com\.acme\.notes/)

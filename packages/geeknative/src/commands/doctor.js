@@ -1,10 +1,12 @@
 // @ts-check
-import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { readApp } from '../codegen/app.js'
 import { readConfig, resolveSecrets } from '../codegen/config.js'
 import { readEnvFile } from '../lib/env.js'
 import { capture, runInherit, runLogged } from '../lib/exec.js'
+import { npmInstallArgs } from '../lib/npm.js'
 import { log } from '../lib/log.js'
 import { readLock } from '../lib/managed.js'
 import { isLocalCheckout, packCheckout, packageVersion, snapshotSource } from '../lib/project.js'
@@ -17,6 +19,8 @@ import {
   writeLocalProperties,
   xcodeMajorVersion,
 } from '../lib/toolchains.js'
+import { cargoEnv, rustTargetsFor } from '../logic/build.js'
+import { ensureWasmBindgen, wasmBindgenReady } from '../logic/bindings.js'
 import { gen } from './gen.js'
 
 /**
@@ -105,9 +109,10 @@ export async function doctor(root, { fix = false }) {
 
   if (existsSync(path.join(root, 'node_modules'))) log.ok('deps', 'installed')
   else if (fix) {
-    log.step('deps', 'running npm install… (first install: allow a minute)')
-    if ((await runInherit('npm', ['install'], { cwd: root })) === 0) log.ok('deps', 'installed')
-    else problem('deps', 'npm install failed')
+    const npmArgs = npmInstallArgs(root)
+    log.step('deps', `running npm ${npmArgs[0]}…${npmArgs[0] === 'install' ? ' (first install: allow a minute)' : ''}`)
+    if ((await runInherit('npm', npmArgs, { cwd: root })) === 0) log.ok('deps', 'installed')
+    else problem('deps', `npm ${npmArgs[0]} failed`)
   } else problem('deps', 'not installed', 'Run `npm install` (or `make doctor FIX=1`).')
 
   await checkGeeknativeSource(root, fix)
@@ -115,8 +120,12 @@ export async function doctor(root, { fix = false }) {
 
   /** @type {import('../codegen/app.js').PlatformId[]} */
   let platforms = ['ios', 'android', 'web']
+  /** @type {import('../codegen/app.js').LogicMode} */
+  let logic = 'shared'
   try {
-    platforms = readApp(root).platforms
+    const app = readApp(root)
+    platforms = app.platforms
+    logic = app.logic
   } catch {
     // The contracts step below reports an unreadable app.json.
   }
@@ -179,6 +188,9 @@ export async function doctor(root, { fix = false }) {
   }
   }
 
+  if (logic === 'shared') problems += await checkSharedRust(platforms, fix)
+  if (fix && platforms.includes('android')) await prefetchGradle(root)
+
   log.info('')
   if (problems) {
     log.info(`${problems} problem${problems === 1 ? '' : 's'} found.${fix ? '' : ' `make doctor FIX=1` fixes what it can.'}`)
@@ -204,6 +216,85 @@ function checkFirebase(root) {
   log.warn('firebase', `not connected (${missing.join(', ')})`)
   log.detail('Run `npm run admin` and choose Connect Firebase.')
 }
+
+/**
+ * Rust is only required when product state is shared. Missing targets and wasm-bindgen
+ * are the slow part of the first gen, so --fix installs them before that build.
+ * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ * @param {boolean} fix
+ * @returns {Promise<number>}
+ */
+async function checkSharedRust(platforms, fix) {
+  let found = 0
+  /** @param {string} label @param {string} message @param {string} [hint] */
+  const fail = (label, message, hint) => {
+    found++
+    log.fail(label, message)
+    if (hint) log.detail(hint)
+  }
+  const env = cargoEnv()
+  const cargo = capture('cargo', ['--version'], { env })
+  if (!cargo) {
+    fail('rust', 'not found', 'Install Rust from https://rustup.rs, then run `make doctor FIX=1`.')
+    return found
+  }
+  log.ok('rust', cargo)
+
+  const needed = rustTargetsFor(platforms)
+  const installed = new Set(
+    (capture('rustup', ['target', 'list', '--installed'], { env }) ?? '').split('\n').map((line) => line.trim()).filter(Boolean),
+  )
+  const missing = needed.filter((target) => !installed.has(target))
+  if (!missing.length) log.ok('rust-targets', needed.join(', ') || 'none for these apps')
+  else if (fix) {
+    log.step('rust-targets', `installing ${missing.join(', ')}…`)
+    if ((await runInherit('rustup', ['target', 'add', ...missing], { env })) === 0) log.ok('rust-targets', needed.join(', '))
+    else fail('rust-targets', `could not install ${missing.join(', ')}`, 'Install them with `rustup target add`, then run `make gen`.')
+  } else fail('rust-targets', `missing ${missing.join(', ')}`, 'Run `make doctor FIX=1` to install them.')
+
+  if (platforms.includes('web')) {
+    if (wasmBindgenReady()) log.ok('wasm-bindgen', 'installed')
+    else if (fix) {
+      log.step('wasm-bindgen', 'installing the CLI…')
+      try {
+        ensureWasmBindgen()
+        log.ok('wasm-bindgen', 'installed')
+      } catch (error) {
+        fail('wasm-bindgen', /** @type {Error} */ (error).message)
+      }
+    } else {
+      log.warn('wasm-bindgen', 'not installed yet')
+      log.detail('Run `make doctor FIX=1` to install it. `make gen` installs it on first use.')
+    }
+  }
+  return found
+}
+
+/**
+ * Downloads the Gradle distribution and, when JDK 21 is not cached yet, starts a build
+ * so Gradle fetches that JDK. A failure here is a warning: the first Android build retries it.
+ * @param {string} root
+ */
+async function prefetchGradle(root) {
+  const android = path.join(root, 'apps', 'android')
+  const gradlew = path.join(android, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew')
+  if (!existsSync(gradlew)) return
+  const home = process.env.GRADLE_USER_HOME || path.join(os.homedir(), '.gradle')
+  const jdkReady = existsSync(path.join(home, 'jdks')) && readdirSync(path.join(home, 'jdks')).some((name) => /(^|[^0-9])21([^0-9]|$)/.test(name))
+  log.step('gradle', jdkReady ? 'checking the Gradle distribution…' : 'downloading Gradle and JDK 21…')
+  if ((await runInherit(gradlew, ['--version'], { cwd: android })) !== 0) {
+    log.warn('gradle', 'could not download Gradle; the first Android build will try again')
+    return
+  }
+  if (jdkReady) {
+    log.ok('gradle', 'Gradle and JDK 21 are downloaded')
+    return
+  }
+  if ((await runInherit(gradlew, ['help', '--quiet'], { cwd: android })) !== 0) {
+    log.warn('gradle', 'Gradle is downloaded; JDK 21 will finish downloading on the first build')
+    return
+  }
+  log.ok('gradle', 'Gradle and JDK 21 are downloaded')}
 
 /** Warns when `.geeknative/lock.json` was written by an older geeknative than this CLI. @param {string} root */
 function checkLockVersion(root) {
