@@ -47,9 +47,10 @@ Every change follows the same steps, from AGENTS.md:
 1. **Update the source of truth**: the spec, DESIGN.md, PRODUCT.md or a contract.
 2. **Regenerate** with `make gen` if contracts or `logic/src/` changed.
 3. **Implement on each platform**, reading `apps/<platform>/AGENTS.md` first. Agents with sub-agents give each platform its own; only the lead edits `spec/`, `contracts/`, PRODUCT.md and DESIGN.md.
-4. **Verify.** One agent runs `make check` once. It builds every app in the project at the same time. Platform subagents each run their own `make check-<platform>`. When those passed after the last edit to contracts or logic, the lead sets status, runs `make parity`, and runs `make lint` instead of building again. A later edit to contracts or logic means one more `make check`.
-5. **Record** each platform's status in the feature's front matter, then run `make parity`.
-6. **Report** one line per platform, the checks run, and the assumptions made.
+4. **Compile while editing** with `make build-<platform>` or `make run-<platform>`. `make build` compiles every app at the same time and skips tests.
+5. **Finish with `make check` once**, after the last edit. That runs the tests and the lint.
+6. **Record** each platform's status in the feature's front matter, then run `make parity`.
+7. **Report** one line per platform, the checks run, and the assumptions made.
 
 ## Keeping the apps aligned
 

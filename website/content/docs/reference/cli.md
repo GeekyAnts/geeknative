@@ -178,6 +178,14 @@ Switches the typeface of all three apps. For a Google Fonts family it downloads 
 
 Any family on [Google Fonts](https://fonts.google.com) works; a name it doesn't have fails with a message. For a font that isn't there, copy its `.ttf` or `.otf` files into `contracts/fonts/` and list them under `font.files` yourself. See [Contracts](/docs/reference/contracts/#tokensjson).
 
+## build
+
+```sh
+npx geeknative build [all | ios | android | web ...]   # or: make build, make build-ios, ...
+```
+
+Compiles the apps you are editing. It does not run tests. `ios` is `xcodebuild build` for the simulator. `android` is `./gradlew :app:assembleDebug`, so Robolectric does not run. `web` is the type-check (`tsr generate` and `tsc`) and skips Vitest and `vite build`. With shared logic, iOS compiles the simulator library and Android compiles the one ABI `run` would install. `make check` is still the finish line: it tests, lints, and compiles every native slice.
+
 ## check
 
 ```sh
@@ -380,6 +388,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make native-module NAME=vibrate` | `geeknative native-module vibrate` |
 | `make add-package CRATE=geeknative-location` | `geeknative add-package geeknative-location` |
 | `make font FAMILY="Open Sans"` | `geeknative font "Open Sans"` |
+| `make build`, `build-ios`, `build-android`, `build-web` | `geeknative build` (compile only, no tests) |
 | `make check` | `geeknative check all` (every app in `contracts/app.json` `platforms`) |
 | `make check-contracts` | `geeknative check contracts` |
 | `make check-ios`, `check-android`, `check-web` | `geeknative check <platform>` |
@@ -393,7 +402,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 
 Make treats `--hot` as its own option and exits before it reads the Makefile. Use `make run-android HOT=1` or `make run-android hot`. The same forms work for `run-ios` and `run-all`.
 
-Add `ENV=<name>` to a `check` or `run` target to set `GEEKNATIVE_ENV` for it, for example `make check-ios ENV=staging`.
+Add `ENV=<name>` to a `build`, `check` or `run` target to set `GEEKNATIVE_ENV` for it, for example `make check-ios ENV=staging`.
 
 Add your own targets to the root Makefile, below the `include` line.
 
