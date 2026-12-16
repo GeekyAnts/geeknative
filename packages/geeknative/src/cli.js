@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util'
 import { add } from './commands/add.js'
 import { addPackage, formatPackageList, listCapabilityPackages } from './commands/add-package.js'
+import { build } from './commands/build.js'
 import { check } from './commands/check.js'
 import { create } from './commands/create.js'
 import { doctor } from './commands/doctor.js'
@@ -41,6 +42,7 @@ Usage: geeknative <command>
                        Naming ios or android also compiles that library (.a, .so). Web's .wasm is part of a plain gen.
                        --check writes no generated source and fails if it is out of date.
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
+  build [targets]      Compile without tests. Targets: all (default), ios, android, web. iOS is the simulator, Android is one ABI, web type-checks only
   check [targets]      Verify contracts, then build and test. Targets: all (default), contracts, ios, android, web
   doctor [--fix]       Check Xcode, the Android SDK and Node; --fix installs what it can
   parity               Update spec/parity.md from feature specs and tests
@@ -121,6 +123,13 @@ export async function main(argv) {
     }
     case 'font':
       return font(findProjectRoot(), rest.join(' '))
+    case 'build': {
+      const names = ['ios', 'android', 'web']
+      if (rest.some((name) => name !== 'all' && !names.includes(name))) {
+        throw new CliError('Usage: geeknative build [all | ios | android | web ...]')
+      }
+      return build(findProjectRoot(), rest.includes('all') ? [] : rest)
+    }
     case 'check':
       return check(findProjectRoot(), rest)
     case 'doctor':

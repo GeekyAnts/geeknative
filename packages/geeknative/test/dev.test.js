@@ -78,4 +78,5 @@ test('framework.mk exposes run-all', () => {
   assert.match(makefile, /^run-all: ## Start web and drive iOS\/Android from one terminal \(native hot reload: HOT=1, or add the hot goal; Make rejects --hot\)\n\t@\$\(ENV_PREFIX\)\$\(GEEKNATIVE\) run all \$\(HOT_FLAG\)$/m)
   assert.match(makefile, /^HOT_FLAG = \$\(if \$\(or \$\(HOT\),\$\(filter hot,\$\(MAKECMDGOALS\)\)\),--hot\)$/m)
   assert.match(makefile, /^\.PHONY:.*\bhot\b/m)
+  assert.match(makefile, /^build-ios: ## Compile the iOS app for the simulator, without tests\n\t@\$\(ENV_PREFIX\)\$\(GEEKNATIVE\) build ios$/m)
 })

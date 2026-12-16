@@ -343,6 +343,7 @@ function rewriteAgents(text, platforms) {
     'iOS (SwiftUI), Android (Kotlin + Jetpack Compose) and web (React + TanStack Start)',
     joinList(stacks),
   )
+  next = next.replace('`make build-ios`, `make build-android`, `make build-web`', commandList('make build', platforms))
   next = next.replace('`make check-ios`, `make check-android`, `make check-web`', commandList('make check', platforms))
   next = next.replace('`make run-ios`, `make run-android`, `make run-web`', commandList('make run', platforms))
   const runAll = '| `make run-all` | Starts the web dev server and launches iOS or Android from the same terminal (`HOT=1` or the `hot` goal hot-reloads native apps; otherwise `r` rebuilds them. Make rejects `--hot`) |\n'

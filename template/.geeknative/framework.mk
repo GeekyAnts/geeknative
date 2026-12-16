@@ -4,7 +4,7 @@ GEEKNATIVE ?= ./node_modules/.bin/geeknative
 # `make check ENV=staging` builds the staging environment from contracts/config.json.
 ENV_PREFIX = $(if $(ENV),GEEKNATIVE_ENV=$(ENV) )
 
-.PHONY: help doctor gen import-api native-module packages add-package gen-ios gen-android gen-web font pin upgrade migrate check check-contracts check-ios check-android check-web lint lint-ios lint-android lint-web parity run-ios run-android run-web run-all hot
+.PHONY: help doctor gen import-api native-module packages add-package gen-ios gen-android gen-web font pin upgrade migrate build build-ios build-android build-web check check-contracts check-ios check-android check-web lint lint-ios lint-android lint-web parity run-ios run-android run-web run-all hot
 
 # `make run-android HOT=1` or `make run-android hot`. Make itself rejects `--hot`.
 HOT_FLAG = $(if $(or $(HOT),$(filter hot,$(MAKECMDGOALS))),--hot)
@@ -50,6 +50,18 @@ upgrade: ## Replace framework files from the installed geeknative (DRY_RUN=1, FO
 
 migrate: ## Apply pending project-owned migrations (DRY_RUN=1)
 	@$(GEEKNATIVE) migrate $(if $(DRY_RUN),--dry-run)
+
+build: ## Compile every app without tests
+	@$(ENV_PREFIX)$(GEEKNATIVE) build all
+
+build-ios: ## Compile the iOS app for the simulator, without tests
+	@$(ENV_PREFIX)$(GEEKNATIVE) build ios
+
+build-android: ## Assemble the Android debug app, without unit tests
+	@$(ENV_PREFIX)$(GEEKNATIVE) build android
+
+build-web: ## Type-check the web app, without Vitest or a production build
+	@$(ENV_PREFIX)$(GEEKNATIVE) build web
 
 check: ## Validate contracts, then build and test every app in this project
 	@$(ENV_PREFIX)$(GEEKNATIVE) check all
