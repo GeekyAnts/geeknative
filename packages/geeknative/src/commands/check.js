@@ -62,24 +62,49 @@ export async function check(root, targets) {
   }
   if (environment) log.step('config', `building the ${environment} environment`)
 
+  /** @type {string[]} */
+  const runnable = []
   for (const platform of wanted.filter((t) => t !== 'contracts')) {
     if (everything && platform === 'ios' && process.platform !== 'darwin') {
       log.warn('ios', 'skipped: iOS builds need macOS with Xcode')
       continue
     }
-    const started = Date.now()
-    const result = await CHECKS[platform](root, environment)
-    const seconds = `${Math.round((Date.now() - started) / 1000)}s`
+    runnable.push(platform)
+  }
+
+  // Builds share the machine but not each other's logs. A failure resolves so the
+  // other apps still finish, and the summary stays in platform order.
+  const outcomes = await runPlatformChecks(runnable, (platform) => CHECKS[platform](root, environment))
+  for (const { platform, result, seconds } of outcomes) {
+    const elapsed = `${seconds}s`
     if (result.ok) {
-      log.ok(platform, `${result.summary} ${color.dim(`(${seconds})`)}`)
+      log.ok(platform, `${result.summary} ${color.dim(`(${elapsed})`)}`)
     } else {
       failed = true
-      log.fail(platform, `${result.summary} ${color.dim(`(${seconds}, full log: ${result.log})`)}`)
+      log.fail(platform, `${result.summary} ${color.dim(`(${elapsed}, full log: ${result.log})`)}`)
       for (const line of result.details.slice(0, 25)) log.detail(line)
       if (result.details.length > 25) log.detail(`… ${result.details.length - 25} more in the log`)
     }
   }
   if (failed) process.exitCode = 1
+}
+
+/**
+ * Starts every platform check at once. The returned list follows `platforms`.
+ * A check that returns a failed result does not cancel the others.
+ * @template T
+ * @param {string[]} platforms
+ * @param {(platform: string) => Promise<T>} run
+ * @returns {Promise<{ platform: string, result: T, seconds: number }[]>}
+ */
+export async function runPlatformChecks(platforms, run) {
+  return Promise.all(
+    platforms.map(async (platform) => {
+      const started = Date.now()
+      const result = await run(platform)
+      return { platform, result, seconds: Math.round((Date.now() - started) / 1000) }
+    }),
+  )
 }
 
 /** @typedef {{ ok: boolean, summary: string, details: string[], log: string }} CheckResult */
@@ -99,7 +124,12 @@ const CHECKS = {
     if (!simulator) return fail('no iPhone simulator found; run `make doctor`', [], root, logFile)
     const firstBuild = !existsSync(path.join(root, 'apps', 'ios', '.build'))
     log.step('ios', `building and testing on ${simulator.name} (${simulator.runtime})…${firstBuild ? ' (first build: allow a few minutes)' : ''}`)
-    const progress = createProgress({ phases: XCODE_PHASES, passed: XCODE_PASSED, started: XCODE_STARTED })
+    const progress = createProgress({
+      phases: XCODE_PHASES,
+      passed: XCODE_PASSED,
+      started: XCODE_STARTED,
+      print: (message) => log.detail(`ios: ${message}`),
+    })
     const { code, lines } = await runLogged(
       'xcodebuild',
       [
@@ -133,7 +163,10 @@ const CHECKS = {
     if (!existsSync(path.join(root, 'apps', 'android', 'local.properties'))) writeLocalProperties(root, sdk)
     const firstBuild = !existsSync(path.join(root, 'apps', 'android', 'app', 'build'))
     log.step('android', `building and running unit tests…${firstBuild ? ' (the first build downloads Gradle, JDK 21 and dependencies: allow several minutes)' : ''}`)
-    const progress = createProgress({ phases: GRADLE_PHASES })
+    const progress = createProgress({
+      phases: GRADLE_PHASES,
+      print: (message) => log.detail(`android: ${message}`),
+    })
     const { code, lines } = await runLogged(
       './gradlew',
       [
