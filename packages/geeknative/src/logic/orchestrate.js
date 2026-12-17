@@ -15,8 +15,8 @@ import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.j
 /**
  * Builds the shared crate and returns binding sources for gen to write or compare.
  * No-ops when the project has no logic/Cargo.toml.
- * Bindings and view models are written for the apps in contracts/app.json `platforms`.
- * A plain gen refreshes web glue when web is one of those apps. Naming iOS or Android compiles that library and still refreshes bindings for every app the project includes. Web glue from an earlier gen stays when this gen does not rebuild web.
+ * A plain gen refreshes bindings for every app in contracts/app.json `platforms`.
+ * Naming a platform refreshes only that app. The host library is built only when iOS or Android bindings are included. Web glue from an earlier gen stays when this gen does not rebuild web.
  * @param {string} root
  * @param {{ platforms?: string[], quiet?: boolean, check?: boolean, active?: boolean, androidAbi?: string }} [options]
  * @returns {{
@@ -45,9 +45,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       throw new CliError(`${missing.join(', ')} is not in this project. contracts/app.json platforms: ${projectPlatforms.join(', ')}.`)
     }
   }
-  const includeIos = projectPlatforms.includes('ios')
-  const includeAndroid = projectPlatforms.includes('android')
-  const includeWeb = projectPlatforms.includes('web') && (platforms.length === 0 || platforms.includes('web'))
+  const { ios: includeIos, android: includeAndroid, web: includeWeb } = boundPlatforms(projectPlatforms, platforms)
   const mode = logicMode(root)
   if (mode === 'native') return emptyLogic()
   if (!hasLogic(root)) {
@@ -57,8 +55,12 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     return emptyLogic()
   }
   if (!quiet) {
-    const named = [...platforms.filter((platform) => platform !== 'web'), ...(includeWeb ? ['web'] : [])]
-    log.step('logic', named.length ? `host bindings, then ${named.join(', ')}` : 'host bindings')
+    const bound = [
+      ...(includeIos ? ['ios'] : []),
+      ...(includeAndroid ? ['android'] : []),
+      ...(includeWeb ? ['web'] : []),
+    ]
+    log.step('logic', bound.length ? bound.join(', ') : 'bindings')
   }
   const libFile = path.join(root, 'logic', 'src', 'lib.rs')
   const sdkFile = path.join(root, 'logic', 'src', 'sdk.rs')
@@ -143,7 +145,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       writeFileSync(full, item.content)
     }
     const abi = timer.time('prepare', () => prepareGlue(root, packages))
-    const viewModels = viewModelOutputs(abi).filter((output) => forProjectPlatform(output.path, projectPlatforms))
+    const viewModels = viewModelOutputs(abi).filter((output) => forBoundPlatform(output.path, { ios: includeIos, android: includeAndroid, web: includeWeb }))
     const bridge = [
       { path: 'logic/src/sdk.rs', content: readFileSync(sdkFile, 'utf8') },
       { path: 'logic/src/glue.rs', content: readFileSync(glueFile, 'utf8') },
@@ -158,10 +160,12 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     try {
       withTargetLock(targetDir(root), () => {
         ranTests = runLogicTests(root, check, null, inputs, timer)
-        timer.time('host', () => runCargo(root, ['build', '--lib']))
-        const mobile = includeIos || includeAndroid
-          ? mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos, timer })
-          : []
+        /** @type {{ path: string, content: string }[]} */
+        let mobile = []
+        if (includeIos || includeAndroid) {
+          timer.time('host', () => runCargo(root, ['build', '--lib']))
+          mobile = mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos, timer })
+        }
         sources = [...bridge, ...mobile, ...viewModels]
         if (includeWeb) {
           const web = webBindings(root, timer)
@@ -221,13 +225,29 @@ function existingNativeLibs(root, projectPlatforms) {
 }
 
 /**
- * Project-root files stay. Files under apps/ stay only for a platform this project includes.
- * @param {string} file
- * @param {import('../codegen/app.js').PlatformId[]} projectPlatforms
+ * Apps this gen refreshes. An empty request binds every app the project includes.
+ * A named platform binds only that app.
+ * @param {readonly string[]} projectPlatforms
+ * @param {readonly string[]} requested
  */
-function forProjectPlatform(file, projectPlatforms) {
+export function boundPlatforms(projectPlatforms, requested) {
+  const named = requested.length > 0
+  return {
+    ios: projectPlatforms.includes('ios') && (!named || requested.includes('ios')),
+    android: projectPlatforms.includes('android') && (!named || requested.includes('android')),
+    web: projectPlatforms.includes('web') && (!named || requested.includes('web')),
+  }
+}
+
+/**
+ * Project-root files stay. Files under apps/ stay only for a platform this gen binds.
+ * @param {string} file
+ * @param {{ ios: boolean, android: boolean, web: boolean }} bound
+ */
+function forBoundPlatform(file, bound) {
   const platform = file.match(/^apps\/(ios|android|web)\//)?.[1]
-  return !platform || projectPlatforms.includes(/** @type {import('../codegen/app.js').PlatformId} */ (platform))
+  if (!platform) return true
+  return bound[/** @type {'ios' | 'android' | 'web'} */ (platform)]
 }
 
 /**
