@@ -47,3 +47,12 @@ template/apps/web/.nitro/
 template/apps/web/dist/
 xcuserdata/
 *.xcuserstate
+
+#cache files
+build*
+.gradle*
+.kotlin*
+
+
+#platform files
+.vscode*
