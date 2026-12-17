@@ -11,6 +11,7 @@ import {
   parsePlatformsFlag as parseSchemaPlatformsFlag,
   PLATFORM_IDS,
 } from '../lib/create-schema.js'
+import { normalizeNativeModuleName } from './native-modules.js'
 import { banner, kotlinString, OUT, swiftString, xcodeJson } from './util.js'
 
 export { PLATFORM_IDS }
@@ -683,9 +684,10 @@ export function installsCollection(id) {
 /**
  * @param {AppIdentity} app
  * @param {string} root
+ * @param {string[]} [nativeModules]
  * @returns {Output[]}
  */
-export function appOutputs(app, root) {
+export function appOutputs(app, root, nativeModules = []) {
   const source = 'contracts/app.json'
   const orientations = ORIENTATIONS[app.orientation]
   /** @type {Output[]} */
@@ -735,6 +737,7 @@ APP_ORIENTATIONS_IPAD = ${orientations.ipad}
   }
   if (app.web.manifest) outputs.push({ path: WEB_MANIFEST, content: webManifest(app, source) })
   outputs.push(...splashOutputs(app, root, source))
+  outputs.push(...sdkRegistryOutputs(nativeModules, source))
   return outputs
 }
 
@@ -969,6 +972,118 @@ function splashOutputs(app, root, source) {
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/generated_splash</item>
     </style>
 </resources>
+`,
+    },
+  ]
+}
+
+/** @param {string[]} nativeModules @param {string} source @returns {Output[]} */
+function sdkRegistryOutputs(nativeModules, source) {
+  const parsedNative = nativeModules.map((name) => normalizeNativeModuleName(name))
+  const hasNative = parsedNative.length > 0
+
+  /** @type {string[]} */
+  const swiftRegistrations = []
+  if (hasNative) {
+    const cases = parsedNative
+      .map(
+        ({ snake, pascal }) =>
+          `            case ${swiftString(snake)}:\n                return await ${pascal}NativeModule.invoke(payloadJson: payloadJson)`,
+      )
+      .join('\n')
+    swiftRegistrations.push(
+      `        register("native") { method, payloadJson in\n            switch method {\n${cases}\n            default:\n                let escaped = method.replacingOccurrences(of: "\\\\", with: "\\\\\\\\").replacingOccurrences(of: "\\"", with: "\\\\\\"")\n                return "{\\"ok\\":false,\\"code\\":\\"method_not_found\\",\\"message\\":\\"Unknown native module method '\\(escaped)'\\"}"\n            }\n        }`,
+    )
+  }
+  const swiftBody = swiftRegistrations.length ? swiftRegistrations.join('\n') : '        _ = register'
+
+  const kotlinImports = [
+    'import android.content.Context',
+    'import androidx.activity.ComponentActivity',
+    ...parsedNative.map(({ pascal }) => `import app.nativemodules.${pascal}NativeModule`),
+  ].join('\n')
+  const kotlinAttach = `    @Suppress("UNUSED_PARAMETER")\n    fun attach(activity: ComponentActivity) = Unit`
+  /** @type {string[]} */
+  const kotlinRegistrations = []
+  if (hasNative) {
+    const branches = parsedNative
+      .map(
+        ({ snake, pascal }) =>
+          `                ${kotlinString(snake)} -> ${pascal}NativeModule.invoke(context, payloadJson)`,
+      )
+      .join('\n')
+    kotlinRegistrations.push(
+      `        register("native") { method, payloadJson ->\n            when (method) {\n${branches}\n                else -> "{\\"ok\\":false,\\"code\\":\\"method_not_found\\",\\"message\\":\\"Unknown native module method '\${method.replace("\\\\", "\\\\\\\\").replace("\\"", "\\\\\\"")}'\\"}"\n            }\n        }`,
+    )
+  }
+  const kotlinRegister = kotlinRegistrations.length
+    ? `    fun registerLivePlugins(\n        context: Context,\n        register: (String, suspend (String, String) -> String) -> Unit,\n    ) {\n${kotlinRegistrations.join('\n')}\n    }`
+    : `    @Suppress("UNUSED_PARAMETER")\n    fun registerLivePlugins(\n        context: Context,\n        register: (String, suspend (String, String) -> String) -> Unit,\n    ) = Unit`
+
+  const tsImportLines = parsedNative.map(
+    ({ camel }) => `import { ${camel}NativeModule } from '../native/${camel}NativeModule'`,
+  )
+  const tsImports = tsImportLines.length ? `${tsImportLines.join('\n')}\n\n` : ''
+  /** @type {string[]} */
+  const tsRegistrations = []
+  if (hasNative) {
+    const cases = parsedNative
+      .map(
+        ({ snake, camel }) =>
+          `      case ${JSON.stringify(snake)}:\n        return ${camel}NativeModule(payloadJson)`,
+      )
+      .join('\n')
+    tsRegistrations.push(
+      `  register('native', async (method, payloadJson) => {\n    switch (method) {\n${cases}\n      default:\n        return JSON.stringify({\n          ok: false,\n          code: 'method_not_found',\n          message: \`Unknown native module method '\${method}'\`,\n        })\n    }\n  })`,
+    )
+  }
+  const tsRegister = tsRegistrations.length
+    ? `export function registerLiveSdkPlugins(\n  register: (sdk: string, plugin: (method: string, payloadJson: string) => Promise<string> | string) => void,\n): void {\n${tsRegistrations.join('\n')}\n}`
+    : `export function registerLiveSdkPlugins(\n  _register: (sdk: string, plugin: (method: string, payloadJson: string) => Promise<string> | string) => void,\n): void {}`
+
+  return [
+    {
+      path: `${OUT.iosGenerated}/AppSdks.swift`,
+      content: `// ${banner(source)}
+
+/// Capability SDKs enabled for this application in contracts/app.json.
+nonisolated enum AppSdks {
+    static let enabled: [String] = []
+
+    static func registerLivePlugins(
+        _ register: (String, @escaping @Sendable (String, String) async -> String) -> Void
+    ) {
+${swiftBody}
+    }
+}
+`,
+    },
+    {
+      path: `${OUT.androidKotlin}/AppSdks.kt`,
+      content: `// ${banner(source)}
+package app.generated
+
+${kotlinImports}
+
+/** Capability SDKs enabled for this application in contracts/app.json. */
+object AppSdks {
+    val ENABLED: List<String> = emptyList()
+
+${kotlinAttach}
+
+${kotlinRegister}
+}
+`,
+    },
+    {
+      path: `${OUT.webGenerated}/sdks.ts`,
+      content: `// ${banner(source)}
+${tsImports}/** Capability SDKs enabled for this application in contracts/app.json. */
+export const AppSdks = {
+  enabled: [] as const,
+} as const
+
+${tsRegister}
 `,
     },
   ]

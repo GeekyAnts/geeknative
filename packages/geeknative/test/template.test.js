@@ -74,7 +74,7 @@ test('the same storage key and values are used on every platform', () => {
     assert.ok(source.includes('"settings.appearance"') || source.includes("'settings.appearance'"))
   }
   // The stored ids are decided once, in Rust. The apps persist whatever settings_reduce returns.
-  const logic = readFileSync(path.join(TEMPLATE, 'logic/src/settings.rs'), 'utf8')
+  const logic = readFileSync(path.join(TEMPLATE, 'logic/src/settings_logic.rs'), 'utf8')
   for (const value of ['system', 'light', 'dark']) assert.match(logic, new RegExp(`"${value}"`))
 })
 
