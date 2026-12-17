@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { dotenvForChild, parseEnv, readEnvFile, requestedEnvironment } from '../src/lib/env.js'
+import { classifyEnv, dotenvForChild, mergeEnvMaps, parseEnv, readEnvFile, readProjectEnv, requestedEnvironment } from '../src/lib/env.js'
 import { CliError } from '../src/lib/log.js'
 import { tempDir } from './helpers.js'
 
@@ -69,6 +69,99 @@ test('requestedEnvironment returns the declared environment, or undefined when u
   const declared = ['development', 'staging', 'production']
   withEnv('GEEKNATIVE_ENV', undefined, () => assert.equal(requestedEnvironment(declared), undefined))
   withEnv('GEEKNATIVE_ENV', 'staging', () => assert.equal(requestedEnvironment(declared), 'staging'))
+})
+
+test('classifyEnv splits public keys per environment and leaves other keys as secrets', () => {
+  const classified = classifyEnv({
+    GEEKNATIVE_PUBLIC_API_BASE_URL__development: 'http://localhost:8080',
+    GEEKNATIVE_PUBLIC_API_BASE_URL__staging: 'https://staging.example.com',
+    GEEKNATIVE_PUBLIC_API_BASE_URL__production: 'https://api.example.com',
+    GEEKNATIVE_PUBLIC_REALTIME_ENABLED__development: 'false',
+    GEEKNATIVE_PUBLIC_REALTIME_ENABLED__staging: 'true',
+    GEEKNATIVE_PUBLIC_REALTIME_ENABLED__production: 'false',
+    GEEKNATIVE_PUBLIC_PAGE_SIZE__development: '10',
+    GEEKNATIVE_PUBLIC_PAGE_SIZE__staging: '20',
+    GEEKNATIVE_PUBLIC_PAGE_SIZE__production: '20',
+    MAPS_API_KEY: 'secret',
+  })
+  assert.deepEqual(classified.environments, ['development', 'staging', 'production'])
+  assert.equal(classified.values.apiBaseUrl.type, 'url')
+  assert.equal(classified.values.apiBaseUrl.perEnv.development, 'http://localhost:8080')
+  assert.equal(classified.values.realtimeEnabled.type, 'boolean')
+  assert.equal(classified.values.realtimeEnabled.perEnv.staging, true)
+  assert.equal(classified.values.pageSize.type, 'int')
+  assert.equal(classified.values.pageSize.perEnv.development, 10)
+  assert.deepEqual(classified.secrets, { mapsApiKey: { envKey: 'MAPS_API_KEY' } })
+  assert.deepEqual(classified.secretValues, { mapsApiKey: 'secret' })
+  assert.deepEqual(classified.warnings, [])
+})
+
+test('classifyEnv keeps development, staging, and production when nothing is declared', () => {
+  const classified = classifyEnv({})
+  assert.deepEqual(classified.environments, ['development', 'staging', 'production'])
+  assert.deepEqual(classified.values, {})
+  assert.deepEqual(classified.secrets, {})
+})
+
+test('classifyEnv adds an extra environment only when every public value defines it', () => {
+  const entries = {
+    GEEKNATIVE_PUBLIC_API_BASE_URL__development: 'http://localhost:8080',
+    GEEKNATIVE_PUBLIC_API_BASE_URL__staging: 'https://staging.example.com',
+    GEEKNATIVE_PUBLIC_API_BASE_URL__production: 'https://api.example.com',
+    GEEKNATIVE_PUBLIC_API_BASE_URL__qa: 'https://qa.example.com',
+  }
+  assert.deepEqual(classifyEnv(entries).environments, ['development', 'staging', 'production', 'qa'])
+  assert.throws(
+    () => classifyEnv({ ...entries, GEEKNATIVE_PUBLIC_TITLE__development: 'Dev', GEEKNATIVE_PUBLIC_TITLE__staging: 'Stage', GEEKNATIVE_PUBLIC_TITLE__production: 'Prod' }),
+    (error) => error instanceof CliError && /GEEKNATIVE_PUBLIC_TITLE is missing a value for "qa"/.test(error.message),
+  )
+})
+
+test('classifyEnv rejects a public key that cannot be split, a reserved switch, and mixed types', () => {
+  assert.throws(
+    () => classifyEnv({ GEEKNATIVE_PUBLIC_API_BASE_URL_DEVELOPMENT: 'http://localhost:8080' }),
+    (error) => error instanceof CliError && /GEEKNATIVE_PUBLIC_API_BASE_URL__development/.test(error.message),
+  )
+  assert.throws(
+    () => classifyEnv({ GEEKNATIVE_ENV: 'staging' }),
+    (error) => error instanceof CliError && /reserved/.test(error.message),
+  )
+  assert.throws(
+    () =>
+      classifyEnv({
+        GEEKNATIVE_PUBLIC_API_BASE_URL__development: 'localhost:8080',
+        GEEKNATIVE_PUBLIC_API_BASE_URL__staging: 'https://staging.example.com',
+        GEEKNATIVE_PUBLIC_API_BASE_URL__production: 'https://api.example.com',
+      }),
+    (error) => error instanceof CliError && /mixed types/.test(error.message),
+  )
+})
+
+test('classifyEnv warns when a secret is empty, and names a missing .env', () => {
+  const withFile = classifyEnv({ MAPS_API_KEY: '' }, { hasEnvFile: true })
+  assert.match(withFile.warnings[0], /\.env lacks MAPS_API_KEY/)
+  const withoutFile = classifyEnv({ MAPS_API_KEY: '' }, { hasEnvFile: false })
+  assert.match(withoutFile.warnings[0], /\.env is missing: MAPS_API_KEY is empty/)
+})
+
+test('mergeEnvMaps lets .env override .env.example', () => {
+  assert.deepEqual(mergeEnvMaps({ MAPS_API_KEY: '', GEEKNATIVE_PUBLIC_TITLE__development: 'Example' }, { MAPS_API_KEY: 'secret' }), {
+    MAPS_API_KEY: 'secret',
+    GEEKNATIVE_PUBLIC_TITLE__development: 'Example',
+  })
+})
+
+test('readProjectEnv reads the example first and lets .env override it', () => {
+  const dir = tempDir()
+  writeFileSync(
+    path.join(dir, '.env.example'),
+    'GEEKNATIVE_PUBLIC_TITLE__development=Example\nGEEKNATIVE_PUBLIC_TITLE__staging=Example\nGEEKNATIVE_PUBLIC_TITLE__production=Example\nMAPS_API_KEY=\n',
+  )
+  writeFileSync(path.join(dir, '.env'), 'MAPS_API_KEY=secret\n')
+  const classified = readProjectEnv(dir)
+  assert.equal(classified.values.title.perEnv.development, 'Example')
+  assert.equal(classified.secretValues.mapsApiKey, 'secret')
+  assert.deepEqual(classified.warnings, [])
 })
 
 test('requestedEnvironment rejects a name the contract does not declare', () => {
