@@ -95,6 +95,32 @@ test('a missing slice merges into the fingerprint and a stale library is rebuilt
   assert.ok(both.binaries.includes(wasmRel))
 })
 
+test('a merge keeps source hashes this run did not rewrite when the inputs match', () => {
+  const root = fixture()
+  const inputs = hashLogicInputs(root, [], { version: '0.1.0' })
+  const swift = { path: 'apps/ios/App/Generated/Logic.swift', content: 'swift\n' }
+  const web = { path: 'logic/src/glue.rs', content: '// generated\n' }
+  mkdirSync(path.join(root, 'apps', 'ios', 'App', 'Generated'), { recursive: true })
+  writeFileSync(path.join(root, swift.path), swift.content)
+  const wasmRel = 'apps/web/src/generated/logic/logic_bg.wasm'
+  mkdirSync(path.dirname(path.join(root, wasmRel)), { recursive: true })
+  writeFileSync(path.join(root, wasmRel), Buffer.from([1]))
+  saveFingerprint(root, inputs, scope, [swift, web], [wasmRel])
+
+  saveFingerprint(root, inputs, { ...scope, ios: false }, [web], [wasmRel], { merge: true })
+  const kept = loadFreshOutputs(root, inputs, scope)
+  assert.ok(kept)
+  assert.ok(kept.sources.some((source) => source.path === swift.path))
+
+  writeFileSync(path.join(root, 'logic', 'src', 'lib.rs'), 'pub fn goodbye() {}\n')
+  const changed = hashLogicInputs(root, [], { version: '0.1.0' })
+  saveFingerprint(root, changed, { ...scope, ios: false, android: false }, [web], [wasmRel], { merge: true })
+  const record = JSON.parse(readFileSync(path.join(root, FINGERPRINT_FILE), 'utf8'))
+  assert.equal(record.sources[swift.path], undefined)
+  assert.equal(record.scope.ios, false)
+  assert.equal(loadFreshOutputs(root, changed, scope), null)
+})
+
 test('a passed cargo test is remembered for the input hash', () => {
   const root = fixture()
   const inputs = hashLogicInputs(root, [], { version: '0.1.0' })
