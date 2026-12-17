@@ -148,11 +148,13 @@ export async function runIos(root, environment, { hot = false, background = fals
   }
 
   if (!hot) {
-    if ((await captureAsync('xcrun', ['simctl', 'launch', simulator.udid, id])) === null) {
-      throw new CliError(`Could not launch ${id}.`)
-    }
-    log.ok('ios', `running on ${simulator.name} (${simulator.runtime})`)
-    return
+    log.ok(
+      'ios',
+      background
+        ? `running on ${simulator.name} (${simulator.runtime}). App logs stream in this terminal.`
+        : `running on ${simulator.name} (${simulator.runtime}). Streaming app logs. Ctrl-C stops the app.`,
+    )
+    return streamIosConsole({ udid: simulator.udid, bundleId: id, background })
   }
 
   const buildLog = latestXcactivityLog(path.join(iosDir, derivedDataRel, 'Logs', 'Build'))
@@ -258,7 +260,16 @@ export async function runAndroid(root, environment, { hot = false, background = 
     const launch = await captureAsync(adbPath, ['shell', 'am', 'start', '-W', '-n', `${id}/app.MainActivity`], { timeout: 120_000 })
     if (launch === null || /Error|Status: (?!ok)/.test(launch)) throw new CliError(`Could not launch ${id}.${launch ? `\n${launch}` : ''}`)
     const shown = launch.match(/TotalTime: (\d+)/)?.[1]
-    log.ok('android', `running ${id}${shown ? ` (on screen after ${(Number(shown) / 1000).toFixed(1)}s)` : ''}`)
+    const shownText = shown ? ` (on screen after ${(Number(shown) / 1000).toFixed(1)}s)` : ''
+    log.ok(
+      'android',
+      background
+        ? `running ${id}${shownText}. Logic errors stream in this terminal.`
+        : `running ${id}${shownText}. Streaming logic errors. Ctrl-C stops the app.`,
+    )
+    const logs = await followAndroidLogicLogs(adbPath, id, { prefix: background ? 'android  ' : '' })
+    if (background) return logs
+    await untilSignal(logs.stop)
     return
   }
 
@@ -470,6 +481,7 @@ async function runIosHotSession(session) {
         remainder = parts.pop() ?? ''
         for (const line of parts) {
           if (line.includes('🔥')) log.detail(line.trim())
+          if (isLogicLogLine(line)) process.stdout.write(`${line}\n`)
           if (iosHotReloadNeedsRebuild(line)) schedule()
         }
       }
@@ -593,6 +605,15 @@ function runAndroidHotSession(session) {
 
   return new Promise((resolve) => {
     let stopped = false
+    /** @type {{ stop: () => void, close: () => void } | null} */
+    let logs = null
+    const attachLogs = () => {
+      void followAndroidLogicLogs(adbPath, id).then((handle) => {
+        if (stopped) handle.close()
+        else logs = handle
+      })
+    }
+    attachLogs()
     let reinstalling = false
     let queued = false
     /** @type {import('node:child_process').ChildProcess | null} */
@@ -679,6 +700,9 @@ function runAndroidHotSession(session) {
         if (launch === null || /Error|Status: (?!ok)/.test(launch)) {
           log.step('android', `could not relaunch ${id}; hot reload keeps watching`)
         } else {
+          logs?.close()
+          logs = null
+          attachLogs()
           log.ok('android', 'hot reload reattached')
         }
       }
@@ -715,6 +739,7 @@ function runAndroidHotSession(session) {
     }
 
     onStop = () => {
+      logs?.stop()
       killChild()
       finish(130)
     }
@@ -733,6 +758,122 @@ function debounce(fn, ms) {
   return () => {
     if (timer) clearTimeout(timer)
     timer = setTimeout(fn, ms)
+  }
+}
+
+/**
+ * A simulator or logcat line that belongs in the `make run` terminal.
+ * @param {string} line
+ */
+export function isLogicLogLine(line) {
+  return line.includes('logic:') || line.includes('FATAL EXCEPTION') || line.includes('AndroidRuntime')
+}
+
+/**
+ * Launches the iOS app and keeps its stdout and stderr.
+ * Foreground waits until the app exits. Background returns a stop handle for `run all`.
+ * @param {{ udid: string, bundleId: string, background: boolean }} options
+ * @returns {Promise<{ stop: () => void } | void>}
+ */
+function streamIosConsole({ udid, bundleId, background }) {
+  const child = spawn(
+    'xcrun',
+    ['simctl', 'launch', '--console', '--terminate-running-process', udid, bundleId],
+    { stdio: background ? ['ignore', 'pipe', 'pipe'] : 'inherit' },
+  )
+  const stop = () => {
+    if (child.exitCode === null && !child.killed) {
+      try {
+        child.kill('SIGTERM')
+      } catch {
+        // already exited
+      }
+    }
+  }
+  if (!background) {
+    return new Promise((resolve, reject) => {
+      child.on('error', reject)
+      child.on('close', () => resolve())
+    })
+  }
+  const write = prefixedLines('ios  ')
+  child.stdout?.on('data', write)
+  child.stderr?.on('data', write)
+  child.on('error', (error) => log.fail('ios', error.message))
+  return Promise.resolve({ stop })
+}
+
+/**
+ * Follows one app's logcat and prints logic failures and Android fatals.
+ * @param {string} adbPath
+ * @param {string} appId
+ * @param {{ prefix?: string }} [options]
+ * @returns {Promise<{ stop: () => void, close: () => void }>}
+ */
+async function followAndroidLogicLogs(adbPath, appId, { prefix = '' } = {}) {
+  const pidOut = await captureAsync(adbPath, ['shell', 'pidof', appId])
+  const pid = pidOut?.trim().split(/\s+/).find(Boolean)
+  if (!pid) {
+    log.warn('android', 'could not read the app process, so logic errors stay in Logcat')
+    return { stop() {}, close() {} }
+  }
+  const child = spawn(adbPath, ['logcat', `--pid=${pid}`, '-v', 'brief'], { stdio: ['ignore', 'pipe', 'pipe'] })
+  const write = filteredLines(prefix)
+  child.stdout?.on('data', write)
+  child.stderr?.on('data', write)
+  const close = () => {
+    if (child.exitCode === null && !child.killed) {
+      try {
+        child.kill('SIGTERM')
+      } catch {
+        // already exited
+      }
+    }
+  }
+  return {
+    close,
+    stop() {
+      close()
+      spawn(adbPath, ['shell', 'am', 'force-stop', appId], { stdio: 'ignore' }).unref()
+    },
+  }
+}
+
+/** @param {() => void} stop */
+function untilSignal(stop) {
+  return new Promise((resolve) => {
+    const finish = () => {
+      process.off('SIGINT', finish)
+      process.off('SIGTERM', finish)
+      stop()
+      resolve(undefined)
+    }
+    process.on('SIGINT', finish)
+    process.on('SIGTERM', finish)
+  })
+}
+
+/** @param {string} prefix */
+function prefixedLines(prefix) {
+  let pending = ''
+  return (/** @type {Buffer} */ chunk) => {
+    pending += chunk.toString()
+    const parts = pending.split('\n')
+    pending = parts.pop() ?? ''
+    for (const line of parts) process.stdout.write(`${prefix}${line}\n`)
+  }
+}
+
+/** @param {string} prefix */
+function filteredLines(prefix) {
+  let pending = ''
+  return (/** @type {Buffer} */ chunk) => {
+    pending += chunk.toString()
+    const parts = pending.split('\n')
+    pending = parts.pop() ?? ''
+    for (const line of parts) {
+      if (isLogicLogLine(line)) process.stdout.write(`${prefix}${line}\n`)
+    }
   }
 }
 

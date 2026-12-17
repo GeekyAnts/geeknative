@@ -9,7 +9,10 @@
 //! - `sdk::ws`: host-driven realtime socket engine
 #![allow(dead_code)]
 
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::fmt::Display;
+use std::panic::Location;
 use std::sync::{Arc, OnceLock, RwLock};
 
 use serde::{Deserialize, Serialize};
@@ -57,12 +60,143 @@ impl std::fmt::Display for SdkError {
 impl std::error::Error for SdkError {}
 
 impl From<plugin::PluginError> for SdkError {
+    #[track_caller]
     fn from(err: plugin::PluginError) -> Self {
-        Self::Plugin {
+        let mapped = Self::Plugin {
             sdk: err.sdk,
             code: err.code,
             reason: err.message,
+        };
+        report_error(&mapped);
+        mapped
+    }
+}
+
+thread_local! {
+    static LOGIC_REPORTING: Cell<bool> = const { Cell::new(false) };
+    static LOGIC_REPORTED: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+fn logic_reporting() -> bool {
+    LOGIC_REPORTING.with(Cell::get)
+}
+
+fn emit_logic_line(line: &str) {
+    #[cfg(target_os = "android")]
+    android_logic_log(line);
+    #[cfg(target_arch = "wasm32")]
+    wasm_logic_log(line);
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    eprintln!("{line}");
+}
+
+#[cfg(target_os = "android")]
+fn android_logic_log(line: &str) {
+    use std::ffi::{c_char, CString};
+    extern "C" {
+        fn __android_log_write(prio: i32, tag: *const c_char, text: *const c_char) -> i32;
+    }
+    let Ok(text) = CString::new(line) else { return };
+    let Ok(tag) = CString::new("geeknative-logic") else { return };
+    unsafe {
+        __android_log_write(6, tag.as_ptr(), text.as_ptr());
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static WASM_REPORTER: Cell<Option<fn(&str)>> = const { Cell::new(None) };
+}
+
+#[cfg(target_arch = "wasm32")]
+fn wasm_logic_log(line: &str) {
+    WASM_REPORTER.with(|slot| {
+        if let Some(report) = slot.get() {
+            report(line);
         }
+    });
+}
+
+/// Web glue installs the JS import. The services crate does not depend on wasm-bindgen.
+#[cfg(target_arch = "wasm32")]
+pub fn set_wasm_reporter(report: fn(&str)) {
+    WASM_REPORTER.with(|slot| slot.set(Some(report)));
+}
+
+/// Prints panics and returned `SdkError`s where `make run` can read them.
+pub fn install_panic_hook() {
+    LOGIC_REPORTING.with(|slot| slot.set(true));
+    std::panic::set_hook(Box::new(|info| {
+        let payload = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|msg| (*msg).to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "panic".to_string());
+        let line = match info.location() {
+            Some(loc) => format!(
+                "logic: panic in {}:{}:{}: {payload}",
+                loc.file(),
+                loc.line(),
+                loc.column()
+            ),
+            None => format!("logic: panic: {payload}"),
+        };
+        emit_logic_line(&line);
+    }));
+}
+
+#[track_caller]
+fn here() -> (&'static str, u32, u32) {
+    let loc = Location::caller();
+    (loc.file(), loc.line(), loc.column())
+}
+
+fn report_at(site: (&'static str, u32, u32), err: &impl Display) {
+    if !logic_reporting() {
+        return;
+    }
+    let (file, line, column) = site;
+    emit_logic_line(&format!("logic: {err} at {file}:{line}:{column}"));
+    LOGIC_REPORTED.with(|slot| *slot.borrow_mut() = Some(err.to_string()));
+}
+
+#[track_caller]
+fn report_error(err: &impl Display) {
+    report_at(here(), err);
+}
+
+#[track_caller]
+fn finish<T>(result: Result<T, SdkError>) -> Result<T, SdkError> {
+    if let Err(err) = &result {
+        report_error(err);
+    }
+    result
+}
+
+/// Returns `Err(err)` after logging it with the caller's file and line.
+#[track_caller]
+pub fn fail<T>(err: SdkError) -> Result<T, SdkError> {
+    finish(Err(err))
+}
+
+/// Logs an error crossing into an app. Skips one that `report_error` just logged.
+pub fn note_boundary(err: &impl Display) {
+    if !logic_reporting() {
+        return;
+    }
+    let display = err.to_string();
+    let skip = LOGIC_REPORTED.with(|slot| {
+        let mut last = slot.borrow_mut();
+        if last.as_deref() == Some(display.as_str()) {
+            *last = None;
+            true
+        } else {
+            false
+        }
+    });
+    if !skip {
+        emit_logic_line(&format!("logic: {display}"));
     }
 }
 

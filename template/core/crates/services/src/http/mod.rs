@@ -183,8 +183,7 @@ impl RequestBuilder {
         Ok(format!("{full}{sep}{qs}"))
     }
 
-    /// Sends the request and checks that the HTTP status is `200..=299`.
-    pub async fn send(mut self) -> Result<RawHttpResponse, SdkError> {
+    async fn send_inner(mut self) -> Result<RawHttpResponse, SdkError> {
         let (driver, base_url, token) = {
             let guard = state().read().unwrap();
             (
@@ -229,17 +228,52 @@ impl RequestBuilder {
         Ok(response)
     }
 
+    /// Sends the request and checks that the HTTP status is `200..=299`.
+    /// Synchronous so `#[track_caller]` records the call in `logic/src`, which async functions cannot.
+    #[track_caller]
+    pub fn send(self) -> impl std::future::Future<Output = Result<RawHttpResponse, SdkError>> + Send {
+        let site = super::here();
+        async move {
+            let result = self.send_inner().await;
+            if let Err(err) = &result {
+                super::report_at(site, err);
+            }
+            result
+        }
+    }
+
     /// Sends the request and expects no body (e.g. `204 No Content`).
-    pub async fn send_empty(self) -> Result<(), SdkError> {
-        let _ = self.send().await?;
-        Ok(())
+    #[track_caller]
+    pub fn send_empty(self) -> impl std::future::Future<Output = Result<(), SdkError>> + Send {
+        let site = super::here();
+        async move {
+            let result = self.send_inner().await.map(|_| ());
+            if let Err(err) = &result {
+                super::report_at(site, err);
+            }
+            result
+        }
     }
 
     /// Sends the request and deserializes the JSON response body into `T`.
-    pub async fn send_json<T: DeserializeOwned>(self) -> Result<T, SdkError> {
-        let response = self.send().await?;
-        serde_json::from_str::<T>(&response.body).map_err(|err| SdkError::Json {
-            reason: err.to_string(),
-        })
+    #[track_caller]
+    pub fn send_json<T: DeserializeOwned + Send>(self) -> impl std::future::Future<Output = Result<T, SdkError>> + Send {
+        let site = super::here();
+        async move {
+            let response = match self.send_inner().await {
+                Ok(response) => response,
+                Err(err) => {
+                    super::report_at(site, &err);
+                    return Err(err);
+                }
+            };
+            let parsed = serde_json::from_str::<T>(&response.body).map_err(|err| SdkError::Json {
+                reason: err.to_string(),
+            });
+            if let Err(err) = &parsed {
+                super::report_at(site, err);
+            }
+            parsed
+        }
     }
 }

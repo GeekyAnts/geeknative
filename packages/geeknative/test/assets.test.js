@@ -263,3 +263,21 @@ test('the favicon migration rewrites only the old svg link', () => {
   assert.match(readFileSync(file, 'utf8'), /href: '\/favicon\.ico'/)
   assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
 })
+
+test('the logic log migration inserts the vite plugin once', () => {
+  const migration = MIGRATIONS.find((item) => item.id === 'logic-log-plugin')
+  assert.ok(migration?.run)
+  const dir = tempDir()
+  const relative = 'apps/web/vite.config.ts'
+  const file = path.join(dir, relative)
+  mkdirSync(path.dirname(file), { recursive: true })
+  const original = "import { geeknativeWasm } from './wasm-plugin.ts'\nexport default { plugins: [geeknativeWasm(), tailwindcss()] }\n"
+  writeFileSync(file, original)
+  assert.deepEqual(migration.run(dir, { dryRun: true }).changed, [relative, 'apps/web/logic-log-plugin.ts'])
+  assert.equal(readFileSync(file, 'utf8'), original)
+  assert.equal(existsSync(path.join(dir, 'apps/web/logic-log-plugin.ts')), false)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [relative, 'apps/web/logic-log-plugin.ts'])
+  assert.match(readFileSync(file, 'utf8'), /geeknativeLogicLog\(\)/)
+  assert.equal(existsSync(path.join(dir, 'apps/web/logic-log-plugin.ts')), true)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
+})

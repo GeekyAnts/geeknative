@@ -210,6 +210,7 @@ pub fn configure_logic_sdk(
     http: Option<std::sync::Arc<dyn PlatformHttp>>,
     storage: Option<std::sync::Arc<dyn PlatformStorage>>,
 ) {
+    app::sdk::install_panic_hook();
     app::sdk::install_runtime(
         app::sdk::SdkConfig {
             environment: config.environment,
@@ -379,18 +380,8 @@ impl SettingsStore {
 }
 
 #[uniffi::export]
-pub fn settings_load(stored: Option<String>) -> SettingsState {
-    SettingsState::from_logic(app::settings_load(stored.map(|value| value)))
-}
-
-#[uniffi::export]
-pub fn settings_reduce(state: SettingsState, action: SettingsAction) -> SettingsStep {
-    SettingsStep::from_logic(app::settings_reduce(SettingsState::into_logic(state), SettingsAction::into_logic(action)))
-}
-
-#[uniffi::export]
-pub fn select_appearance(appearance: Appearance) -> SettingsAction {
-    SettingsAction::from_logic(app::select_appearance(Appearance::into_logic(appearance)))
+pub fn appearance_id(appearance: Appearance) -> String {
+    app::appearance_id(Appearance::into_logic(appearance))
 }
 
 #[uniffi::export]
@@ -399,12 +390,22 @@ pub fn appearance_options() -> Vec<Appearance> {
 }
 
 #[uniffi::export]
-pub fn appearance_id(appearance: Appearance) -> String {
-    app::appearance_id(Appearance::into_logic(appearance))
+pub fn appearance_is_dark(appearance: Appearance, system_is_dark: bool) -> bool {
+    app::appearance_is_dark(Appearance::into_logic(appearance), system_is_dark)
 }
 
 #[uniffi::export]
-pub fn appearance_is_dark(appearance: Appearance, system_is_dark: bool) -> bool {
-    app::appearance_is_dark(Appearance::into_logic(appearance), system_is_dark)
+pub fn select_appearance(appearance: Appearance) -> SettingsAction {
+    SettingsAction::from_logic(app::select_appearance(Appearance::into_logic(appearance)))
+}
+
+#[uniffi::export]
+pub fn settings_load(stored: Option<String>) -> SettingsState {
+    SettingsState::from_logic(app::settings_load(stored.map(|value| value)))
+}
+
+#[uniffi::export]
+pub fn settings_reduce(state: SettingsState, action: SettingsAction) -> SettingsStep {
+    SettingsStep::from_logic(app::settings_reduce(SettingsState::into_logic(state), SettingsAction::into_logic(action)))
 }
 

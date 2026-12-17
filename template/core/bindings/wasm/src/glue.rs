@@ -22,6 +22,9 @@ extern "C" {
     #[wasm_bindgen(catch, js_name = hostStorageClear)]
     async fn host_storage_clear() -> Result<JsValue, JsValue>;
 
+    #[wasm_bindgen(js_name = hostLogicReport)]
+    fn host_logic_report(line: &str);
+
     #[wasm_bindgen(catch, js_name = hostPluginInvoke)]
     async fn host_plugin_invoke(
         sdk: String,
@@ -156,8 +159,14 @@ impl LogicSdkConfig {
     }
 }
 
+fn report_logic_line(line: &str) {
+    host_logic_report(line);
+}
+
 #[wasm_bindgen(js_name = configureLogicSdk)]
 pub fn configure_logic_sdk(config: LogicSdkConfig) {
+    app::sdk::install_panic_hook();
+    app::sdk::set_wasm_reporter(report_logic_line);
     app::sdk::install_runtime(
         app::sdk::SdkConfig {
             environment: config.environment,
@@ -239,6 +248,32 @@ impl SdkError {
     #[wasm_bindgen(getter)]
     pub fn code(&self) -> Option<String> {
         self.code.clone()
+    }
+}
+
+impl std::fmt::Display for SdkError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.tag.as_str() {
+            "NotConfigured" => write!(f, "SDK not configured: {}", self.detail.as_deref().unwrap_or_default()),
+            "BadUrl" => write!(f, "invalid URL: {}", self.url.as_deref().unwrap_or_default()),
+            "Transport" => write!(f, "transport error: {}", self.reason.as_deref().unwrap_or_default()),
+            "HttpStatus" => write!(
+                f,
+                "HTTP {}: {}",
+                self.status.unwrap_or_default(),
+                self.body.as_deref().unwrap_or_default()
+            ),
+            "Json" => write!(f, "JSON error: {}", self.reason.as_deref().unwrap_or_default()),
+            "Storage" => write!(f, "storage error: {}", self.reason.as_deref().unwrap_or_default()),
+            "Plugin" => write!(
+                f,
+                "{} [{}]: {}",
+                self.sdk.as_deref().unwrap_or_default(),
+                self.code.as_deref().unwrap_or_default(),
+                self.reason.as_deref().unwrap_or_default()
+            ),
+            other => write!(f, "SdkError::{other}"),
+        }
     }
 }
 
@@ -594,6 +629,26 @@ impl SettingsStore {
 
 }
 
+#[wasm_bindgen(js_name = appearanceId)]
+pub fn appearance_id(appearance: Appearance) -> String {
+    app::appearance_id(Appearance::into_logic(appearance))
+}
+
+#[wasm_bindgen(js_name = appearanceOptions)]
+pub fn appearance_options() -> Vec<Appearance> {
+    app::appearance_options().into_iter().map(|value| Appearance::from_logic(value)).collect()
+}
+
+#[wasm_bindgen(js_name = appearanceIsDark)]
+pub fn appearance_is_dark(appearance: Appearance, system_is_dark: bool) -> bool {
+    app::appearance_is_dark(Appearance::into_logic(appearance), system_is_dark)
+}
+
+#[wasm_bindgen(js_name = selectAppearance)]
+pub fn select_appearance(appearance: Appearance) -> SettingsAction {
+    SettingsAction::from_logic(app::select_appearance(Appearance::into_logic(appearance)))
+}
+
 #[wasm_bindgen(js_name = settingsLoad)]
 pub fn settings_load(stored: Option<String>) -> SettingsState {
     SettingsState::from_logic(app::settings_load(stored.map(|value| value)))
@@ -602,25 +657,5 @@ pub fn settings_load(stored: Option<String>) -> SettingsState {
 #[wasm_bindgen(js_name = settingsReduce)]
 pub fn settings_reduce(state: SettingsState, action: SettingsAction) -> SettingsStep {
     SettingsStep::from_logic(app::settings_reduce(SettingsState::into_logic(state), SettingsAction::into_logic(action)))
-}
-
-#[wasm_bindgen(js_name = selectAppearance)]
-pub fn select_appearance(appearance: Appearance) -> SettingsAction {
-    SettingsAction::from_logic(app::select_appearance(Appearance::into_logic(appearance)))
-}
-
-#[wasm_bindgen(js_name = appearanceOptions)]
-pub fn appearance_options() -> Vec<Appearance> {
-    app::appearance_options().into_iter().map(|value| Appearance::from_logic(value)).collect()
-}
-
-#[wasm_bindgen(js_name = appearanceId)]
-pub fn appearance_id(appearance: Appearance) -> String {
-    app::appearance_id(Appearance::into_logic(appearance))
-}
-
-#[wasm_bindgen(js_name = appearanceIsDark)]
-pub fn appearance_is_dark(appearance: Appearance, system_is_dark: bool) -> bool {
-    app::appearance_is_dark(Appearance::into_logic(appearance), system_is_dark)
 }
 

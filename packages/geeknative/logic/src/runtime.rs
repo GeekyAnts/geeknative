@@ -113,7 +113,10 @@ pub fn sdk_rs(version: &str, external_sdk_core: bool) -> String {
 //! - `sdk::ws`: host-driven realtime socket engine
 #![allow(dead_code)]
 
+use std::cell::{{Cell, RefCell}};
 use std::collections::HashMap;
+use std::fmt::Display;
+use std::panic::Location;
 use std::sync::{{Arc, OnceLock, RwLock}};
 
 use serde::{{Deserialize, Serialize}};
@@ -162,12 +165,143 @@ impl std::fmt::Display for SdkError {
 impl std::error::Error for SdkError {}
 
 impl From<plugin::PluginError> for SdkError {
+    #[track_caller]
     fn from(err: plugin::PluginError) -> Self {
-        Self::Plugin {
+        let mapped = Self::Plugin {
             sdk: err.sdk,
             code: err.code,
             reason: err.message,
+        };
+        report_error(&mapped);
+        mapped
+    }
+}
+
+thread_local! {
+    static LOGIC_REPORTING: Cell<bool> = const { Cell::new(false) };
+    static LOGIC_REPORTED: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+fn logic_reporting() -> bool {
+    LOGIC_REPORTING.with(Cell::get)
+}
+
+fn emit_logic_line(line: &str) {
+    #[cfg(target_os = "android")]
+    android_logic_log(line);
+    #[cfg(target_arch = "wasm32")]
+    wasm_logic_log(line);
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    eprintln!("{line}");
+}
+
+#[cfg(target_os = "android")]
+fn android_logic_log(line: &str) {
+    use std::ffi::{c_char, CString};
+    extern "C" {
+        fn __android_log_write(prio: i32, tag: *const c_char, text: *const c_char) -> i32;
+    }
+    let Ok(text) = CString::new(line) else { return };
+    let Ok(tag) = CString::new("geeknative-logic") else { return };
+    unsafe {
+        __android_log_write(6, tag.as_ptr(), text.as_ptr());
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static WASM_REPORTER: Cell<Option<fn(&str)>> = const { Cell::new(None) };
+}
+
+#[cfg(target_arch = "wasm32")]
+fn wasm_logic_log(line: &str) {
+    WASM_REPORTER.with(|slot| {
+        if let Some(report) = slot.get() {
+            report(line);
         }
+    });
+}
+
+/// Web glue installs the JS import. The services crate does not depend on wasm-bindgen.
+#[cfg(target_arch = "wasm32")]
+pub fn set_wasm_reporter(report: fn(&str)) {
+    WASM_REPORTER.with(|slot| slot.set(Some(report)));
+}
+
+/// Prints panics and returned `SdkError`s where `make run` can read them.
+pub fn install_panic_hook() {
+    LOGIC_REPORTING.with(|slot| slot.set(true));
+    std::panic::set_hook(Box::new(|info| {
+        let payload = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|msg| (*msg).to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "panic".to_string());
+        let line = match info.location() {
+            Some(loc) => format!(
+                "logic: panic in {}:{}:{}: {payload}",
+                loc.file(),
+                loc.line(),
+                loc.column()
+            ),
+            None => format!("logic: panic: {payload}"),
+        };
+        emit_logic_line(&line);
+    }));
+}
+
+#[track_caller]
+fn here() -> (&'static str, u32, u32) {
+    let loc = Location::caller();
+    (loc.file(), loc.line(), loc.column())
+}
+
+fn report_at(site: (&'static str, u32, u32), err: &impl Display) {
+    if !logic_reporting() {
+        return;
+    }
+    let (file, line, column) = site;
+    emit_logic_line(&format!("logic: {err} at {file}:{line}:{column}"));
+    LOGIC_REPORTED.with(|slot| *slot.borrow_mut() = Some(err.to_string()));
+}
+
+#[track_caller]
+fn report_error(err: &impl Display) {
+    report_at(here(), err);
+}
+
+#[track_caller]
+fn finish<T>(result: Result<T, SdkError>) -> Result<T, SdkError> {
+    if let Err(err) = &result {
+        report_error(err);
+    }
+    result
+}
+
+/// Returns `Err(err)` after logging it with the caller's file and line.
+#[track_caller]
+pub fn fail<T>(err: SdkError) -> Result<T, SdkError> {
+    finish(Err(err))
+}
+
+/// Logs an error crossing into an app. Skips one that `report_error` just logged.
+pub fn note_boundary(err: &impl Display) {
+    if !logic_reporting() {
+        return;
+    }
+    let display = err.to_string();
+    let skip = LOGIC_REPORTED.with(|slot| {
+        let mut last = slot.borrow_mut();
+        if last.as_deref() == Some(display.as_str()) {
+            *last = None;
+            true
+        } else {
+            false
+        }
+    });
+    if !skip {
+        emit_logic_line(&format!("logic: {display}"));
     }
 }
 "#,
@@ -472,8 +606,7 @@ pub mod http {{
             Ok(format!("{{full}}{{sep}}{{qs}}"))
         }}
 
-        /// Sends the request and checks that the HTTP status is `200..=299`.
-        pub async fn send(mut self) -> Result<RawHttpResponse, SdkError> {{
+        async fn send_inner(mut self) -> Result<RawHttpResponse, SdkError> {{
             let (driver, base_url, token) = {{
                 let guard = state().read().unwrap();
                 (
@@ -518,18 +651,53 @@ pub mod http {{
             Ok(response)
         }}
 
+        /// Sends the request and checks that the HTTP status is `200..=299`.
+        /// Synchronous so `#[track_caller]` records the call in `logic/src`, which async functions cannot.
+        #[track_caller]
+        pub fn send(self) -> impl std::future::Future<Output = Result<RawHttpResponse, SdkError>> + Send {{
+            let site = super::here();
+            async move {{
+                let result = self.send_inner().await;
+                if let Err(err) = &result {{
+                    super::report_at(site, err);
+                }}
+                result
+            }}
+        }}
+
         /// Sends the request and expects no body (e.g. `204 No Content`).
-        pub async fn send_empty(self) -> Result<(), SdkError> {{
-            let _ = self.send().await?;
-            Ok(())
+        #[track_caller]
+        pub fn send_empty(self) -> impl std::future::Future<Output = Result<(), SdkError>> + Send {{
+            let site = super::here();
+            async move {{
+                let result = self.send_inner().await.map(|_| ());
+                if let Err(err) = &result {{
+                    super::report_at(site, err);
+                }}
+                result
+            }}
         }}
 
         /// Sends the request and deserializes the JSON response body into `T`.
-        pub async fn send_json<T: DeserializeOwned>(self) -> Result<T, SdkError> {{
-            let response = self.send().await?;
-            serde_json::from_str::<T>(&response.body).map_err(|err| SdkError::Json {{
-                reason: err.to_string(),
-            }})
+        #[track_caller]
+        pub fn send_json<T: DeserializeOwned + Send>(self) -> impl std::future::Future<Output = Result<T, SdkError>> + Send {{
+            let site = super::here();
+            async move {{
+                let response = match self.send_inner().await {{
+                    Ok(response) => response,
+                    Err(err) => {{
+                        super::report_at(site, &err);
+                        return Err(err);
+                    }}
+                }};
+                let parsed = serde_json::from_str::<T>(&response.body).map_err(|err| SdkError::Json {{
+                    reason: err.to_string(),
+                }});
+                if let Err(err) = &parsed {{
+                    super::report_at(site, err);
+                }}
+                parsed
+            }}
         }}
     }}
 }}
@@ -540,55 +708,106 @@ pub mod storage {{
     use serde::de::DeserializeOwned;
     use serde::Serialize;
 
-    use super::{{state, SdkError}};
+    use super::{{report_at, state, SdkError}};
 
-    pub async fn get(key: &str) -> Result<Option<String>, SdkError> {{
+    async fn read_raw(key: String) -> Result<Option<String>, SdkError> {{
+        let driver = state().read().unwrap().storage.clone();
+        driver.get(key).await.map_err(|reason| SdkError::Storage {{ reason }})
+    }}
+
+    async fn write_raw(key: String, value: String) -> Result<(), SdkError> {{
         let driver = state().read().unwrap().storage.clone();
         driver
-            .get(key.to_string())
+            .set(key, value)
             .await
             .map_err(|reason| SdkError::Storage {{ reason }})
     }}
 
-    pub async fn set(key: &str, value: &str) -> Result<(), SdkError> {{
-        let driver = state().read().unwrap().storage.clone();
-        driver
-            .set(key.to_string(), value.to_string())
-            .await
-            .map_err(|reason| SdkError::Storage {{ reason }})
+    fn note<T>(site: (&'static str, u32, u32), result: Result<T, SdkError>) -> Result<T, SdkError> {{
+        if let Err(err) = &result {{
+            report_at(site, err);
+        }}
+        result
     }}
 
-    pub async fn remove(key: &str) -> Result<(), SdkError> {{
-        let driver = state().read().unwrap().storage.clone();
-        driver
-            .remove(key.to_string())
-            .await
-            .map_err(|reason| SdkError::Storage {{ reason }})
+    #[track_caller]
+    pub fn get(key: &str) -> impl std::future::Future<Output = Result<Option<String>, SdkError>> + Send {{
+        let site = super::here();
+        let key = key.to_string();
+        async move {{ note(site, read_raw(key).await) }}
     }}
 
-    pub async fn clear() -> Result<(), SdkError> {{
-        let driver = state().read().unwrap().storage.clone();
-        driver
-            .clear()
-            .await
-            .map_err(|reason| SdkError::Storage {{ reason }})
+    #[track_caller]
+    pub fn set(key: &str, value: &str) -> impl std::future::Future<Output = Result<(), SdkError>> + Send {{
+        let site = super::here();
+        let key = key.to_string();
+        let value = value.to_string();
+        async move {{ note(site, write_raw(key, value).await) }}
     }}
 
-    pub async fn get_json<T: DeserializeOwned>(key: &str) -> Result<Option<T>, SdkError> {{
-        let Some(raw) = get(key).await? else {{
-            return Ok(None);
-        }};
-        let parsed = serde_json::from_str::<T>(&raw).map_err(|err| SdkError::Json {{
-            reason: err.to_string(),
-        }})?;
-        Ok(Some(parsed))
+    #[track_caller]
+    pub fn remove(key: &str) -> impl std::future::Future<Output = Result<(), SdkError>> + Send {{
+        let site = super::here();
+        let key = key.to_string();
+        async move {{
+            let driver = state().read().unwrap().storage.clone();
+            note(
+                site,
+                driver.remove(key).await.map_err(|reason| SdkError::Storage {{ reason }}),
+            )
+        }}
     }}
 
-    pub async fn set_json<T: Serialize + ?Sized>(key: &str, value: &T) -> Result<(), SdkError> {{
+    #[track_caller]
+    pub fn clear() -> impl std::future::Future<Output = Result<(), SdkError>> + Send {{
+        let site = super::here();
+        async move {{
+            let driver = state().read().unwrap().storage.clone();
+            note(site, driver.clear().await.map_err(|reason| SdkError::Storage {{ reason }}))
+        }}
+    }}
+
+    #[track_caller]
+    pub fn get_json<T: DeserializeOwned + Send>(key: &str) -> impl std::future::Future<Output = Result<Option<T>, SdkError>> + Send {{
+        let site = super::here();
+        let key = key.to_string();
+        async move {{
+            let raw = match read_raw(key).await {{
+                Ok(raw) => raw,
+                Err(err) => {{
+                    report_at(site, &err);
+                    return Err(err);
+                }}
+            }};
+            let Some(raw) = raw else {{
+                return Ok(None);
+            }};
+            note(
+                site,
+                serde_json::from_str::<T>(&raw).map(Some).map_err(|err| SdkError::Json {{
+                    reason: err.to_string(),
+                }}),
+            )
+        }}
+    }}
+
+    #[track_caller]
+    pub fn set_json<T: Serialize + ?Sized>(key: &str, value: &T) -> impl std::future::Future<Output = Result<(), SdkError>> + Send {{
+        let site = super::here();
+        let key = key.to_string();
         let encoded = serde_json::to_string(value).map_err(|err| SdkError::Json {{
             reason: err.to_string(),
-        }})?;
-        set(key, &encoded).await
+        }});
+        async move {{
+            let encoded = match encoded {{
+                Ok(encoded) => encoded,
+                Err(err) => {{
+                    report_at(site, &err);
+                    return Err(err);
+                }}
+            }};
+            note(site, write_raw(key, encoded).await)
+        }}
     }}
 }}
 
@@ -881,6 +1100,7 @@ pub fn configure_logic_sdk(
     http: Option<std::sync::Arc<dyn PlatformHttp>>,
     storage: Option<std::sync::Arc<dyn PlatformStorage>>,
 ) {
+    app::sdk::install_panic_hook();
     app::sdk::install_runtime(
         app::sdk::SdkConfig {
             environment: config.environment,
@@ -942,6 +1162,9 @@ extern "C" {
 
     #[wasm_bindgen(catch, js_name = hostStorageClear)]
     async fn host_storage_clear() -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(js_name = hostLogicReport)]
+    fn host_logic_report(line: &str);
 
     #[wasm_bindgen(catch, js_name = hostPluginInvoke)]
     async fn host_plugin_invoke(
@@ -1077,8 +1300,14 @@ impl LogicSdkConfig {
     }
 }
 
+fn report_logic_line(line: &str) {
+    host_logic_report(line);
+}
+
 #[wasm_bindgen(js_name = configureLogicSdk)]
 pub fn configure_logic_sdk(config: LogicSdkConfig) {
+    app::sdk::install_panic_hook();
+    app::sdk::set_wasm_reporter(report_logic_line);
     app::sdk::install_runtime(
         app::sdk::SdkConfig {
             environment: config.environment,
@@ -1160,6 +1389,32 @@ impl SdkError {
     #[wasm_bindgen(getter)]
     pub fn code(&self) -> Option<String> {
         self.code.clone()
+    }
+}
+
+impl std::fmt::Display for SdkError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.tag.as_str() {
+            "NotConfigured" => write!(f, "SDK not configured: {}", self.detail.as_deref().unwrap_or_default()),
+            "BadUrl" => write!(f, "invalid URL: {}", self.url.as_deref().unwrap_or_default()),
+            "Transport" => write!(f, "transport error: {}", self.reason.as_deref().unwrap_or_default()),
+            "HttpStatus" => write!(
+                f,
+                "HTTP {}: {}",
+                self.status.unwrap_or_default(),
+                self.body.as_deref().unwrap_or_default()
+            ),
+            "Json" => write!(f, "JSON error: {}", self.reason.as_deref().unwrap_or_default()),
+            "Storage" => write!(f, "storage error: {}", self.reason.as_deref().unwrap_or_default()),
+            "Plugin" => write!(
+                f,
+                "{} [{}]: {}",
+                self.sdk.as_deref().unwrap_or_default(),
+                self.code.as_deref().unwrap_or_default(),
+                self.reason.as_deref().unwrap_or_default()
+            ),
+            other => write!(f, "SdkError::{other}"),
+        }
     }
 }
 
@@ -1363,3 +1618,23 @@ pub fn take_events_json() -> String {
     serde_json::to_string(&events).unwrap_or_else(|_| "[]".into())
 }
 "#;
+
+#[cfg(test)]
+mod report_source_tests {
+    use super::{native_sdk_bridge, sdk_rs, web_sdk_bridge};
+
+    #[test]
+    fn sdk_source_reports_panics_with_file_and_line() {
+        let source = sdk_rs("0.1.0", false);
+        assert!(source.contains("pub fn install_panic_hook"));
+        assert!(source.contains("logic: panic in {}:{}:{}: {payload}"));
+        assert!(source.contains("pub fn fail<T>"));
+        assert!(source.contains("pub fn note_boundary"));
+        assert!(source.contains("pub fn set_wasm_reporter"));
+        assert!(source.contains("#[track_caller]\n        pub fn send("));
+        assert!(native_sdk_bridge().contains("app::sdk::install_panic_hook()"));
+        assert!(web_sdk_bridge().contains("app::sdk::install_panic_hook()"));
+        assert!(web_sdk_bridge().contains("js_name = hostLogicReport"));
+        assert!(web_sdk_bridge().contains("app::sdk::set_wasm_reporter"));
+    }
+}
