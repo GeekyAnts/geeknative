@@ -306,6 +306,7 @@ dependencies = [
  "serde",
  "serde_json",
  "services",
+ "settings",
  "uniffi",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -503,6 +504,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "settings"
+version = "0.1.0"
 
 [[package]]
 name = "siphasher"

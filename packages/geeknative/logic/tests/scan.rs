@@ -244,3 +244,31 @@ fn rejects_an_unresolved_reexport() {
     assert!(error.to_string().contains("missing"), "{error}");
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn scans_a_path_dependency_reexported_from_the_app_crate() {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("geeknative-scan-dep-{stamp}"));
+    let app = root.join("crates").join("app");
+    let feature = root.join("crates").join("modules").join("notes");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::create_dir_all(feature.join("src")).unwrap();
+    fs::write(
+        app.join("Cargo.toml"),
+        "[package]\nname = \"logic\"\nversion = \"0.1.0\"\n\n[dependencies]\nnotes = { path = \"../modules/notes\" }\n",
+    )
+    .unwrap();
+    fs::write(app.join("src").join("lib.rs"), "pub use notes::*;\n").unwrap();
+    fs::write(
+        feature.join("src").join("lib.rs"),
+        "pub struct Note { id: String }\npub fn note_label() -> String { String::new() }\nimpl Note {\n    pub fn new(id: String) -> Self { Self { id } }\n    pub fn state(&self) -> String { self.id.clone() }\n}\n",
+    )
+    .unwrap();
+    let abi = scan_crate(&app.join("src")).unwrap();
+    assert!(abi.objects.iter().any(|item| item.name == "Note"));
+    assert!(abi.functions.iter().any(|func| func.name == "note_label" && func.module_path.is_empty()));
+    let _ = fs::remove_dir_all(&root);
+}

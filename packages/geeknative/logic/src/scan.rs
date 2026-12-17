@@ -532,6 +532,16 @@ fn pull_root_reexports(src_dir: &Path, modules: &mut Vec<ParsedModule>) -> anyho
         if !is_pub(&use_item.vis) || is_cfg_test(&use_item.attrs) {
             continue;
         }
+        let mut roots = Vec::new();
+        use_roots(&use_item.tree, &mut roots);
+        for name in roots {
+            if declared.contains_key(&name) {
+                continue;
+            }
+            if let Some(items) = path_dependency_items(src_dir, &name)? {
+                declared.insert(name, items);
+            }
+        }
         let (modules_used, exported) = resolve_use(&use_item.tree, &declared)?;
         used.extend(modules_used);
         extra.extend(exported);
@@ -573,7 +583,9 @@ fn resolve_use(
         syn::UseTree::Path(path) => {
             let module = path.ident.to_string();
             let Some(items) = modules.get(&module) else {
-                anyhow::bail!("pub use {module} must name a module declared in lib.rs");
+                anyhow::bail!(
+                    "pub use {module} must name a module declared in lib.rs or a path dependency"
+                );
             };
             let mut used = BTreeSet::new();
             used.insert(module);
@@ -591,6 +603,66 @@ fn resolve_use(
         }
         _ => anyhow::bail!("pub use must re-export a module declared in lib.rs"),
     }
+}
+
+fn use_roots(tree: &syn::UseTree, out: &mut Vec<String>) {
+    match tree {
+        syn::UseTree::Path(path) => out.push(path.ident.to_string()),
+        syn::UseTree::Group(group) => {
+            for tree in &group.items {
+                use_roots(tree, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Public items of a path dependency, so `pub use settings::*` exports that crate.
+fn path_dependency_items(src_dir: &Path, name: &str) -> anyhow::Result<Option<Vec<Item>>> {
+    let crate_dir = src_dir
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("crate src has no parent"))?;
+    let cargo = crate_dir.join("Cargo.toml");
+    if !cargo.exists() {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(&cargo)?;
+    let Some(rel) = dependency_path(&text, name) else {
+        return Ok(None);
+    };
+    let dep_dir = crate_dir.join(&rel);
+    let lib = dep_dir.join("src").join("lib.rs");
+    if !lib.exists() {
+        anyhow::bail!("pub use {name} points at {}, which has no src/lib.rs", dep_dir.display());
+    }
+    let source = fs::read_to_string(&lib)?;
+    let file = syn::parse_file(&source)
+        .map_err(|err| anyhow::anyhow!("{}: {err}", lib.display()))?;
+    Ok(Some(file.items))
+}
+
+fn dependency_path(manifest: &str, name: &str) -> Option<String> {
+    let deps = manifest.split("[dependencies]").nth(1)?;
+    let body = deps.split("\n[").next().unwrap_or(deps);
+    for line in body.lines() {
+        let line = line.trim();
+        let Some(rest) = line.strip_prefix(name) else {
+            continue;
+        };
+        let rest = rest.trim_start();
+        if !rest.starts_with('=') {
+            continue;
+        }
+        let rest = rest.trim_start_matches('=').trim_start();
+        let after_path = rest.split("path").nth(1)?;
+        let after_eq = after_path.trim_start().trim_start_matches('=').trim_start();
+        let quote = after_eq.chars().next()?;
+        if quote != '"' && quote != '\'' {
+            continue;
+        }
+        return after_eq[1..].split(quote).next().map(str::to_string);
+    }
+    None
 }
 
 fn resolve_in_module(tree: &syn::UseTree, items: &[Item]) -> anyhow::Result<Vec<Item>> {
