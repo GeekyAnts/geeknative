@@ -29,8 +29,8 @@ const IOS_TARGETS = [
 export const ANDROID_ABIS = ANDROID_TARGETS.map(([, abi]) => abi)
 
 /**
- * Slices a launch or a full gen compiles. A launch builds the simulator, or the one Android ABI
- * the device or emulator uses. `make gen` and `make check` build every slice.
+ * Slices a launch, a check, or a full gen compiles. A launch and `make check` build the simulator,
+ * or the one Android ABI the device or emulator uses. `make gen` builds every slice.
  * @param {'ios' | 'android'} platform
  * @param {{ active?: boolean, androidAbi?: string }} [options]
  * @returns {string[]}
