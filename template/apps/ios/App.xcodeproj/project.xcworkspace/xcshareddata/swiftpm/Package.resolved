@@ -1,0 +1,51 @@
+{
+  "originHash" : "1e24a37a5d9c48069699cf4cf6733dc606e47ebfcea9573b6cde4107f54f9e18",
+  "pins" : [
+    {
+      "identity" : "dlkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/johnno1962/DLKit",
+      "state" : {
+        "revision" : "b62413f5676b2957fd8e8bf0d295ed2053b212c7",
+        "version" : "3.6.1"
+      }
+    },
+    {
+      "identity" : "fishhook",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/johnno1962/fishhook",
+      "state" : {
+        "revision" : "adc337e921bd1ce6ed2e298156a1316cc2f0bd96",
+        "version" : "1.2.3"
+      }
+    },
+    {
+      "identity" : "injectionlite",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/johnno1962/InjectionLite",
+      "state" : {
+        "revision" : "a74f69ece85789c565760a8fca2d6eb8bea57eda",
+        "version" : "3.0.3"
+      }
+    },
+    {
+      "identity" : "popen",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/johnno1962/Popen",
+      "state" : {
+        "revision" : "8767ec3adf8001959e690a5a2f1cc27fc2331ee0",
+        "version" : "2.2.4"
+      }
+    },
+    {
+      "identity" : "swiftregex5",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/johnno1962/SwiftRegex5",
+      "state" : {
+        "revision" : "84c3fa9a180b2c02e65e9a61287445b0482a5efe",
+        "version" : "6.3.0"
+      }
+    }
+  ],
+  "version" : 3
+}

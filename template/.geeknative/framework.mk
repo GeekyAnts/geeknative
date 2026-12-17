@@ -4,7 +4,10 @@ GEEKNATIVE ?= ./node_modules/.bin/geeknative
 # `make check ENV=staging` builds the staging environment from contracts/config.json.
 ENV_PREFIX = $(if $(ENV),GEEKNATIVE_ENV=$(ENV) )
 
-.PHONY: help doctor gen font pin upgrade migrate check check-contracts check-ios check-android check-web lint lint-ios lint-android lint-web parity run-ios run-android run-web run-all
+.PHONY: help doctor gen font pin upgrade migrate check check-contracts check-ios check-android check-web lint lint-ios lint-android lint-web parity run-ios run-android run-web run-all hot
+
+# `make run-android HOT=1` or `make run-android hot`. Make itself rejects `--hot`.
+HOT_FLAG = $(if $(or $(HOT),$(filter hot,$(MAKECMDGOALS))),--hot)
 
 help: ## List the commands
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-16s %s\n", $$1, $$2}'
@@ -57,14 +60,17 @@ lint-android: ## Lint the Android app's code only (make check-android runs it to
 lint-web: ## Lint the web app's code only (make check-web runs it too)
 	@$(GEEKNATIVE) lint web
 
-run-ios: ## Build and launch the iOS app in a simulator
-	@$(ENV_PREFIX)$(GEEKNATIVE) run ios
+run-ios: ## Build and launch the iOS app in a simulator (live UI hot reload: HOT=1, or add the hot goal; Make rejects --hot)
+	@$(ENV_PREFIX)$(GEEKNATIVE) run ios $(HOT_FLAG)
 
-run-android: ## Build and launch the Android app on an emulator or device
-	@$(ENV_PREFIX)$(GEEKNATIVE) run android
+run-android: ## Build and launch the Android app on an emulator or device (live UI hot reload: HOT=1, or add the hot goal; Make rejects --hot)
+	@$(ENV_PREFIX)$(GEEKNATIVE) run android $(HOT_FLAG)
 
 run-web: ## Start the web dev server
 	@$(ENV_PREFIX)$(GEEKNATIVE) run web
 
-run-all: ## Start web and drive iOS/Android from one terminal
-	@$(ENV_PREFIX)$(GEEKNATIVE) run all
+run-all: ## Start web and drive iOS/Android from one terminal (native hot reload: HOT=1, or add the hot goal; Make rejects --hot)
+	@$(ENV_PREFIX)$(GEEKNATIVE) run all $(HOT_FLAG)
+
+hot: ## Add to run-ios, run-android, or run-all for live UI hot reload (Make rejects --hot)
+	@:

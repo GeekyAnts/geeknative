@@ -10,6 +10,14 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
+    // The published plugin marker is a POM with no jar. The implementation module is what Gradle can download.
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "dev.thuat.hotreload") {
+                useModule("dev.thuat:gradle-plugin:${requested.version}")
+            }
+        }
+    }
 }
 
 plugins {
