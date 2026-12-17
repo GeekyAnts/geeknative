@@ -7,7 +7,7 @@ import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { runLogged } from '../lib/exec.js'
 import { CliError, color, log } from '../lib/log.js'
 import { createProgress, GRADLE_PHASES, WEB_PHASES, XCODE_PASSED, XCODE_PHASES, XCODE_STARTED } from '../lib/progress.js'
-import { findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
+import { activeAndroidAbi, findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
 import { hostLibrary } from '../logic/build.js'
 import { hasLogic } from '../logic/layout.js'
 import { gen } from './gen.js'
@@ -38,7 +38,13 @@ export async function check(root, targets) {
 
   let failed = false
   try {
-    gen(root, { check: true, platforms })
+    // One native slice, same as build and run. make gen still compiles every slice.
+    gen(root, {
+      check: true,
+      platforms,
+      active: true,
+      androidAbi: platforms.includes('android') ? androidAbiForCheck(root) : undefined,
+    })
   } catch (error) {
     log.fail('contracts', /** @type {Error} */ (error).message)
     failed = true
@@ -115,6 +121,17 @@ const logPath = (root, platform) => path.join(root, '.geeknative', 'logs', `${pl
 
 /** @param {string} root @param {string} file */
 const shown = (root, file) => path.relative(root, file)
+
+/**
+ * The ABI `make check` compiles. Same choice as `make run` when the SDK is present.
+ * Without an SDK, pick the host default and let the Android check report the missing SDK.
+ * @param {string} root
+ */
+function androidAbiForCheck(root) {
+  const sdk = findAndroidSdk(root)
+  if (!sdk) return process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64'
+  return activeAndroidAbi(sdk)
+}
 
 /** @type {Record<string, (root: string, environment?: string, options?: { solo?: boolean }) => Promise<CheckResult>>} */
 const CHECKS = {

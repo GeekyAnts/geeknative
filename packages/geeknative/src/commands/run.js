@@ -48,7 +48,7 @@ export async function run(root, platform, { hot = false } = {}) {
     if (platform === 'android') assertAndroidHotReloadSetup(root)
   }
   // Regenerate first, so a launch never uses stale code or an old .env (AppSecrets).
-  // A launch compiles one native slice. make check and make gen still compile every slice.
+  // A launch compiles one native slice. make check does too. make gen still compiles every slice.
   const androidAbi = platform === 'android' ? androidAbiForRun(root) : undefined
   gen(root, { quiet: true, platforms: [platform], active: platform !== 'web', androidAbi })
   // GEEKNATIVE_ENV picks the environment from contracts/config.json; unset means development.
