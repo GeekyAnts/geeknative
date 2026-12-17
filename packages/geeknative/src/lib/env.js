@@ -89,7 +89,7 @@ export function readMergedEnv(root) {
 
 /**
  * @typedef {'string' | 'url' | 'boolean' | 'int'} ValueType
- * @typedef {{ type: ValueType, perEnv: Record<string, string | boolean | number> }} ClassifiedValue
+ * @typedef {{ type: ValueType, envKey: string, perEnv: Record<string, string | boolean | number> }} ClassifiedValue
  * @typedef {{ envKey: string }} ClassifiedSecret
  * @typedef {{
  *   environments: string[],
@@ -181,7 +181,7 @@ export function classifyEnv(entries, { hasEnvFile = true } = {}) {
         `.env key ${PUBLIC_PREFIX}${group.envKey} has mixed types across environments. Use the same kind of value for each one: string, absolute URL, true/false, or a whole number.`,
       )
     }
-    values[name] = { type: /** @type {ValueType} */ ([...kinds][0]), perEnv }
+    values[name] = { type: /** @type {ValueType} */ ([...kinds][0]), envKey: group.envKey, perEnv }
   }
 
   /** @type {string[]} */
@@ -247,14 +247,14 @@ export function dotenvForChild(root) {
 /**
  * The environment `check` and `run` should build, from GEEKNATIVE_ENV. Undefined means "use the
  * defaults": development for debug builds and production for release builds.
- * @param {string[]} environments the names declared in contracts/config.json
+ * @param {string[]} environments the names discovered from .env, plus development, staging, and production
  * @returns {string | undefined}
  */
 export function requestedEnvironment(environments) {
   const requested = process.env.GEEKNATIVE_ENV
   if (!requested) return undefined
   if (!environments.includes(requested)) {
-    throw new CliError(`GEEKNATIVE_ENV is "${requested}". contracts/config.json declares: ${environments.join(', ')}.`)
+    throw new CliError(`GEEKNATIVE_ENV is "${requested}". .env declares: ${environments.join(', ')}.`)
   }
   return requested
 }
