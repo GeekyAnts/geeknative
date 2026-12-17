@@ -119,6 +119,12 @@ export function firstOnlineDevice(devices) {
 // ---------- iOS ----------
 
 /**
+ * Settings for xcodebuild started by this CLI. They override Config/App.xcconfig for that
+ * process only, so opening the project in Xcode still previews and indexes.
+ */
+export const XCODE_AGENT_SETTINGS = ['ENABLE_PREVIEWS=NO', 'COMPILER_INDEX_STORE_ENABLE=NO']
+
+/**
  * @typedef {{ udid: string, name: string, state: string, runtime: string, version: number[] }} Simulator
  */
 
