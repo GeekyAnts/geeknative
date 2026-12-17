@@ -3,11 +3,10 @@ import path from 'node:path'
 import { readdirSync, existsSync, readFileSync } from 'node:fs'
 import { walk } from '../lib/fsutil.js'
 import { CliError } from '../lib/log.js'
-import { readEnvFile } from '../lib/env.js'
 import { rel } from '../lib/project.js'
 import { ANDROID_ASSET_DIR, launcherOutputs, LEGACY_APP_ICON, ownedIconFiles, readRuntimeAssets, runtimeOutputs } from './assets.js'
 import { APP_OPTIONAL_FILES, appOutputs, readApp } from './app.js'
-import { configOutputs, ENV_EXAMPLE, readConfig, resolveSecrets } from './config.js'
+import { configOutputs, ENV_EXAMPLE, readConfig } from './config.js'
 import { iconOutputs, readIcons } from './icons.js'
 import { readNativeModules } from './native-modules.js'
 import { readInstalledPackages } from './packages.js'
@@ -33,7 +32,6 @@ export function generateAll(root) {
   const packages = readInstalledPackages(root)
   const config = readConfig(root)
   const widgets = readWidgets(root, app)
-  const secrets = resolveSecrets(config, Object.keys(config.secrets).length ? readEnvFile(root) : null)
   const launchers = launcherOutputs(root, app.icon)
   const iconPaths = [
     app.icon.image,
@@ -53,10 +51,10 @@ export function generateAll(root) {
     ...iconOutputs(readIcons(root)),
     ...runtimeOutputs(readRuntimeAssets(root, iconPaths)),
     ...launchers.outputs,
-    ...configOutputs(config, secrets.values, { includeLogic }),
+    ...configOutputs(config, config.secretValues, { includeLogic }),
     ...widgetOutputs(widgets),
   ].filter((output) => forSelectedPlatform(output.path, app.platforms))
-  return { outputs, warnings: secrets.warnings, assetWarnings: launchers.warnings }
+  return { outputs, warnings: config.warnings, assetWarnings: launchers.warnings }
 }
 
 /**

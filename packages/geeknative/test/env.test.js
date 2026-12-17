@@ -168,7 +168,7 @@ test('requestedEnvironment rejects a name the contract does not declare', () => 
   withEnv('GEEKNATIVE_ENV', 'qa', () => {
     assert.throws(
       () => requestedEnvironment(['development', 'production']),
-      (error) => error instanceof CliError && /GEEKNATIVE_ENV is "qa"\. contracts\/config\.json declares: development, production\./.test(error.message),
+      (error) => error instanceof CliError && /GEEKNATIVE_ENV is "qa"\. \.env declares: development, production\./.test(error.message),
     )
   })
 })
