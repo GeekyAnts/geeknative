@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { copyIfChanged } from '../src/lib/fsutil.js'
-import { hashLogicInputs, loadFreshOutputs, logicInputFiles, saveFingerprint } from '../src/logic/fingerprint.js'
+import { FINGERPRINT_FILE, hashLogicInputs, loadFreshOutputs, logicInputFiles, saveFingerprint } from '../src/logic/fingerprint.js'
 import { IOS_LIBS, androidLib } from '../src/logic/layout.js'
 import { tempDir } from './helpers.js'
 
@@ -118,6 +119,45 @@ test('a passed cargo test is remembered for the input hash', () => {
   const fresh = loadFreshOutputs(root, changed, scope)
   assert.ok(fresh)
   assert.equal(fresh.tested, null)
+})
+
+test('a native library matches on size and mtime, and an old hash is still accepted', () => {
+  const root = fixture()
+  const inputs = hashLogicInputs(root, [], { version: '0.1.0' })
+  const sources = [{ path: 'logic/src/glue.rs', content: '// generated\n' }]
+  const wasmRel = 'apps/web/src/generated/logic/logic_bg.wasm'
+  mkdirSync(path.join(root, 'apps', 'web', 'src', 'generated', 'logic'), { recursive: true })
+  writeFileSync(path.join(root, wasmRel), Buffer.from([1, 2, 3]))
+  const simRel = IOS_LIBS.simulator
+  const simFile = path.join(root, simRel)
+  mkdirSync(path.dirname(simFile), { recursive: true })
+  const bytes = Buffer.from([1, 2, 3, 4])
+  writeFileSync(simFile, bytes)
+  const asked = { ...scope, iosSimulator: true }
+  saveFingerprint(root, inputs, asked, sources, [wasmRel, simRel])
+
+  const saved = JSON.parse(readFileSync(path.join(root, FINGERPRINT_FILE), 'utf8'))
+  assert.equal(typeof saved.binaries[simRel], 'object')
+  assert.equal(typeof saved.binaries[wasmRel], 'string')
+
+  const stamped = statSync(simFile)
+  writeFileSync(simFile, Buffer.from([9, 9, 9, 9]))
+  utimesSync(simFile, stamped.atime, stamped.mtime)
+  const trusted = loadFreshOutputs(root, inputs, asked)
+  assert.ok(trusted)
+  assert.deepEqual(trusted.missing, { ios: [], android: [] })
+
+  writeFileSync(simFile, Buffer.from([1]))
+  const resized = loadFreshOutputs(root, inputs, asked)
+  assert.ok(resized)
+  assert.deepEqual(resized.missing, { ios: ['simulator'], android: [] })
+
+  writeFileSync(simFile, bytes)
+  saved.binaries[simRel] = createHash('sha256').update(bytes).digest('hex')
+  writeFileSync(path.join(root, FINGERPRINT_FILE), `${JSON.stringify(saved, null, 2)}\n`)
+  const legacy = loadFreshOutputs(root, inputs, asked)
+  assert.ok(legacy)
+  assert.deepEqual(legacy.missing, { ios: [], android: [] })
 })
 
 test('copyIfChanged leaves an identical file untouched', () => {

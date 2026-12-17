@@ -1,6 +1,6 @@
 // @ts-check
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { ANDROID_ABIS } from './build.js'
 import { IOS_LIBS, androidLib } from './layout.js'
@@ -83,7 +83,9 @@ export function logicInputFiles(root) {
  * Null when the inputs changed, a generated source or wasm file was edited, or bindings
  * for a requested platform were never built. A native slice this command still needs is
  * listed in `missing` so the caller can compile only that slice.
- * Native libraries this command does not ask for are kept without reading them.
+ * A requested native library is checked by size and mtime, not by reading it.
+ * Libraries this command does not ask for are kept without reading them.
+ * An older record that still stores a content hash is hashed once; the next save stores the stat.
  * @param {string} root
  * @param {string} inputs
  * @param {LogicScope} scope
@@ -144,14 +146,14 @@ export function saveFingerprint(root, inputs, scope, sources, binaries, { merge 
   for (const source of [...sources].sort((a, b) => (a.path < b.path ? -1 : 1))) {
     sourceHashes[source.path] = hashText(source.content)
   }
-  /** @type {Record<string, string>} */
+  /** @type {Record<string, string | NativeLibStat>} */
   const binaryHashes = {}
   if (canMerge && previous) Object.assign(binaryHashes, previous.binaries)
   for (const rel of [...binaries].sort()) {
-    binaryHashes[rel] = hashBytes(readFileSync(path.join(root, rel)))
+    binaryHashes[rel] = sliceOf(rel) ? nativeLibStat(root, rel) : hashBytes(readFileSync(path.join(root, rel)))
   }
   const nextScope = canMerge && previous ? unionScope(previous.scope, scope) : scope
-  /** @type {{ inputs: string, scope: LogicScope, sources: Record<string, string>, binaries: Record<string, string>, tested?: string }} */
+  /** @type {{ inputs: string, scope: LogicScope, sources: Record<string, string>, binaries: Record<string, string | NativeLibStat>, tested?: string }} */
   const body = { inputs, scope: nextScope, sources: sourceHashes, binaries: binaryHashes }
   if (tested || (canMerge && previous && previous.tested === inputs)) body.tested = inputs
   const file = path.join(root, FINGERPRINT_FILE)
@@ -233,16 +235,42 @@ function sliceRequested(slice, scope) {
   return scope.androidAbis.includes(slice.name)
 }
 
+/** @typedef {{ size: number, mtimeMs: number }} NativeLibStat */
+
 /**
- * A requested native library still matches the recorded hash.
+ * Size and mtime of a native library. mtime is whole milliseconds so the JSON round-trip matches.
+ * @param {string} root
+ * @param {string} rel
+ * @returns {NativeLibStat}
+ */
+function nativeLibStat(root, rel) {
+  const stat = statSync(path.join(root, rel))
+  return { size: stat.size, mtimeMs: stat.mtime.getTime() }
+}
+
+/**
+ * A requested native library still matches the record. Stat misses do not read the file.
+ * A hex digest from an older fingerprint is hashed once.
  * @param {string} root
  * @param {string} rel
  * @param {unknown} recorded
  */
 function nativeLibFresh(root, rel, recorded) {
   const file = path.join(root, rel)
-  if (!existsSync(file) || typeof recorded !== 'string') return false
-  return hashBytes(readFileSync(file)) === recorded
+  if (!existsSync(file)) return false
+  if (isNativeLibStat(recorded)) {
+    const stat = nativeLibStat(root, rel)
+    return stat.size === recorded.size && stat.mtimeMs === recorded.mtimeMs
+  }
+  if (typeof recorded === 'string') return hashBytes(readFileSync(file)) === recorded
+  return false
+}
+
+/** @param {unknown} value @returns {value is NativeLibStat} */
+function isNativeLibStat(value) {
+  if (!value || typeof value !== 'object') return false
+  const stat = /** @type {NativeLibStat} */ (value)
+  return typeof stat.size === 'number' && typeof stat.mtimeMs === 'number'
 }
 
 /** @param {unknown} value */
