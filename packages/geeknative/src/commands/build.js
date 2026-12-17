@@ -7,7 +7,7 @@ import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { runLogged } from '../lib/exec.js'
 import { CliError, color, log } from '../lib/log.js'
 import { createProgress, GRADLE_PHASES, XCODE_PHASES } from '../lib/progress.js'
-import { findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
+import { findAndroidSdk, pickSimulator, writeLocalProperties, XCODE_AGENT_SETTINGS } from '../lib/toolchains.js'
 import { gen } from './gen.js'
 import { androidAbiForRun } from './run.js'
 import { runPlatformChecks } from './check.js'
@@ -96,6 +96,7 @@ const COMPILE = {
         '-destination', `id=${simulator.udid}`,
         '-derivedDataPath', '.build/DerivedData',
         ...(environment ? [`APP_ENVIRONMENT=${environment}`] : []),
+        ...XCODE_AGENT_SETTINGS,
       ],
       { cwd: path.join(root, 'apps', 'ios'), logFile, onLine: progress.onLine },
     )

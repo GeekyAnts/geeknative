@@ -11,7 +11,7 @@ import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { capture, captureAsync, runInherit, runLogged } from '../lib/exec.js'
 import { CliError, color, log } from '../lib/log.js'
 import { createProgress, GRADLE_PHASES, XCODE_PHASES } from '../lib/progress.js'
-import { activeAndroidAbi, adb, emulator, findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
+import { activeAndroidAbi, adb, emulator, findAndroidSdk, pickSimulator, writeLocalProperties, XCODE_AGENT_SETTINGS } from '../lib/toolchains.js'
 import { gen } from './gen.js'
 
 const ANDROID_AGENT_ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../assets/android-hotreload-agent')
@@ -136,6 +136,7 @@ export async function runIos(root, environment, { hot = false, background = fals
         ]
       : []),
     ...(environment ? [`APP_ENVIRONMENT=${environment}`] : []),
+    ...XCODE_AGENT_SETTINGS,
   ]
   const build = await runLogged('xcodebuild', buildArgs, { cwd: iosDir, logFile, onLine: progress.onLine })
   progress.stop()

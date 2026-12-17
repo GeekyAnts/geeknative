@@ -7,7 +7,7 @@ import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { runLogged } from '../lib/exec.js'
 import { CliError, color, log } from '../lib/log.js'
 import { createProgress, GRADLE_PHASES, WEB_PHASES, XCODE_PASSED, XCODE_PHASES, XCODE_STARTED } from '../lib/progress.js'
-import { activeAndroidAbi, findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
+import { activeAndroidAbi, findAndroidSdk, pickSimulator, writeLocalProperties, XCODE_AGENT_SETTINGS } from '../lib/toolchains.js'
 import { hostLibrary } from '../logic/build.js'
 import { hasLogic } from '../logic/layout.js'
 import { gen } from './gen.js'
@@ -165,6 +165,7 @@ const CHECKS = {
         '-parallel-testing-enabled', 'NO',
         // A build setting on the command line overrides APP_ENVIRONMENT in Config/Debug.xcconfig.
         ...(environment ? [`APP_ENVIRONMENT=${environment}`] : []),
+        ...XCODE_AGENT_SETTINGS,
       ],
       // Not -quiet: the progress lines come from xcodebuild's full output (which also goes to the log).
       { cwd: path.join(root, 'apps', 'ios'), logFile, onLine: progress.onLine },
