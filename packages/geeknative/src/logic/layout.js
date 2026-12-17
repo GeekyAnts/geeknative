@@ -14,6 +14,10 @@ export const LOGIC_CARGO = `${LOGIC_CRATE}/Cargo.toml`
 export const LOGIC_LOCK = `${LOGIC_DIR}/Cargo.lock`
 export const LOGIC_LIB = `${LOGIC_CRATE}/src/lib.rs`
 export const LOGIC_SDK = `${LOGIC_CRATE}/src/sdk.rs`
+export const LOGIC_PLATFORM_RS = `${LOGIC_DIR}/crates/platform/src/lib.rs`
+export const LOGIC_SERVICES_RS = `${LOGIC_DIR}/crates/services/src/lib.rs`
+export const LOGIC_PLATFORM_CARGO = `${LOGIC_DIR}/crates/platform/Cargo.toml`
+export const LOGIC_SERVICES_CARGO = `${LOGIC_DIR}/crates/services/Cargo.toml`
 export const LOGIC_GLUE = `${LOGIC_CRATE}/src/glue.rs`
 export const LOGIC_UNIFFI = `${LOGIC_CRATE}/uniffi.toml`
 

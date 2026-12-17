@@ -42,5 +42,7 @@ pub use settings_logic::*;
 
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!();
-pub mod sdk;
+pub mod sdk {
+    pub use services::*;
+}
 mod glue;

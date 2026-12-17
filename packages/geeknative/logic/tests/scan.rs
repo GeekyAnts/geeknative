@@ -65,10 +65,11 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
         .unwrap()
         .as_nanos();
     let root = std::env::temp_dir().join(format!("geeknative-scan-test-{stamp}"));
-    let src = root.join("src");
+    let app = root.join("crates").join("app");
+    let src = app.join("src");
     fs::create_dir_all(&src).unwrap();
     fs::write(
-        root.join("Cargo.toml"),
+        app.join("Cargo.toml"),
         "[package]\nname = \"logic\"\nversion = \"0.1.0\"\n\n[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]\nuniffi = \"=0.33.0\"\n\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\nwasm-bindgen = \"=0.2.130\"\n",
     )
     .unwrap();
@@ -115,7 +116,7 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
         crates: &[],
         crate_paths: &[],
     };
-    write_glue(&root, &abi, &sdk).unwrap();
+    write_glue(&app, &abi, &sdk).unwrap();
     let glue = fs::read_to_string(src.join("glue.rs")).unwrap();
     assert!(glue.contains("pub async fn list_posts()"));
     assert!(glue.contains("crate::posts::list_posts().await"));
@@ -126,12 +127,13 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
     assert!(glue.contains("pub trait PlatformStorage"));
     assert!(glue.contains("pub fn configure_logic_sdk"));
 
-    let sdk_rs = fs::read_to_string(src.join("sdk.rs")).unwrap();
+    let sdk_rs = fs::read_to_string(root.join("crates/services/src/lib.rs")).unwrap();
     assert!(sdk_rs.contains("pub mod http"));
     assert!(sdk_rs.contains("pub mod storage"));
     assert!(sdk_rs.contains("pub mod testing"));
+    assert!(fs::read_to_string(root.join("crates/platform/src/lib.rs")).unwrap().contains("trait HostHttp"));
     let lib_rs = fs::read_to_string(src.join("lib.rs")).unwrap();
-    assert!(lib_rs.contains("pub mod sdk;"));
+    assert!(lib_rs.contains("pub use services::*;"));
 
     let _ = fs::remove_dir_all(&root);
 }
