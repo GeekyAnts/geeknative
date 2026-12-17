@@ -107,8 +107,8 @@ export function runCargo(root, args, extraEnv = {}) {
 
 /**
  * Cargo output for the logic crate. An explicit CARGO_TARGET_DIR wins. Otherwise the
- * cache lives outside the project, so `make gen` does not leave `logic/target` behind.
- * Projects with the same `logic/Cargo.lock` and the same Rust compiler share a cache,
+ * cache lives outside the project, so `make gen` does not leave `core/target` behind.
+ * Projects with the same `core/Cargo.lock` and the same Rust compiler share a cache,
  * so a new folder reuses compiled dependencies such as UniFFI. The logic crate itself
  * still rebuilds when its sources change. One build holds the cache at a time.
  * @param {string} root

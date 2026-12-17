@@ -197,7 +197,7 @@ test('CLI round-trip: generated web builder command executes through cli.js main
   assert.ok(existsSync(path.join(target, 'apps', 'ios')))
   assert.ok(existsSync(path.join(target, 'apps', 'web')))
   assert.ok(!existsSync(path.join(target, 'apps', 'android')))
-  assert.ok(!existsSync(path.join(target, 'logic')))
+  assert.ok(!existsSync(path.join(target, 'core')))
   assert.ok(existsSync(path.join(target, '.claude', 'agents', 'ios-engineer.md')))
   assert.ok(existsSync(path.join(target, '.claude', 'agents', 'web-engineer.md')))
   assert.ok(!existsSync(path.join(target, '.claude', 'agents', 'android-engineer.md')))

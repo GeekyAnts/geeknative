@@ -68,7 +68,7 @@ export function webBindings(root, timer) {
   try {
     const bin = timePhase(timer, 'wasm-bindgen-cli', () => wasmBindgenBin())
     const result = timePhase(timer, 'wasm-bindgen', () => spawnSync(bin, [wasm, '--out-dir', dir, '--target', 'bundler'], {
-      cwd: path.join(root, 'logic'),
+      cwd: path.join(root, LOGIC_DIR),
       env: cargoEnv(),
       encoding: 'utf8',
     }))

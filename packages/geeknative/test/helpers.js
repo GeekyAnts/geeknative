@@ -20,8 +20,8 @@ export function tempProject(parts = ['contracts']) {
   const dir = tempDir()
   for (const part of parts) cpSync(path.join(TEMPLATE, part), path.join(dir, part), { recursive: true })
   // Contract-only fixtures are not shared-Rust projects. The template app.json says shared
-  // because the template itself ships logic/.
-  if (parts.includes('contracts') && !parts.includes('logic')) {
+  // because the template itself ships core/.
+  if (parts.includes('contracts') && !parts.includes('core')) {
     const app = path.join(dir, 'contracts', 'app.json')
     editJson(app, (data) => {
       data.logic = 'native'

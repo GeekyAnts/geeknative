@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["crates/app"]
+
+# Line tables only, so a debug static library does not carry full debuginfo into the app link.
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
