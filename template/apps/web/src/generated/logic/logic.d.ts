@@ -8,6 +8,24 @@ export enum Appearance {
     Dark = 2,
 }
 
+export class LogicSdkConfig {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(environment: string, api_base_url: string | null | undefined, ws_url: string | null | undefined, realtime_enabled: boolean);
+}
+
+export class SdkError {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    readonly body: string | undefined;
+    readonly detail: string | undefined;
+    readonly reason: string | undefined;
+    readonly status: number | undefined;
+    readonly tag: string;
+    readonly url: string | undefined;
+}
+
 export class SettingsAction {
     private constructor();
     free(): void;
@@ -53,7 +71,15 @@ export function appearanceIsDark(appearance: Appearance, system_is_dark: boolean
 
 export function appearanceOptions(): Appearance[];
 
+export function configureLogicSdk(config: LogicSdkConfig): void;
+
+export function realtimeHandle(event_json: string, now_ms: number): string;
+
+export function realtimeTakeEvents(): string;
+
 export function selectAppearance(appearance: Appearance): SettingsAction;
+
+export function setLogicAuthToken(token?: string | null): void;
 
 export function settingsLoad(stored?: string | null): SettingsState;
 

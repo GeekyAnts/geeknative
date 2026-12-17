@@ -3,14 +3,10 @@
 //   names.js     SOURCE and task naming
 //   load.js      read contracts/api/*.json and merge the task files
 //   validate.js  check the OpenAPI subset and build the contract model
-//   swift.js, kotlin.js, ts.js   one emitter per platform
-import { OUT } from './util.js'
-import { kotlinTask, kotlinTransport } from './api/kotlin.js'
-import { pascalTask } from './api/names.js'
-import { swiftTask, swiftTransport } from './api/swift.js'
-import { tsTask, tsTransport } from './api/ts.js'
+//   rust.js      one Rust module per task, calling sdk::http
+import { rustIdent, rustMod, rustTask } from './api/rust.js'
 
-export { mergeApiSlices, readApi } from './api/load.js'
+export { mergeApiSlices, ownersFromDocument, readApi, readDroppedApi } from './api/load.js'
 export { validateApi } from './api/validate.js'
 
 /** @typedef {import('./api/types.js').ApiContract} ApiContract */
@@ -18,34 +14,25 @@ export { validateApi } from './api/validate.js'
 /**
  * @param {ApiContract} api
  * @param {{ includeClient?: boolean }} [opts]
- * Models always. HTTP client files only when `apiBaseUrl` is in config (a hosted backend).
+ * Models and HTTP functions, in logic/src/api. `import-api` always includes the functions.
+ * `make gen` exports whatever public Rust is already in the crate.
  */
 export function apiOutputs(api, { includeClient = false } = {}) {
   const tasks = [
     ...new Set([...api.models.map((model) => model.task), ...api.operations.map((op) => op.task)]),
   ].sort()
   /** @type {{ path: string, content: string | Buffer, local?: boolean }[]} */
-  const files = []
-  const transport = includeClient && api.operations.length > 0
-  if (transport) {
-    files.push(
-      { path: `${OUT.iosGenerated}/api/ApiTransport.swift`, content: swiftTransport() },
-      { path: `${OUT.androidKotlin}/api/ApiTransport.kt`, content: kotlinTransport() },
-      { path: `${OUT.webGenerated}/api/transport.ts`, content: tsTransport() },
-    )
-  }
+  const files = [{ path: 'logic/src/api/mod.rs', content: rustMod(tasks) }]
   for (const task of tasks) {
     const slice = {
       task,
       models: api.models.filter((model) => model.task === task),
       operations: api.operations.filter((op) => op.task === task),
     }
-    const withClient = transport && slice.operations.length > 0
-    files.push(
-      { path: `${OUT.iosGenerated}/api/${pascalTask(task)}.swift`, content: swiftTask(slice, withClient) },
-      { path: `${OUT.androidKotlin}/api/${pascalTask(task)}.kt`, content: kotlinTask(slice, withClient) },
-      { path: `${OUT.webGenerated}/api/${task}.ts`, content: tsTask(slice, api.models, withClient) },
-    )
+    files.push({
+      path: `logic/src/api/${rustIdent(task)}.rs`,
+      content: rustTask(slice, api.models, includeClient && slice.operations.length > 0),
+    })
   }
   return files
 }

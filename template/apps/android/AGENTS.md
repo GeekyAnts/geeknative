@@ -48,7 +48,8 @@ Same names and responsibilities as the iOS and web apps.
 | Icons | `Icon(AppIcons.settings, contentDescription = ...)` (generated vector drawables; never `Icons.Filled.*`) |
 | Images, video, documents | `AppAssets.images.logo` (an AssetManager path, `generated/images/logo.png`) |
 | Config | `AppConfig.apiBaseUrl`, `AppEnvironment.current` (generated from contracts/config.json) |
-| HTTP API | Local repositories are the live backend until a server exists. When a backend is planned, read only this task's `contracts/api/<task>.json` and `contracts/api/common.json` if it uses a shared schema. `make gen` writes `generated/api/<Task>.kt` (`Api<Task>.<operationId>`). Call that. Do not read the other task files. |
+| HTTP API | Local repositories are the live backend until a server exists. When an OpenAPI document is dropped in, `geeknative import-api` writes the call in `logic/src/api`. After `make gen`, call the exported function in `Logic.kt` (`getStory`), and only after `apiBaseUrl` is set. |
+| WebSocket | `LogicRealtime` in core/. Rust (`sdk::ws`) owns auth, resume, heartbeat, and reconnect. The app opens the socket. `AppContainer.live()` calls `start()`. `ProcessLifecycleOwner` sends `foreground` on `ON_START` and `background` on `ON_STOP`. The repository calls `setAuthToken` when it stores or clears the session token, drains `takeEvents()` from `onEvents`, and calls `stop()` to disconnect. Screens and view models do not open the socket. Set `wsUrl` and `realtimeEnabled` in `contracts/config.json`. |
 | Secrets | `AppSecrets.mapsApiKey` (generated from .env, git-ignored; never commit values) |
 | Test IDs | `Modifier.testTag("notes.addButton")` |
 

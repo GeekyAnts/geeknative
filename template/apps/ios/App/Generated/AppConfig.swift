@@ -24,3 +24,15 @@ nonisolated enum AppEnvironment: String, CaseIterable {
 
 /// Settings that differ per environment, shared with the Android and web apps.
 nonisolated enum AppConfig {}
+
+extension AppConfig {
+    /// Configuration passed to the shared Rust crate (`logic/`) at app launch.
+    nonisolated static var logicSdkConfig: LogicSdkConfig {
+        LogicSdkConfig(
+            environment: AppEnvironment.current.rawValue,
+            apiBaseUrl: nil,
+            wsUrl: nil,
+            realtimeEnabled: false
+        )
+    }
+}

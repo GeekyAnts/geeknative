@@ -15,6 +15,7 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct AppMain: App {
     @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
+    @Environment(\.scenePhase) private var scenePhase
     @State private var container: AppContainer
 
     init() {
@@ -30,6 +31,16 @@ struct AppMain: App {
         WindowGroup {
             RootView()
                 .environment(container)
+                .onChange(of: scenePhase) { _, phase in
+                    switch phase {
+                    case .background:
+                        LogicRealtime.background()
+                    case .active:
+                        LogicRealtime.foreground()
+                    default:
+                        break
+                    }
+                }
         }
     }
 }

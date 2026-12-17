@@ -19,3 +19,11 @@ enum class AppEnvironment(val key: String) {
 
 /** Settings that differ per environment, shared with the iOS and web apps. */
 object AppConfig {}
+
+/** Configuration passed to the shared Rust crate (`logic/`) at app launch. */
+fun AppConfig.logicSdkConfig(): LogicSdkConfig = LogicSdkConfig(
+    environment = AppEnvironment.current.key,
+    apiBaseUrl = null,
+    wsUrl = null,
+    realtimeEnabled = false,
+)
