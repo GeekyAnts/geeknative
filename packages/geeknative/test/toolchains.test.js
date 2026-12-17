@@ -45,7 +45,7 @@ test('android ABI comes from the device list or an AVD config', () => {
   assert.equal(abiFromAvdConfig('abi.type=riscv64\n'), null)
 })
 
-test('a launch compiles one native slice and a full gen compiles every slice', () => {
+test('a launch or a check compiles one native slice and a full gen compiles every slice', () => {
   assert.deepEqual(nativeTargetsFor('ios', { active: true }), ['simulator'])
   assert.deepEqual(nativeTargetsFor('ios'), ['device', 'simulator'])
   assert.deepEqual(nativeTargetsFor('android', { active: true, androidAbi: 'x86_64' }), ['x86_64'])
