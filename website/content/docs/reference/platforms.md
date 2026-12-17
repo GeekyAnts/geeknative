@@ -7,7 +7,7 @@ Each app has its own `AGENTS.md` with these conventions, for agents working in t
 
 ## iOS
 
-**Stack:** SwiftUI and Observation (`@Observable`), iOS 17 and later. Swift 6 language mode, with code isolated to the main actor by default: background work is marked `nonisolated` or `@concurrent` explicitly. Swift Testing for tests. `InjectionLite` is linked for Debug simulator hot reload (`make run-ios HOT=1`) and compiles out of Release builds; no runtime third-party dependencies ship in Release.
+**Stack:** SwiftUI and Observation (`@Observable`), iOS 17 and later. Swift 6 language mode, with code isolated to the main actor by default: background work is marked `nonisolated` or `@concurrent` explicitly. Swift Testing for tests. `InjectionLite` is linked for Debug simulator hot reload (`make run-ios HOT=1`) and compiles out of Release builds. Firebase (`FirebaseCore`, `FirebaseMessaging`, `FirebaseFirestore`) is linked for push registration and stays dormant until `GoogleService-Info.plist` is added.
 
 **Project:** `apps/ios/App.xcodeproj` uses synchronized folders for `App/`, `AppTests/` and `AppUITests/`, so new files are picked up without editing `project.pbxproj`. Build settings live in `Config/*.xcconfig`:
 

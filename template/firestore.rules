@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isInstall(collection) {
+      return collection.matches('^[a-z0-9_]+_data$');
+    }
+    function appChecked() {
+      return request.appCheck.token != null;
+    }
+    function installFields(token) {
+      return request.resource.data.keys().hasOnly(['token', 'platform', 'deviceLabel', 'enabled', 'userId', 'registeredAt', 'updatedAt'])
+        && request.resource.data.token == token
+        && request.resource.data.platform in ['android', 'ios', 'web']
+        && request.resource.data.deviceLabel is string
+        && request.resource.data.enabled is bool
+        && request.resource.data.userId is string
+        && request.resource.data.registeredAt is string
+        && request.resource.data.updatedAt is timestamp;
+    }
+    match /{collection}/{token} {
+      allow get, list: if false;
+      allow create, update: if isInstall(collection) && appChecked() && installFields(token);
+      allow delete: if isInstall(collection) && appChecked() && resource.data.token == token;
+    }
+  }
+}

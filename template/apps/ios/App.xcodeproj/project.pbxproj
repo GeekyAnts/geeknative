@@ -8,6 +8,10 @@
 
 /* Begin PBXBuildFile section */
 		A1B2C3D4E5F6000000000082 /* InjectionLite in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6000000000081 /* InjectionLite */; };
+		A1B2C3D4E5F6000000000093 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6000000000091 /* FirebaseMessaging */; };
+		A1B2C3D4E5F6000000000094 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6000000000092 /* FirebaseFirestore */; };
+		A1B2C3D4E5F6000000000096 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6000000000095 /* FirebaseCore */; };
+		A1B2C3D4E5F6000000000088 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6000000000087 /* FirebaseAppCheck */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -64,6 +68,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F6000000000082 /* InjectionLite in Frameworks */,
+				A1B2C3D4E5F6000000000093 /* FirebaseMessaging in Frameworks */,
+				A1B2C3D4E5F6000000000094 /* FirebaseFirestore in Frameworks */,
+				A1B2C3D4E5F6000000000096 /* FirebaseCore in Frameworks */,
+				A1B2C3D4E5F6000000000088 /* FirebaseAppCheck in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -140,6 +148,10 @@
 			name = App;
 			packageProductDependencies = (
 				A1B2C3D4E5F6000000000081 /* InjectionLite */,
+				A1B2C3D4E5F6000000000091 /* FirebaseMessaging */,
+				A1B2C3D4E5F6000000000092 /* FirebaseFirestore */,
+				A1B2C3D4E5F6000000000095 /* FirebaseCore */,
+				A1B2C3D4E5F6000000000087 /* FirebaseAppCheck */,
 			);
 			productName = App;
 			productReference = A1B2C3D4E5F6000000000007 /* App.app */;
@@ -225,6 +237,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A1B2C3D4E5F6000000000080 /* XCRemoteSwiftPackageReference "InjectionLite" */,
+				A1B2C3D4E5F6000000000090 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1B2C3D4E5F6000000000003 /* Products */;
@@ -406,6 +419,14 @@
 				minimumVersion = 3.0.3;
 			};
 		};
+		A1B2C3D4E5F6000000000090 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 12.0.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -413,6 +434,26 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1B2C3D4E5F6000000000080 /* XCRemoteSwiftPackageReference "InjectionLite" */;
 			productName = InjectionLite;
+		};
+		A1B2C3D4E5F6000000000091 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F6000000000090 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
+		};
+		A1B2C3D4E5F6000000000092 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F6000000000090 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
+		};
+		A1B2C3D4E5F6000000000095 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F6000000000090 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		A1B2C3D4E5F6000000000087 /* FirebaseAppCheck */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F6000000000090 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAppCheck;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

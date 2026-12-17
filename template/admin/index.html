@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>geeknative · Notifications</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #0b0b0b;
+      --muted: #686664;
+      --faint: #a3a09c;
+      --line: rgb(11 11 11 / 0.12);
+      --line-strong: rgb(11 11 11 / 0.22);
+      --canvas: #f5f4f2;
+      --card: #ffffff;
+      --brand: #ca0515;
+      --ok: #0f7a4a;
+      --ok-soft: #e7f6ee;
+      --warn: #8a5a10;
+      --warn-soft: #fbf3e4;
+      --bad: #ca0515;
+      --bad-soft: #fde8ea;
+      --radius: 16px;
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --ink: #f5f4f2;
+      --muted: #b7b3ae;
+      --faint: #8a8682;
+      --line: rgb(245 244 242 / 0.14);
+      --line-strong: rgb(245 244 242 / 0.28);
+      --canvas: #141414;
+      --card: #1c1c1c;
+      --ok-soft: #143226;
+      --warn-soft: #3a2c14;
+      --bad-soft: #3a1418;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--canvas);
+      font-family: Archivo, ui-sans-serif, system-ui, sans-serif;
+      font-variation-settings: "wdth" 112;
+      font-size: 14px;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+    aside {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      height: 100vh;
+      background: var(--card);
+      color: var(--ink);
+      border-right: 1px solid var(--line);
+      padding: 22px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    #theme { margin-top: auto; }
+    .brand { display: flex; gap: 10px; align-items: center; font-weight: 700; letter-spacing: -0.03em; }
+    .mark { width: 10px; height: 10px; border-radius: 99px; background: var(--brand); }
+    nav { display: grid; gap: 4px; }
+    nav a { color: var(--muted); text-decoration: none; padding: 8px 10px; border-radius: 999px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+    nav a.active, nav a:hover { background: var(--ink); color: var(--canvas); }
+    main { padding: 22px 24px 32px; display: grid; gap: 16px; align-content: start; }
+    header.top { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+    h1 { margin: 0; font-size: 22px; letter-spacing: -0.03em; }
+    .sub { margin: 4px 0 0; color: var(--muted); }
+    .status { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 12px; box-shadow: var(--shadow); }
+    .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--bad); }
+    .status.ok .dot { background: var(--ok); }
+    .status button, .btn { border: 0; border-radius: 999px; padding: 8px 14px; background: var(--ink); color: var(--canvas); }
+    .status button:hover, .btn:hover { background: var(--brand); color: white; }
+    .btn.ghost, .status button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line-strong); }
+    .btn.ghost:hover, .status button.ghost:hover { background: var(--ink); color: var(--canvas); }
+    .btn:disabled { opacity: 0.55; cursor: wait; }
+    .metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    .metric, .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .metric { padding: 12px 14px; }
+    .metric span { display: block; color: var(--muted); font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+    .metric strong { display: block; margin-top: 4px; font-size: 22px; letter-spacing: -0.03em; }
+    .work { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 16px; }
+    .panel { padding: 14px; }
+    .panel h2 { margin: 0 0 12px; font-size: 15px; }
+    label { display: grid; gap: 6px; margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+    input, textarea { width: 100%; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--card); }
+    select {
+      width: auto;
+      max-width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 1.6rem 8px 10px;
+      color: var(--ink);
+      background-color: var(--card);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23686664' stroke-width='1.4'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 0.4rem center;
+      appearance: none;
+    }
+    option { color: var(--ink); background: var(--card); }
+    input:invalid, textarea:invalid, select:invalid { border-color: var(--brand); }
+    .field-error { margin: -4px 0 10px; color: var(--brand); font-size: 12px; }
+    textarea { min-height: 72px; resize: vertical; }
+    .row-actions { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .row-actions .btn { flex: 0 0 auto; }
+    .preview { border: 1px solid var(--line); border-radius: 16px; padding: 12px; background: var(--canvas); min-height: 92px; }
+    .preview b { display: block; }
+    .preview p { margin: 4px 0 0; color: var(--muted); }
+    .toolbar, .bulk { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    .toolbar input { width: min(100%, 220px); }
+    .section-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    .section-head h2 { margin: 0; }
+    .table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+    th { position: sticky; top: 0; background: var(--canvas); font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+    tr:hover td { background: var(--canvas); }
+    .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 8px; font-size: 12px; background: var(--canvas); }
+    .pill.on, .pill.delivered { background: var(--ok-soft); color: var(--ok); }
+    .pill.off, .pill.failed { background: var(--bad-soft); color: var(--bad); }
+    .pill.partial, .pill.pending { background: var(--warn-soft); color: var(--warn); }
+    .pager { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 8px; color: var(--muted); font-size: 12px; }
+    .pager div { display: flex; gap: 6px; align-items: center; }
+    .linkish { background: none; border: 0; color: var(--brand); padding: 0; }
+    #toasts { position: fixed; right: 16px; bottom: 16px; z-index: 30; display: grid; gap: 8px; width: min(360px, calc(100% - 32px)); }
+    .toast { border-radius: 12px; padding: 12px 14px; background: var(--ink); color: var(--card); box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
+    .toast.ok { background: var(--ok); color: white; }
+    .toast.bad { background: var(--brand); color: white; }
+    .toast.wait { background: var(--ink); }
+    .drawer { position: fixed; inset: 0; background: rgb(11 11 11 / 0.4); display: none; justify-content: flex-end; }
+    .drawer.open { display: flex; }
+    .sheet { width: min(440px, 100%); height: 100%; background: var(--card); color: var(--ink); padding: 18px; overflow: auto; box-shadow: var(--shadow); }
+    .sheet h2 { color: var(--ink); }
+    .sheet li { margin: 6px 0; }
+    .muted { color: var(--muted); }
+    .empty { padding: 18px; color: var(--muted); }
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; flex-direction: row; align-items: center; overflow: auto; }
+      nav { grid-auto-flow: column; }
+      .metrics { grid-template-columns: 1fr 1fr; }
+      .work { grid-template-columns: 1fr; }
+      header.top { flex-wrap: wrap; }
+      .toolbar input, .toolbar select { width: 100%; }
+      main { padding: 16px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand"><span class="mark"></span> geeknative</div>
+      <nav>
+        <a class="active" href="#compose">Compose</a>
+        <a href="#devices">Devices</a>
+        <a href="#history">History</a>
+      </nav>
+      <button class="btn ghost" id="theme" type="button">Dark mode</button>
+    </aside>
+    <main>
+      <header class="top">
+        <div>
+          <h1>Notifications</h1>
+          <p class="sub">One spec. Every install that allowed notifications.</p>
+        </div>
+        <div id="connection" class="status"></div>
+      </header>
+      <section class="metrics" id="metrics"></section>
+      <section class="work" id="compose">
+        <form class="panel" id="composer" novalidate>
+          <h2>Compose</h2>
+          <label>Title <input name="title" maxlength="80" placeholder="Enter the Notification Title"/></label>
+          <p class="field-error" id="title-error" hidden></p>
+          <label>Message <textarea name="body" maxlength="240"  placeholder="Enter the body of the Notification in here"></textarea></label>
+          <p class="field-error" id="body-error" hidden></p>
+          <label>Send to
+            <select name="audience" id="audience">
+              <option value="everyone">Every device with notifications on</option>
+              <option value="android">Android only</option>
+              <option value="ios">iOS only</option>
+              <option value="web">Web only</option>
+              <option value="selected">Selected devices</option>
+            </select>
+          </label>
+          <p class="muted" id="recipient-count"></p>
+          <div class="row-actions">
+            <span class="muted" id="recipient-note"></span>
+            <button class="btn" id="send" type="submit">Send</button>
+          </div>
+        </form>
+        <div class="panel">
+          <h2>Preview</h2>
+          <div class="preview" id="preview"><b>Notification title</b><p>Message preview</p></div>
+        </div>
+      </section>
+      <section class="panel" id="devices">
+        <div class="section-head"><h2>Devices</h2><button class="btn ghost" id="refresh-devices" type="button">Refresh</button></div>
+        <div class="toolbar">
+          <input id="search" placeholder="Search device or user" />
+          <select id="filter-platform"><option value="">All platforms</option><option>android</option><option>ios</option><option>web</option></select>
+          <select id="filter-enabled"><option value="">Any permission</option><option value="on">Enabled</option><option value="off">Disabled</option></select>
+          <select id="filter-user"><option value="">All users</option></select>
+        </div>
+        <div class="bulk" id="bulk" hidden>
+          <strong id="selected-count"></strong>
+          <button class="btn" id="send-selected" type="button">Send to selected</button>
+          <button class="btn ghost" id="clear-selected" type="button">Clear selection</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th><input type="checkbox" id="page-all" aria-label="Select this page" /></th>
+                <th>Device</th>
+                <th>User</th>
+                <th>Platform</th>
+                <th>Notifications</th>
+                <th>Registered</th>
+                <th>Last active</th>
+              </tr>
+            </thead>
+            <tbody id="device-rows"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span id="device-range"></span>
+          <div>
+            <select id="device-size"><option>10</option><option>20</option><option selected>50</option></select>
+            <button class="btn ghost" id="device-prev" type="button">Previous</button>
+            <button class="btn ghost" id="device-next" type="button">Next</button>
+          </div>
+        </div>
+      </section>
+      <section class="panel" id="history">
+        <h2>History</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Title</th><th>Audience</th><th>Targeted</th><th>Delivered</th><th>Failed</th><th>Status</th><th>Sent</th><th></th></tr>
+            </thead>
+            <tbody id="message-rows"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span id="message-range"></span>
+          <div>
+            <select id="message-size"><option>10</option><option selected>20</option><option>50</option></select>
+            <button class="btn ghost" id="message-prev" type="button">Previous</button>
+            <button class="btn ghost" id="message-next" type="button">Next</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="toasts" aria-live="polite"></div>
+  <div class="drawer" id="drawer">
+    <div class="sheet">
+      <button class="btn ghost" id="close-drawer" type="button">Close</button>
+      <div id="detail"></div>
+    </div>
+  </div>
+  <script>
+    const state = { installs: [], messages: [], selected: new Set(), devicePage: 1, messagePage: 1, status: { connected: false, projectId: null } }
+    const $ = (id) => document.getElementById(id)
+
+    function when(value) { return value ? new Date(value).toLocaleString() : '—' }
+    function label(install) { return install.deviceLabel || 'Unknown device' }
+    function user(install) { return install.userId || '—' }
+
+    function note(kind, text) {
+      const toast = document.createElement('div')
+      toast.className = 'toast ' + kind
+      toast.textContent = text
+      $('toasts').append(toast)
+      setTimeout(() => toast.remove(), 4200)
+    }
+
+    function fieldError(id, message) {
+      const el = $(id)
+      el.hidden = !message
+      el.textContent = message || ''
+    }
+
+    function filteredInstalls() {
+      const q = $('search').value.trim().toLowerCase()
+      const platform = $('filter-platform').value
+      const enabled = $('filter-enabled').value
+      const userId = $('filter-user').value
+      return state.installs.filter((install) => {
+        if (platform && install.platform !== platform) return false
+        if (enabled === 'on' && !install.enabled) return false
+        if (enabled === 'off' && install.enabled) return false
+        if (userId && install.userId !== userId) return false
+        if (!q) return true
+        return [label(install), install.userId, install.platform, install.token].join(' ').toLowerCase().includes(q)
+      })
+    }
+
+    function pageSlice(items, page, size) {
+      const pages = Math.max(1, Math.ceil(items.length / size))
+      const current = Math.min(page, pages)
+      const start = (current - 1) * size
+      return { items: items.slice(start, start + size), current, pages, start }
+    }
+
+    function renderConnection() {
+      const box = $('connection')
+      box.className = 'status' + (state.status.connected ? ' ok' : '')
+      if (!state.status.connected) {
+        box.innerHTML = '<span class="dot"></span><span>Not connected</span><button id="connect" type="button">Connect Firebase</button>'
+        $('connect').onclick = connect
+        return
+      }
+      box.innerHTML = `<span class="dot"></span><span>Connected${state.status.projectId ? ' · ' + state.status.projectId : ''}</span><button class="ghost" id="reconnect" type="button">Reconnect</button>`
+      $('reconnect').onclick = connect
+    }
+
+    function renderMetrics() {
+      const enabled = state.installs.filter((item) => item.enabled).length
+      const sent = state.messages.reduce((sum, item) => sum + (item.sent || 0), 0)
+      const failed = state.messages.reduce((sum, item) => sum + (item.failed || 0), 0)
+      const cards = [
+        ['Registered devices', state.installs.length],
+        ['Notifications on', enabled],
+        ['Messages sent', state.messages.length],
+        ['Accepted deliveries', sent],
+        ['Failed deliveries', failed],
+      ]
+      $('metrics').innerHTML = cards.map(([name, value]) => `<article class="metric"><span>${name}</span><strong>${value}</strong></article>`).join('')
+    }
+
+    function renderDevices() {
+      const size = Number($('device-size').value)
+      const matches = filteredInstalls()
+      const page = pageSlice(matches, state.devicePage, size)
+      state.devicePage = page.current
+      const users = [...new Set(state.installs.map((item) => item.userId).filter(Boolean))]
+      const userSelect = $('filter-user')
+      const currentUser = userSelect.value
+      userSelect.innerHTML = '<option value="">All users</option>' + users.map((id) => `<option>${id}</option>`).join('')
+      userSelect.value = users.includes(currentUser) ? currentUser : ''
+      $('device-rows').innerHTML = page.items.map((install) => `
+        <tr>
+          <td><input type="checkbox" data-token="${install.token}" ${state.selected.has(install.token) ? 'checked' : ''} /></td>
+          <td>${label(install)}</td>
+          <td>${user(install)}</td>
+          <td><span class="pill">${install.platform || '—'}</span></td>
+          <td><span class="pill ${install.enabled ? 'on' : 'off'}">${install.enabled ? 'Enabled' : 'Disabled'}</span></td>
+          <td>${when(install.registeredAt)}</td>
+          <td>${when(install.updatedAt)}</td>
+        </tr>`).join('') || '<tr><td colspan="7" class="empty">No devices match these filters.</td></tr>'
+      $('device-rows').querySelectorAll('input').forEach((box) => {
+        box.onchange = () => {
+          if (box.checked) state.selected.add(box.dataset.token)
+          else state.selected.delete(box.dataset.token)
+          renderSelection()
+          renderPreview()
+        }
+      })
+      const from = matches.length ? page.start + 1 : 0
+      $('device-range').textContent = `${from}–${page.start + page.items.length} of ${matches.length}`
+      $('device-prev').disabled = page.current <= 1
+      $('device-next').disabled = page.current >= page.pages
+      $('page-all').checked = page.items.length > 0 && page.items.every((item) => state.selected.has(item.token))
+      renderSelection()
+    }
+
+    function renderSelection() {
+      const count = state.selected.size
+      $('bulk').hidden = count === 0
+      $('selected-count').textContent = `${count} device${count === 1 ? '' : 's'} selected`
+      renderPreview()
+    }
+
+    function audienceCount() {
+      const audience = $('audience').value
+      if (audience === 'selected') return state.installs.filter((item) => item.enabled && state.selected.has(item.token)).length
+      if (audience === 'android' || audience === 'ios' || audience === 'web') return state.installs.filter((item) => item.enabled && item.platform === audience).length
+      return state.installs.filter((item) => item.enabled).length
+    }
+
+    function renderPreview() {
+      const title = document.querySelector('[name=title]').value || 'Notification title'
+      const body = document.querySelector('[name=body]').value || 'Message preview'
+      const count = audienceCount()
+      $('preview').innerHTML = `<b></b><p></p>`
+      $('preview').querySelector('b').textContent = title
+      $('preview').querySelector('p').textContent = body
+      $('recipient-count').textContent = `${count} device${count === 1 ? '' : 's'} with notifications on will receive this.`
+    }
+
+    function renderMessages() {
+      const size = Number($('message-size').value)
+      const page = pageSlice(state.messages, state.messagePage, size)
+      state.messagePage = page.current
+      $('message-rows').innerHTML = page.items.map((message, index) => `
+        <tr>
+          <td>${escapeHtml(message.title)}</td>
+          <td>${message.audience || '—'}</td>
+          <td>${message.targeted ?? 0}</td>
+          <td>${message.sent ?? 0}</td>
+          <td>${message.failed ?? 0}</td>
+          <td><span class="pill ${message.status}">${message.status}</span></td>
+          <td>${when(message.createdAt)}</td>
+          <td><button class="linkish" data-index="${page.start + index}" type="button">Details</button></td>
+        </tr>`).join('') || '<tr><td colspan="8" class="empty">No messages sent yet.</td></tr>'
+      $('message-rows').querySelectorAll('button').forEach((button) => {
+        button.onclick = () => openMessage(state.messages[Number(button.dataset.index)])
+      })
+      const from = state.messages.length ? page.start + 1 : 0
+      $('message-range').textContent = `${from}–${page.start + page.items.length} of ${state.messages.length}`
+      $('message-prev').disabled = page.current <= 1
+      $('message-next').disabled = page.current >= page.pages
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]))
+    }
+
+    function openMessage(message) {
+      const lines = (message.results || []).map((result) => `<li>${escapeHtml(result.deviceLabel || 'Unknown device')} · ${result.platform} · ${result.ok ? 'accepted' : escapeHtml(result.error)}</li>`).join('')
+      $('detail').innerHTML = `<h2>${escapeHtml(message.title)}</h2><p>${escapeHtml(message.body)}</p><p class="muted">${message.audience} · ${when(message.createdAt)}</p><p>Delivered ${message.sent ?? 0} / ${message.targeted ?? 0}. Failed ${message.failed ?? 0}.</p><ul>${lines || '<li>No per-device results stored.</li>'}</ul>`
+      $('drawer').classList.add('open')
+    }
+
+    async function load() {
+      const [status, installs, messages] = await Promise.all([
+        fetch('/api/status').then((response) => response.json()),
+        fetch('/api/installs').then((response) => response.json()),
+        fetch('/api/messages').then((response) => response.json()),
+      ])
+      state.status = status
+      state.installs = Array.isArray(installs) ? installs : []
+      state.messages = Array.isArray(messages) ? messages : []
+      renderConnection()
+      renderMetrics()
+      renderDevices()
+      renderMessages()
+      renderPreview()
+    }
+
+    function connectMessage(text) {
+      if (/Firebase is connected/i.test(text)) return 'Firebase is connected.'
+      if (/already exists/i.test(text)) return 'Firebase is already connected. Nothing else to set up.'
+      return 'Could not connect Firebase. Try again in a moment.'
+    }
+
+    async function hold(button, busyLabel, work) {
+      if (!button || button.disabled) return
+      const previous = button.textContent
+      button.disabled = true
+      button.textContent = busyLabel
+      try {
+        await work()
+      } finally {
+        if (button.isConnected) {
+          button.disabled = false
+          button.textContent = previous
+        }
+      }
+    }
+
+    async function connect() {
+      const button = $('connect') || $('reconnect')
+      await hold(button, 'Connecting…', async () => {
+        note('wait', 'Connecting Firebase…')
+        const response = await fetch('/api/connect', { method: 'POST' })
+        const body = await response.json()
+        note(response.ok ? 'ok' : 'bad', connectMessage(body.output || body.error || ''))
+        await load()
+      })
+    }
+
+    $('composer').oninput = renderPreview
+    $('audience').onchange = renderPreview
+    ;['search', 'filter-platform', 'filter-enabled', 'filter-user'].forEach((id) => {
+      $(id).oninput = () => { state.devicePage = 1; renderDevices() }
+    })
+    $('device-size').onchange = () => { state.devicePage = 1; renderDevices() }
+    $('message-size').onchange = () => { state.messagePage = 1; renderMessages() }
+    $('device-prev').onclick = () => { state.devicePage -= 1; renderDevices() }
+    $('device-next').onclick = () => { state.devicePage += 1; renderDevices() }
+    $('message-prev').onclick = () => { state.messagePage -= 1; renderMessages() }
+    $('message-next').onclick = () => { state.messagePage += 1; renderMessages() }
+    $('page-all').onchange = () => {
+      const size = Number($('device-size').value)
+      const page = pageSlice(filteredInstalls(), state.devicePage, size)
+      for (const install of page.items) {
+        if ($('page-all').checked) state.selected.add(install.token)
+        else state.selected.delete(install.token)
+      }
+      renderDevices()
+    }
+    $('clear-selected').onclick = () => { state.selected.clear(); renderDevices() }
+    $('send-selected').onclick = () => { $('audience').value = 'selected'; $('composer').scrollIntoView({ behavior: 'smooth', block: 'start' }); renderPreview() }
+    $('close-drawer').onclick = () => $('drawer').classList.remove('open')
+    $('drawer').onclick = (event) => { if (event.target === $('drawer')) $('drawer').classList.remove('open') }
+    $('refresh-devices').onclick = () => hold($('refresh-devices'), 'Refreshing…', async () => {
+      await load()
+      note('ok', 'Devices refreshed.')
+    })
+    $('theme').onclick = () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+      document.documentElement.dataset.theme = next
+      localStorage.setItem('admin-theme', next)
+      $('theme').textContent = next === 'dark' ? 'Light mode' : 'Dark mode'
+    }
+    if (localStorage.getItem('admin-theme') === 'dark') {
+      document.documentElement.dataset.theme = 'dark'
+      $('theme').textContent = 'Light mode'
+    }
+    $('composer').onsubmit = async (event) => {
+      event.preventDefault()
+      const data = Object.fromEntries(new FormData(event.target))
+      const title = (data.title || '').trim()
+      const message = (data.body || '').trim()
+      fieldError('title-error', title ? '' : 'Enter a title.')
+      fieldError('body-error', message ? '' : 'Enter a message.')
+      if (!title || !message) {
+        note('bad', !title && !message ? 'Enter a title and a message.' : (!title ? 'Enter a title.' : 'Enter a message.'))
+        return
+      }
+      if (data.audience === 'selected' && state.selected.size === 0) {
+        note('bad', 'Select at least one device, or choose every device.')
+        return
+      }
+      const payload = { title, body: message }
+      if (data.audience === 'android' || data.audience === 'ios' || data.audience === 'web') payload.platform = data.audience
+      if (data.audience === 'selected') payload.tokens = [...state.selected]
+      await hold($('send'), 'Sending…', async () => {
+      note('wait', `Sending to ${audienceCount()} device${audienceCount() === 1 ? '' : 's'}…`)
+      const response = await fetch('/api/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+      const body = await response.json()
+      if (!response.ok) { note('bad', body.error || 'Send failed.'); return }
+      note(body.status === 'failed' ? 'bad' : 'ok', `Accepted ${body.sent} of ${body.matched}. Failed ${body.failed}.`)
+      event.target.reset()
+      await load()
+      })
+    }
+    load()
+  </script>
+</body>
+</html>

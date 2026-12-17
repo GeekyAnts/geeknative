@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import UserNotifications
 
 struct SettingsScreen: View {
     @ObserveInjection private var injection
@@ -25,6 +27,37 @@ struct SettingsScreen: View {
                 .listRowBackground(AppColors.surface)
             }
 
+            Section(Strings.settingsNotificationsTitle) {
+                Toggle(Strings.settingsNotificationsBody, isOn: Binding(
+                    get: { viewModel.notificationsEnabled },
+                    set: { enabled in
+                        guard enabled else {
+                            viewModel.setNotificationsEnabled(false)
+                            InstallRegistry.sync(enabled: false)
+                            return
+                        }
+                        Task { @MainActor in
+                            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                            switch status {
+                            case .notDetermined:
+                                let granted = await SystemNotificationScheduler.shared.askPermission()
+                                viewModel.setNotificationsEnabled(granted)
+                                InstallRegistry.sync(enabled: granted)
+                            case .denied:
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    await UIApplication.shared.open(url)
+                                }
+                            default:
+                                viewModel.setNotificationsEnabled(true)
+                                InstallRegistry.sync(enabled: true)
+                            }
+                        }
+                    }
+                ))
+                .accessibilityIdentifier("settings.notifications")
+                .listRowBackground(AppColors.surface)
+            }
+
             Section(Strings.settingsAboutTitle) {
                 Text(viewModel.versionText)
                     .foregroundStyle(AppColors.onSurfaceVariant)
@@ -42,6 +75,9 @@ struct SettingsScreen: View {
 
 #Preview {
     NavigationStack {
-        SettingsScreen(viewModel: SettingsViewModel(repository: InMemorySettingsRepository()))
+        SettingsScreen(viewModel: SettingsViewModel(
+            repository: InMemorySettingsRepository(),
+            notificationsRepository: InMemoryNotificationsRepository()
+        ))
     }
 }

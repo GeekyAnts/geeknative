@@ -68,8 +68,11 @@ test('app identity reaches every platform', () => {
   assert.match(properties, /^versionCode=7$/m)
 
   assert.match(outputOf(outputs, 'AppIdentity.swift'), /static let name = "Acme Notes"/)
+  assert.match(outputOf(outputs, 'AppIdentity.swift'), /static let installsCollection = "com_acme_notes_data"/)
   assert.match(outputOf(outputs, 'AppIdentity.kt'), /const val NAME = "Acme Notes"/)
+  assert.match(outputOf(outputs, 'AppIdentity.kt'), /const val INSTALLS_COLLECTION = "com_acme_notes_data"/)
   assert.match(outputOf(outputs, 'generated/app.ts'), /name: "Acme Notes"/)
+  assert.match(outputOf(outputs, 'generated/app.ts'), /installsCollection: "com_acme_notes_data"/)
   assert.match(outputOf(outputs, 'values/generated_strings.xml'), /<string name="app_name" translatable="false">Acme Notes<\/string>/)
   assert.match(xcconfig, /^APP_DEPLOYMENT_TARGET = 17\.0$/m)
   assert.match(xcconfig, /^APP_ORIENTATIONS_IPHONE = UIInterfaceOrientationPortrait /m)

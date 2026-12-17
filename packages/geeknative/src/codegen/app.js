@@ -621,6 +621,16 @@ const WEB_MANIFEST = 'apps/web/public/manifest.webmanifest'
 const androidManifest = (variant) => `apps/android/app/src/${variant}/AndroidManifest.xml`
 
 /**
+ * Firestore collection for this app's install rows: `<app id>_data`.
+ * "com.acme.notes" becomes `com_acme_notes_data`. The display name is not used, so two names that slug the same way stay apart.
+ * @param {string} id
+ */
+export function installsCollection(id) {
+  const slug = id.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+  return `${slug}_data`
+}
+
+/**
  * @param {AppIdentity} app
  * @param {string} root
  * @returns {Output[]}
@@ -685,6 +695,7 @@ export const APP_OPTIONAL_FILES = [WEB_MANIFEST, androidManifest('debug'), andro
 function swiftIdentity(app, source) {
   const description = app.description === null ? 'nil' : swiftString(app.description)
   const schemes = app.schemes.map(swiftString).join(', ')
+  const installs = installsCollection(app.id)
   return `// ${banner(source)}
 
 /// The app's name, identifier and version, shared with the Android and web apps.
@@ -693,6 +704,8 @@ nonisolated enum AppIdentity {
     static let id = ${swiftString(app.ios.bundleIdentifier)}
     static let version = ${swiftString(app.version)}
     static let build = ${app.ios.buildNumber}
+    /// Firestore collection of FCM installs, the app id plus "_data".
+    static let installsCollection = ${swiftString(installs)}
     static let description: String? = ${description}
     static let schemes: [String] = [${schemes}]
     static let orientation = ${swiftString(app.orientation)}
@@ -721,6 +734,7 @@ ${google}`
 function kotlinIdentity(app, source) {
   const description = app.description === null ? 'null' : kotlinString(app.description)
   const schemes = app.schemes.length ? `listOf(${app.schemes.map(kotlinString).join(', ')})` : 'emptyList()'
+  const installs = installsCollection(app.id)
   return `// ${banner(source)}
 package app.generated
 
@@ -730,6 +744,8 @@ object AppIdentity {
     const val ID = ${kotlinString(app.android.package)}
     const val VERSION = ${kotlinString(app.version)}
     const val BUILD = ${app.android.versionCode}
+    /** Firestore collection of FCM installs, the app id plus "_data". */
+    const val INSTALLS_COLLECTION = ${kotlinString(installs)}
     val DESCRIPTION: String? = ${description}
     val SCHEMES: List<String> = ${schemes}
     const val ORIENTATION = ${kotlinString(app.orientation)}
@@ -741,6 +757,7 @@ object AppIdentity {
 
 /** @param {AppIdentity} app @param {string} source */
 function typescriptIdentity(app, source) {
+  const installs = installsCollection(app.id)
   return `// ${banner(source)}
 
 /** The app's name, identifier and version, shared with the iOS and Android apps. */
@@ -749,6 +766,7 @@ export const AppIdentity = {
   id: ${JSON.stringify(app.id)},
   version: ${JSON.stringify(app.version)},
   build: ${app.build},
+  installsCollection: ${JSON.stringify(installs)},
   lang: ${JSON.stringify(app.web.lang)},
   description: ${JSON.stringify(app.web.description)},
   schemes: ${JSON.stringify(app.schemes)},
