@@ -117,15 +117,17 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
         crate_paths: &[],
     };
     write_glue(&app, &abi, &sdk).unwrap();
-    let glue = fs::read_to_string(src.join("glue.rs")).unwrap();
+    let glue = fs::read_to_string(root.join("bindings/ffi/src/glue.rs")).unwrap();
     assert!(glue.contains("pub async fn list_posts()"));
-    assert!(glue.contains("crate::posts::list_posts().await"));
-    assert!(glue.contains("crate::posts::Post"));
-    assert!(glue.contains("crate::common::ApiError"));
-    assert!(glue.contains("into_js_error"));
+    assert!(glue.contains("app::posts::list_posts().await"));
+    assert!(glue.contains("app::posts::Post"));
+    assert!(glue.contains("app::common::ApiError"));
     assert!(glue.contains("pub trait PlatformHttp"));
     assert!(glue.contains("pub trait PlatformStorage"));
     assert!(glue.contains("pub fn configure_logic_sdk"));
+    let wasm = fs::read_to_string(root.join("bindings/wasm/src/glue.rs")).unwrap();
+    assert!(wasm.contains("into_js_error"));
+    assert!(wasm.contains("app::posts::list_posts().await"));
 
     let sdk_rs = fs::read_to_string(root.join("crates/services/src/lib.rs")).unwrap();
     assert!(sdk_rs.contains("pub mod http"));

@@ -18,8 +18,15 @@ export const LOGIC_PLATFORM_RS = `${LOGIC_DIR}/crates/platform/src/lib.rs`
 export const LOGIC_SERVICES_RS = `${LOGIC_DIR}/crates/services/src/lib.rs`
 export const LOGIC_PLATFORM_CARGO = `${LOGIC_DIR}/crates/platform/Cargo.toml`
 export const LOGIC_SERVICES_CARGO = `${LOGIC_DIR}/crates/services/Cargo.toml`
-export const LOGIC_GLUE = `${LOGIC_CRATE}/src/glue.rs`
-export const LOGIC_UNIFFI = `${LOGIC_CRATE}/uniffi.toml`
+export const LOGIC_FFI = `${LOGIC_DIR}/bindings/ffi`
+export const LOGIC_GLUE = `${LOGIC_FFI}/src/glue.rs`
+export const LOGIC_FFI_LIB = `${LOGIC_FFI}/src/lib.rs`
+export const LOGIC_UNIFFI = `${LOGIC_FFI}/uniffi.toml`
+export const LOGIC_FFI_CARGO = `${LOGIC_FFI}/Cargo.toml`
+export const LOGIC_WASM = `${LOGIC_DIR}/bindings/wasm`
+export const LOGIC_WASM_GLUE = `${LOGIC_WASM}/src/glue.rs`
+export const LOGIC_WASM_LIB = `${LOGIC_WASM}/src/lib.rs`
+export const LOGIC_WASM_CARGO = `${LOGIC_WASM}/Cargo.toml`
 
 /** @param {string} root */
 export function hasLogic(root) {

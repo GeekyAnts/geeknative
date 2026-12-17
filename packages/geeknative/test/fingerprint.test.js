@@ -13,6 +13,7 @@ const scope = { ios: true, android: true, web: true, iosDevice: false, iosSimula
 function fixture() {
   const root = tempDir()
   mkdirSync(path.join(root, 'core', 'crates', 'app', 'src'), { recursive: true })
+  mkdirSync(path.dirname(path.join(root, LOGIC_GLUE)), { recursive: true })
   writeFileSync(path.join(root, LOGIC_CARGO), '[package]\nname = "logic"\n')
   writeFileSync(path.join(root, LOGIC_LIB), 'pub fn hello() {}\n')
   writeFileSync(path.join(root, LOGIC_GLUE), '// generated\n')
