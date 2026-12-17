@@ -9,7 +9,7 @@ import { rel } from '../lib/project.js'
 import { createPhaseTimer } from '../lib/timing.js'
 import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, nativeTargetsFor, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
-import { IOS_LIBS, LOGIC_CARGO, LOGIC_CRATE, LOGIC_GLUE, LOGIC_LIB, LOGIC_LOCK, LOGIC_SDK, LOGIC_UNIFFI, LOGIC_WORKSPACE_CARGO, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
+import { IOS_LIBS, LOGIC_CARGO, LOGIC_CRATE, LOGIC_GLUE, LOGIC_LIB, LOGIC_LOCK, LOGIC_PLATFORM_RS, LOGIC_SERVICES_RS, LOGIC_UNIFFI, LOGIC_WORKSPACE_CARGO, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
 import { hashLogicInputs, loadFreshOutputs } from './fingerprint.js'
 import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.js'
@@ -66,7 +66,8 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     log.step('logic', names.length ? names.join(', ') : 'bindings')
   }
   const libFile = path.join(root, LOGIC_LIB)
-  const sdkFile = path.join(root, LOGIC_SDK)
+  const platformFile = path.join(root, LOGIC_PLATFORM_RS)
+  const servicesFile = path.join(root, LOGIC_SERVICES_RS)
   const glueFile = path.join(root, LOGIC_GLUE)
   const configFile = path.join(root, LOGIC_UNIFFI)
   const cargoFile = path.join(root, LOGIC_CARGO)
@@ -134,7 +135,8 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   }
   const previous = check ? new Map([
     [libFile, readFileSync(libFile)],
-    [sdkFile, existsSync(sdkFile) ? readFileSync(sdkFile) : null],
+    [platformFile, existsSync(platformFile) ? readFileSync(platformFile) : null],
+    [servicesFile, existsSync(servicesFile) ? readFileSync(servicesFile) : null],
     [glueFile, existsSync(glueFile) ? readFileSync(glueFile) : null],
     [configFile, existsSync(configFile) ? readFileSync(configFile) : null],
     [cargoFile, existsSync(cargoFile) ? readFileSync(cargoFile) : null],
@@ -150,7 +152,8 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     const abi = timer.time('prepare', () => prepareGlue(root, packages))
     const viewModels = viewModelOutputs(abi).filter((output) => forBoundPlatform(output.path, bound))
     const bridge = [
-      { path: LOGIC_SDK, content: readFileSync(sdkFile, 'utf8') },
+      { path: LOGIC_PLATFORM_RS, content: readFileSync(platformFile, 'utf8') },
+      { path: LOGIC_SERVICES_RS, content: readFileSync(servicesFile, 'utf8') },
       { path: LOGIC_GLUE, content: readFileSync(glueFile, 'utf8') },
       { path: LOGIC_UNIFFI, content: readFileSync(configFile, 'utf8') },
       { path: LOGIC_CARGO, content: readFileSync(cargoFile, 'utf8') },

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/app"]
+members = ["crates/app", "crates/platform", "crates/services"]
 
 # Line tables only, so a debug static library does not carry full debuginfo into the app link.
 [profile.dev]

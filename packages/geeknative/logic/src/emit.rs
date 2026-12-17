@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::abi::{Abi, Enum, Function, Method, MethodKind, Object, Struct, Type};
-use crate::runtime::{native_sdk_bridge, sdk_rs, web_sdk_bridge};
+use crate::runtime::{native_sdk_bridge, platform_rs, sdk_rs, web_sdk_bridge};
 
 /// Version and dependency pins `make gen` stamps onto an app's logic crate.
 pub struct SdkStamp<'a> {
@@ -27,18 +27,30 @@ pub struct SdkStamp<'a> {
     pub crate_paths: &'a [(&'a str, &'a str)],
 }
 
-/// Writes `src/sdk.rs`, `src/glue.rs`, and `uniffi.toml` into the app's logic crate.
+/// Writes the platform and services crates, then `glue.rs` and `uniffi.toml` in the app crate.
+/// `logic_dir` is `core/crates/app`.
 pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
+    let workspace = logic_dir
+        .parent()
+        .and_then(|crates| crates.parent())
+        .ok_or_else(|| anyhow::anyhow!("logic crate must live at core/crates/app"))?;
+    let platform_dir = workspace.join("crates").join("platform");
+    let services_dir = workspace.join("crates").join("services");
+    fs::create_dir_all(platform_dir.join("src"))?;
+    fs::create_dir_all(services_dir.join("src"))?;
+    fs::write(platform_dir.join("src").join("lib.rs"), platform_rs(sdk.version))?;
     fs::write(
-        logic_dir.join("src").join("sdk.rs"),
+        services_dir.join("src").join("lib.rs"),
         sdk_rs(sdk.version, sdk.sdk_core.is_some()),
     )?;
+    let _ = fs::remove_file(logic_dir.join("src").join("sdk.rs"));
     fs::write(
         logic_dir.join("src").join("glue.rs"),
         glue_rs(abi, sdk.version),
     )?;
     fs::write(logic_dir.join("uniffi.toml"), uniffi_toml())?;
     stamp_cargo(logic_dir, sdk)?;
+    ensure_runtime_manifests(&platform_dir, &services_dir, sdk)?;
     ensure_bridge(
         &fs::read_to_string(logic_dir.join("src").join("lib.rs"))?,
         logic_dir,
@@ -46,11 +58,87 @@ pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Re
     Ok(())
 }
 
+fn ensure_runtime_manifests(
+    platform_dir: &Path,
+    services_dir: &Path,
+    sdk: &SdkStamp<'_>,
+) -> anyhow::Result<()> {
+    let platform_cargo = platform_dir.join("Cargo.toml");
+    if !platform_cargo.exists() {
+        fs::write(
+            &platform_cargo,
+            "[package]\nname = \"platform\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n",
+        )?;
+    }
+    let services_cargo = services_dir.join("Cargo.toml");
+    if !services_cargo.exists() {
+        fs::write(
+            &services_cargo,
+            "[package]\nname = \"services\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\nplatform = { path = \"../platform\" }\n",
+        )?;
+    }
+    let platform_text = fs::read_to_string(&platform_cargo)?;
+    let platform_next = upsert_dep(
+        &platform_text,
+        "[dependencies]",
+        "serde",
+        &format!(
+            "serde = {{ version = \"{}\", features = [\"derive\"] }}",
+            sdk.serde
+        ),
+    );
+    if platform_next != platform_text {
+        fs::write(&platform_cargo, platform_next)?;
+    }
+    let services_text = fs::read_to_string(&services_cargo)?;
+    let mut services_next = upsert_dep(
+        &services_text,
+        "[dependencies]",
+        "platform",
+        "platform = { path = \"../platform\" }",
+    );
+    services_next = upsert_dep(
+        &services_next,
+        "[dependencies]",
+        "serde",
+        &format!(
+            "serde = {{ version = \"{}\", features = [\"derive\"] }}",
+            sdk.serde
+        ),
+    );
+    services_next = upsert_dep(
+        &services_next,
+        "[dependencies]",
+        "serde_json",
+        &format!("serde_json = \"{}\"", sdk.serde_json),
+    );
+    services_next = if let Some(version) = sdk.sdk_core {
+        upsert_dep(
+            &services_next,
+            "[dependencies]",
+            "geeknative-sdk-core",
+            &cargo_dep("geeknative-sdk-core", version, sdk.sdk_core_path),
+        )
+    } else {
+        prune_managed_sdks(&services_next)
+    };
+    if services_next != services_text {
+        fs::write(&services_cargo, if services_next.ends_with('\n') { services_next } else { format!("{services_next}\n") })?;
+    }
+    Ok(())
+}
+
 /// Records the SDK version and rewrites the dependency pins in place.
 fn stamp_cargo(logic_dir: &Path, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
     let path = logic_dir.join("Cargo.toml");
     let source = fs::read_to_string(&path)?;
-    let next = stamp_manifest(&source, sdk)?;
+    let next = upsert_dep(
+        &stamp_manifest(&source, sdk)?,
+        "[dependencies]",
+        "services",
+        "services = { path = \"../services\" }",
+    );
+    let next = if next.ends_with('\n') { next } else { format!("{next}\n") };
     if next != source {
         fs::write(path, next)?;
     }
@@ -261,11 +349,14 @@ fn stamp_logic_sdk(source: &str, version: &str) -> String {
     out
 }
 
+const SDK_FACADE: &str = "pub mod sdk {\n    pub use services::*;\n}\n";
+
 fn ensure_bridge(source: &str, logic_dir: &Path) -> anyhow::Result<()> {
     let has_scaffolding = source.contains("uniffi::setup_scaffolding!(");
-    let has_sdk = source.contains("pub mod sdk;") || source.contains("mod sdk;");
+    let has_facade = source.contains("pub mod sdk {");
+    let has_sdk = has_facade || source.contains("pub mod sdk;") || source.contains("mod sdk;");
     let has_glue = source.contains("mod glue;") || source.contains("pub mod glue;");
-    if has_scaffolding && has_sdk && has_glue {
+    if has_scaffolding && has_facade && has_glue {
         return Ok(());
     }
     let mut updated = if source.ends_with('\n') {
@@ -284,11 +375,15 @@ fn ensure_bridge(source: &str, logic_dir: &Path) -> anyhow::Result<()> {
             updated.push_str(scaffolding);
         }
     }
-    if !has_sdk {
+    if has_sdk && !has_facade {
+        updated = updated
+            .replace("pub mod sdk;\n", SDK_FACADE)
+            .replace("mod sdk;\n", SDK_FACADE);
+    } else if !has_sdk {
         if has_glue {
-            updated = updated.replacen("mod glue;", "pub mod sdk;\nmod glue;", 1);
+            updated = updated.replacen("mod glue;", &format!("{SDK_FACADE}mod glue;"), 1);
         } else {
-            updated.push_str("pub mod sdk;\n");
+            updated.push_str(SDK_FACADE);
         }
     }
     if !has_glue {
