@@ -1,5 +1,5 @@
 // @ts-check
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { readApp } from '../codegen/app.js'
 import { generateAll, staleFiles } from '../codegen/index.js'
@@ -51,6 +51,7 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
     for (const file of removed) {
       rmSync(path.join(root, file), { recursive: file === LEGACY_APP_ICON, force: true })
     }
+    removeEmptyViewModelDirs(root)
   }
 
   if (!quiet) {
@@ -95,6 +96,18 @@ function apply(root, outputs, { check }) {
     }
   }
   return { changed }
+}
+
+/** The shared viewmodels folder is no longer written. Drop it once its files are gone. @param {string} root */
+function removeEmptyViewModelDirs(root) {
+  for (const dir of [
+    'apps/ios/App/Generated/viewmodels',
+    'apps/android/app/src/main/kotlin/app/generated/viewmodels',
+    'apps/web/src/generated/viewmodels',
+  ]) {
+    const full = path.join(root, dir)
+    if (existsSync(full) && readdirSync(full).length === 0) rmSync(full, { recursive: true })
+  }
 }
 
 /** @param {string[]} files */

@@ -167,3 +167,73 @@ fn rejects_unsupported_signatures_and_duplicates() {
         .unwrap_err();
     assert!(dup.to_string().contains("duplicate exported function `ping`"), "{dup}");
 }
+#[test]
+fn scans_zero_argument_store_constructor() {
+    let abi = scan_file(
+        "pub struct CounterStore { count: i32 }\nimpl CounterStore {\n    pub fn new() -> Self { Self { count: 0 } }\n    pub fn state(&self) -> i32 { self.count }\n}\n",
+    )
+    .unwrap();
+    assert_eq!(abi.objects.len(), 1);
+    assert_eq!(abi.objects[0].methods.len(), 2);
+    assert_eq!(abi.objects[0].methods[0].name, "new");
+    assert!(abi.objects[0].methods[0].args.is_empty());
+}
+
+#[test]
+fn scans_a_reexported_module_at_the_crate_root() {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("geeknative-scan-reexport-{stamp}"));
+    let src = root.join("src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("lib.rs"), "mod counter;\npub use counter::*;\nmod hidden;\n").unwrap();
+    fs::write(
+        src.join("counter.rs"),
+        r#"
+        pub struct Counter { value: i32 }
+        pub fn counter_label() -> String { String::new() }
+        impl Counter {
+            pub fn new(value: i32) -> Self { Self { value } }
+            pub fn state(&self) -> i32 { self.value }
+            pub fn dispatch(&mut self, value: i32) { self.value = value; }
+        }
+        fn helper() {}
+        pub(crate) fn hidden() {}
+        "#,
+    )
+    .unwrap();
+    fs::write(src.join("hidden.rs"), "pub fn secret() -> i32 { 1 }\n").unwrap();
+
+    let abi = scan_crate(&src).unwrap();
+    let counter = abi.objects.iter().find(|item| item.name == "Counter").unwrap();
+    assert_eq!(counter.methods.len(), 3);
+    let label = abi
+        .functions
+        .iter()
+        .find(|func| func.name == "counter_label")
+        .unwrap();
+    assert!(label.module_path.is_empty());
+    assert!(abi
+        .functions
+        .iter()
+        .all(|func| func.name != "secret" && func.name != "helper"));
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn rejects_an_unresolved_reexport() {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("geeknative-scan-missing-{stamp}"));
+    let src = root.join("src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("lib.rs"), "pub use missing::*;\n").unwrap();
+    let error = scan_crate(&src).unwrap_err();
+    assert!(error.to_string().contains("missing"), "{error}");
+    let _ = fs::remove_dir_all(&root);
+}
