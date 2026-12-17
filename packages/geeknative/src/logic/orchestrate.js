@@ -187,7 +187,10 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       }
     }
     const kept = preservedBindings(root, projectPlatforms, bound, [])
-    return { sources, binaries, kept, timings: timer.phases, inputs, skipped: false, merge: false, tested: ranTests, scope }
+    // A named platform leaves the other apps' bindings uncertified when the crate changed.
+    // The same input hash merges, so a web run does not drop a still-valid Swift record.
+    const mergeSources = !projectPlatforms.every((platform) => bound[platform])
+    return { sources, binaries, kept, timings: timer.phases, inputs, skipped: false, merge: mergeSources, tested: ranTests, scope }
   } finally {
     removeProjectTarget(root)
   }

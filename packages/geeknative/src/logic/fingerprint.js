@@ -137,12 +137,15 @@ export function loadFreshOutputs(root, inputs, scope) {
  * @param {string[]} binaries
  * @param {{ merge?: boolean, tested?: boolean }} [options]
  * `tested` records that `cargo test` passed for this input hash. A merge keeps a pass for the same hash.
+ * A merge with the same input hash also keeps source hashes this run did not rewrite.
+ * A different input hash replaces the record, so bindings this run skipped are no longer covered.
  */
 export function saveFingerprint(root, inputs, scope, sources, binaries, { merge = false, tested = false } = {}) {
   const previous = merge ? readRecord(root) : null
   const canMerge = Boolean(previous && previous.inputs === inputs)
   /** @type {Record<string, string>} */
   const sourceHashes = {}
+  if (canMerge && previous) Object.assign(sourceHashes, previous.sources)
   for (const source of [...sources].sort((a, b) => (a.path < b.path ? -1 : 1))) {
     sourceHashes[source.path] = hashText(source.content)
   }
