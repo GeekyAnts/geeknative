@@ -32,7 +32,7 @@ Usage: geeknative <command>
                        (from a geeknative checkout, --link follows the checkout instead of pinning a snapshot)
   add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
   logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
-  import-api [file]    Write core/crates/app/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
+  import-api [file]    Write core/crates/services/src/api Rust from a dropped OpenAPI 3.1 document (or a directory of task files).
                        With no path, reads openapi.json or contracts/openapi.json. Then run gen.
   native-module <fn>   Scaffold a native function across iOS, Android, Web and core/crates/app/src/native/<fn>_native_module.rs, then run gen.
   packages             List capability packages in this checkout (packages/). Prefer one of these over new device code.

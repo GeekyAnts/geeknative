@@ -8,7 +8,7 @@ Install it from an app with `"logic": "shared"`:
 npx geeknative add-package geeknative-battery
 ```
 
-From `logic/src/`:
+From a feature crate:
 
 ```rust
 let power = geeknative_battery::get_power_state().await?;

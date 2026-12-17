@@ -121,7 +121,7 @@ function rustHeader(snake) {
 //! - Android: \`apps/android/app/src/main/kotlin/app/nativemodules/<Name>NativeModule.kt\`
 //! - Web: \`apps/web/src/native/<name>NativeModule.ts\`
 
-use crate::sdk::{plugin, SdkError};
+use services::{plugin, SdkError};
 `
 }
 
@@ -130,7 +130,7 @@ function rustFunction(snake) {
   return `/// Calls the native \`${snake}\` implementation on iOS, Android, and Web.
 ///
 /// Mock in \`cargo test\` with:
-/// \`crate::sdk::plugin::install_mock_plugin("native", |method, payload| ...)\`
+/// \`services::plugin::install_mock_plugin("native", |method, payload| ...)\`
 pub async fn ${snake}(payload_json: &str) -> Result<String, SdkError> {
     let value = plugin::invoke_raw("native", "${snake}", payload_json).await?;
     Ok(value.to_string())

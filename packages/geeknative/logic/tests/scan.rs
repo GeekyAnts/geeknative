@@ -274,3 +274,41 @@ fn scans_a_path_dependency_reexported_from_the_app_crate() {
     assert!(abi.functions.iter().any(|func| func.name == "note_label" && func.module_path.is_empty()));
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn scans_an_api_module_reexported_from_services() {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("geeknative-scan-api-{stamp}"));
+    let app = root.join("crates").join("app");
+    let services = root.join("crates").join("services");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::create_dir_all(services.join("src").join("api")).unwrap();
+    fs::write(
+        app.join("Cargo.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nservices = { path = \"../services\" }\n",
+    )
+    .unwrap();
+    fs::write(app.join("src").join("lib.rs"), "pub use services::api;\n").unwrap();
+    fs::write(
+        services.join("src").join("lib.rs"),
+        "pub mod http { }\npub mod api;\n",
+    )
+    .unwrap();
+    fs::write(
+        services.join("src").join("api").join("mod.rs"),
+        "pub mod stories;\n",
+    )
+    .unwrap();
+    fs::write(
+        services.join("src").join("api").join("stories.rs"),
+        "pub async fn get_story(id: String) -> String { id }\n",
+    )
+    .unwrap();
+    let abi = scan_crate(&app.join("src")).unwrap();
+    let story = abi.functions.iter().find(|func| func.name == "get_story").unwrap();
+    assert_eq!(story.module_path, vec!["api".to_string(), "stories".to_string()]);
+    let _ = fs::remove_dir_all(&root);
+}

@@ -29,10 +29,10 @@ The starter Settings screen (appearance and app version) is built the same way o
 | Screen | `SettingsScreen.swift` | `SettingsScreen.kt` | `SettingsScreen.tsx` |
 | State | `Features/Settings/SettingsViewModel.swift` | `features/settings/SettingsViewModel.kt` | `features/settings/settingsViewModel.ts` |
 | Data | `SettingsRepository.swift` (`UserDefaultsSettingsRepository`, `InMemorySettingsRepository`) | `SettingsRepository.kt` (`DataStoreSettingsRepository`, `InMemorySettingsRepository`) | `SettingsRepository.ts`, `LocalStorageSettingsRepository.ts`, `InMemorySettingsRepository.ts` |
-| Model | `Appearance` from `logic/src/settings_logic.rs`, via `Logic.swift` | `Appearance` from `logic/src/settings_logic.rs`, via `Logic.kt` | `Appearance` from `logic/src/settings_logic.rs`, via the wasm module |
+| Model | `Appearance` from `core/crates/modules/settings`, via `Logic.swift` | `Appearance` from `core/crates/modules/settings`, via `Logic.kt` | `Appearance` from `core/crates/modules/settings`, via the wasm module |
 | Tests | `AppTests/SettingsTests.swift` | `SettingsTest.kt` | `settings.test.ts` |
 
-The stored data matches too: every app stores the appearance under the key `settings.appearance`, as `system`, `light` or `dark`. `settings_load` and `settings_reduce` in `logic/src/settings_logic.rs` decide the default, the selection, and the value to save. `SettingsStore` keeps the current snapshot. `lib.rs` re-exports that module, and `make gen` still builds one library. It writes each view model beside that feature's screen. The view models call `dispatch`, copy `state()`, and perform the effects. They do not parse the stored string themselves. Screens call that generated view model.
+The stored data matches too: every app stores the appearance under the key `settings.appearance`, as `system`, `light` or `dark`. `settings_load` and `settings_reduce` in `core/crates/modules/settings` decide the default, the selection, and the value to save. `SettingsStore` keeps the current snapshot. `lib.rs` re-exports that module, and `make gen` still builds one library. It writes each view model beside that feature's screen. The view models call `dispatch`, copy `state()`, and perform the effects. They do not parse the stored string themselves. Screens call that generated view model.
 
 ## Dependencies: a hand-written AppContainer
 
@@ -46,7 +46,7 @@ The same idea appears in all three apps, and Gradle builds stay free of annotati
 
 ## Data and the API contract
 
-Local repository implementations are the live backend: UserDefaults on iOS, DataStore on Android, localStorage on web (or in-memory / on-disk JSON). When a hosted backend is planned, drop its OpenAPI document and run `geeknative import-api`. That writes the models and HTTP functions in `logic/src/api`. They call `sdk::http`. Add `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env`, run `make gen`, call the exported function from a repository, and swap that repository in `AppContainer`. Screens and view models don't change.
+Local repository implementations are the live backend: UserDefaults on iOS, DataStore on Android, localStorage on web (or in-memory / on-disk JSON). When a hosted backend is planned, drop its OpenAPI document and run `geeknative import-api`. That writes the models and HTTP functions in `core/crates/services/src/api`. They call `crate::http`. Add `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env`, run `make gen`, call the exported function from a repository, and swap that repository in `AppContainer`. Screens and view models don't change.
 
 On the web, TanStack Start's server functions and API routes are only for web-only concerns (rendering, cookies, SEO). Logic the mobile apps need too goes through repositories, so a future backend can serve all three apps.
 

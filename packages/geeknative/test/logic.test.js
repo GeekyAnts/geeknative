@@ -97,7 +97,7 @@ test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crat
     assert.match(read(kotlin), /package app\.generated/)
     assert.match(read(kotlin), /SDK 0\.1\.0/)
     assert.match(read(path.join(dir, 'core', 'crates', 'app', 'src', 'glue.rs')), /mod native/)
-    assert.match(read(path.join(dir, 'core', 'crates', 'app', 'src', 'glue.rs')), /SDK 0\.1\.0/)
+    assert.match(read(path.join(dir, 'core', 'bindings', 'ffi', 'src', 'glue.rs')), /SDK 0\.1\.0/)
     assert.match(read(path.join(dir, 'core', 'crates', 'services', 'src', 'lib.rs')), /pub mod http/)
     assert.match(read(path.join(dir, 'core', 'crates', 'services', 'src', 'lib.rs')), /pub mod storage/)
     assert.match(read(path.join(dir, 'core', 'crates', 'platform', 'src', 'lib.rs')), /trait HostHttp/)
@@ -106,7 +106,7 @@ test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crat
     const cargo = read(path.join(dir, 'core', 'crates', 'app', 'Cargo.toml'))
     assert.match(cargo, /logic-sdk = "0\.1\.0"/)
     assert.match(cargo, /serde = \{ version = "1", features = \["derive"\] \}/)
-    assert.match(cargo, /wasm-bindgen-futures = "=0\.4\.80"/)
+    assert.match(read(path.join(dir, 'core', 'bindings', 'wasm', 'Cargo.toml')), /wasm-bindgen-futures = "=0\.4\.80"/)
     const swift = first.changed.find((file) => file.startsWith('apps/ios/App/Generated/') && file.endsWith('.swift') && read(path.join(dir, file)).includes('LogicFFI'))
     assert.ok(swift, `expected a generated Swift binding, got ${first.changed.filter((file) => file.includes('ios')).join(', ')}`)
 

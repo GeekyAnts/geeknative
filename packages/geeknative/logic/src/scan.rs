@@ -545,6 +545,25 @@ fn pull_root_reexports(src_dir: &Path, modules: &mut Vec<ParsedModule>) -> anyho
         let (modules_used, exported) = resolve_use(&use_item.tree, &declared)?;
         used.extend(modules_used);
         extra.extend(exported);
+        let mut reexports = Vec::new();
+        collect_dep_modules(&use_item.tree, &[], &mut reexports);
+        for (dep, module) in reexports {
+            let Some(items) = declared.get(&dep) else {
+                continue;
+            };
+            if !is_file_pub_mod(items, &module) {
+                continue;
+            }
+            if modules.iter().any(|parsed| parsed.path == [module.clone()]) {
+                continue;
+            }
+            let Some(dep_src) = path_dependency_src(src_dir, &dep)? else {
+                continue;
+            };
+            let (child_file, child_base) = resolve_mod_file(&dep_src, &module)?;
+            let child_source = fs::read_to_string(&child_file)?;
+            collect_modules(&child_base, &child_file, vec![module], &child_source, modules)?;
+        }
     }
     for module in &used {
         if modules.iter().any(|parsed| parsed.path == [module.clone()]) {
@@ -605,6 +624,34 @@ fn resolve_use(
     }
 }
 
+fn collect_dep_modules(tree: &syn::UseTree, prefix: &[String], out: &mut Vec<(String, String)>) {
+    match tree {
+        syn::UseTree::Path(path) => {
+            let mut next = prefix.to_vec();
+            next.push(path.ident.to_string());
+            collect_dep_modules(&path.tree, &next, out);
+        }
+        syn::UseTree::Name(name) if prefix.len() == 1 => {
+            out.push((prefix[0].clone(), name.ident.to_string()));
+        }
+        syn::UseTree::Group(group) => {
+            for tree in &group.items {
+                collect_dep_modules(tree, prefix, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn is_file_pub_mod(items: &[Item], name: &str) -> bool {
+    items.iter().any(|item| {
+        let Item::Mod(item_mod) = item else {
+            return false;
+        };
+        is_pub(&item_mod.vis) && item_mod.ident == name && item_mod.content.is_none()
+    })
+}
+
 fn use_roots(tree: &syn::UseTree, out: &mut Vec<String>) {
     match tree {
         syn::UseTree::Path(path) => out.push(path.ident.to_string()),
@@ -618,7 +665,7 @@ fn use_roots(tree: &syn::UseTree, out: &mut Vec<String>) {
 }
 
 /// Public items of a path dependency, so `pub use settings::*` exports that crate.
-fn path_dependency_items(src_dir: &Path, name: &str) -> anyhow::Result<Option<Vec<Item>>> {
+fn path_dependency_src(src_dir: &Path, name: &str) -> anyhow::Result<Option<PathBuf>> {
     let crate_dir = src_dir
         .parent()
         .ok_or_else(|| anyhow::anyhow!("crate src has no parent"))?;
@@ -630,7 +677,16 @@ fn path_dependency_items(src_dir: &Path, name: &str) -> anyhow::Result<Option<Ve
     let Some(rel) = dependency_path(&text, name) else {
         return Ok(None);
     };
-    let dep_dir = crate_dir.join(&rel);
+    Ok(Some(crate_dir.join(rel).join("src")))
+}
+
+fn path_dependency_items(src_dir: &Path, name: &str) -> anyhow::Result<Option<Vec<Item>>> {
+    let Some(dep_src) = path_dependency_src(src_dir, name)? else {
+        return Ok(None);
+    };
+    let dep_dir = dep_src
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("dependency src has no parent"))?;
     let lib = dep_dir.join("src").join("lib.rs");
     if !lib.exists() {
         anyhow::bail!("pub use {name} points at {}, which has no src/lib.rs", dep_dir.display());
@@ -668,7 +724,13 @@ fn dependency_path(manifest: &str, name: &str) -> Option<String> {
 fn resolve_in_module(tree: &syn::UseTree, items: &[Item]) -> anyhow::Result<Vec<Item>> {
     match tree {
         syn::UseTree::Glob(_) => Ok(public_items(items)),
-        syn::UseTree::Name(name) => Ok(vec![take_pub_item(items, &name.ident.to_string())?]),
+        syn::UseTree::Name(name) => {
+            let module = name.ident.to_string();
+            if is_file_pub_mod(items, &module) {
+                return Ok(vec![]);
+            }
+            Ok(vec![take_pub_item(items, &module)?])
+        }
         syn::UseTree::Rename(rename) => {
             anyhow::bail!(
                 "{}: renamed re-exports cannot cross the SDK boundary",

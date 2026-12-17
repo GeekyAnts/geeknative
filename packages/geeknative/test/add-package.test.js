@@ -6,8 +6,8 @@ import path from 'node:path'
 import test from 'node:test'
 import { generate } from '../src/codegen/index.js'
 import { posixRelative } from '../src/codegen/packages.js'
-import { LOGIC_CRATE } from '../src/logic/layout.js'
-import { addPackage, formatPackageList, listCapabilityPackages, renderGradlePackages, renderPackageSwift, stampCargo } from '../src/commands/add-package.js'
+import { LOGIC_CRATE, LOGIC_SERVICES } from '../src/logic/layout.js'
+import { addPackage, formatPackageList, listCapabilityPackages, renderGradlePackages, renderPackageSwift, stampCargo, stampSdkCore } from '../src/commands/add-package.js'
 
 const LOCATION = path.resolve(
   path.dirname(new URL(import.meta.url).pathname),
@@ -28,6 +28,8 @@ function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'geeknative-add-package-'))
   cpSync(TEMPLATE_CONTRACTS, path.join(root, 'contracts'), { recursive: true })
   mkdirSync(path.join(root, 'core', 'crates', 'app', 'src'), { recursive: true })
+  mkdirSync(path.join(root, 'core', 'crates', 'services'), { recursive: true })
+  mkdirSync(path.join(root, 'core', 'crates', 'modules', 'settings'), { recursive: true })
   writeFileSync(path.join(root, 'core', 'Cargo.toml'), '[workspace]\nresolver = "2"\nmembers = ["crates/app"]\n')
   mkdirSync(path.join(root, 'apps', 'ios'), { recursive: true })
   mkdirSync(path.join(root, 'apps', 'android'), { recursive: true })
@@ -37,6 +39,8 @@ function makeProject() {
     '[package]\nname = "logic"\nversion = "0.1.0"\n\n[dependencies]\nserde = { version = "1", features = ["derive"] }\n',
   )
   writeFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'lib.rs'), 'pub mod sdk;\n')
+  writeFileSync(path.join(root, 'core', 'crates', 'services', 'Cargo.toml'), '[package]\nname = "services"\nversion = "0.1.0"\n\n[dependencies]\nplatform = { path = "../platform" }\n')
+  writeFileSync(path.join(root, 'core', 'crates', 'modules', 'settings', 'Cargo.toml'), '[package]\nname = "settings"\nversion = "0.1.0"\n\n[dependencies]\n')
   writeFileSync(path.join(root, 'apps', 'web', 'package.json'), `${JSON.stringify({ name: 'web', dependencies: {} }, null, 2)}\n`)
   writeFileSync(path.join(root, 'apps', 'android', 'settings.gradle.kts'), 'include(":app")\n')
   writeFileSync(
@@ -102,10 +106,15 @@ test('add-package writes crates.io, npm, Swift, and Maven coordinates and gen re
     assert.deepEqual(app.sdks, ['location'])
 
     const cargoPath = posixRelative(LOGIC_CRATE, packagePath)
-    const sdkCorePath = posixRelative(LOGIC_CRATE, recorded.packages[0].local.sdkCore)
+    const featurePath = posixRelative('core/crates/modules/settings', packagePath)
+    const sdkCorePath = posixRelative(LOGIC_SERVICES, recorded.packages[0].local.sdkCore)
     const cargo = readFileSync(path.join(root, 'core', 'crates', 'app', 'Cargo.toml'), 'utf8')
-    assert.ok(cargo.includes(`geeknative-sdk-core = { version = "0.1.0", path = "${sdkCorePath}" }`))
+    assert.ok(!cargo.includes('geeknative-sdk-core'))
     assert.ok(cargo.includes(`geeknative-location = { version = "0.1.0", path = "${cargoPath}" }`))
+    const feature = readFileSync(path.join(root, 'core', 'crates', 'modules', 'settings', 'Cargo.toml'), 'utf8')
+    assert.ok(feature.includes(`geeknative-location = { version = "0.1.0", path = "${featurePath}" }`))
+    const services = readFileSync(path.join(root, 'core', 'crates', 'services', 'Cargo.toml'), 'utf8')
+    assert.ok(services.includes(`geeknative-sdk-core = { version = "0.1.0", path = "${sdkCorePath}" }`))
 
     const web = JSON.parse(readFileSync(path.join(root, 'apps', 'web', 'package.json'), 'utf8'))
     assert.match(web.dependencies['@geeknative/location'], /geeknative-location/)
@@ -200,8 +209,9 @@ test('add-package registers maps through the same invoke host as the other packa
     assert.equal(recorded.packages[0].kind, undefined)
 
     const cargo = readFileSync(path.join(root, 'core', 'crates', 'app', 'Cargo.toml'), 'utf8')
-    assert.match(cargo, /geeknative-sdk-core = /)
+    assert.doesNotMatch(cargo, /geeknative-sdk-core = /)
     assert.match(cargo, /geeknative-maps = /)
+    assert.match(readFileSync(path.join(root, 'core', 'crates', 'services', 'Cargo.toml'), 'utf8'), /geeknative-sdk-core = /)
 
     const outputs = generate(root)
     const appSdks = String(outputs.find((output) => output.path.endsWith('AppSdks.swift'))?.content)
@@ -221,9 +231,10 @@ test('add-package registers maps through the same invoke host as the other packa
 test('a package without a local path keeps registry coordinates', () => {
   const pkg = JSON.parse(readFileSync(path.join(LOCATION, 'geeknative.module.json'), 'utf8'))
   const cargo = stampCargo('[dependencies]\nserde = "1"\n', [pkg])
-  assert.match(cargo, /geeknative-sdk-core = "0\.1\.0"/)
+  assert.doesNotMatch(cargo, /geeknative-sdk-core/)
   assert.match(cargo, /geeknative-location = "0\.1\.0"/)
   assert.doesNotMatch(cargo, /path =/)
+  assert.match(stampSdkCore('[dependencies]\nplatform = { path = "../platform" }\n', [pkg]), /geeknative-sdk-core = "0\.1\.0"/)
   const swift = renderPackageSwift([pkg])
   assert.match(swift, /https:\/\/github.com\/GeekyAnts\/geeknative-location/)
   assert.match(swift, /from: "0\.1\.0"/)

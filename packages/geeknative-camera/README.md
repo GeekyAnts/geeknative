@@ -8,7 +8,7 @@ Install it from an app with `"logic": "shared"`:
 npx geeknative add-package geeknative-camera
 ```
 
-From `logic/src/`:
+From a feature crate:
 
 ```rust
 let shot = geeknative_camera::capture_photo(&geeknative_camera::CameraOptions::back()).await?;

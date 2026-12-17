@@ -39,7 +39,7 @@ Add `contracts/widgets.json` and run `make gen`:
 
 `make gen` generates App Group entitlements (`group.<app.id>`), wires the `AppWidgets` WidgetKit extension target on iOS, generates `@xml/generated_widget_<name>` provider metadata and `<receiver>` entries in `AndroidManifest.xml` on Android, and seeds starter native widget UI files (`apps/ios/AppWidgets/` and `apps/android/app/src/main/kotlin/app/widgets/`) when missing.
 
-## Shared Rust API (`logic/src/`)
+## Shared Rust API (`core/crates/app`)
 
 ```rust
 use geeknative_widgets::{

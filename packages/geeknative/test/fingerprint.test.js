@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { copyIfChanged } from '../src/lib/fsutil.js'
 import { FINGERPRINT_FILE, hashLogicInputs, loadFreshOutputs, logicInputFiles, saveFingerprint } from '../src/logic/fingerprint.js'
-import { IOS_LIBS, LOGIC_CARGO, LOGIC_GLUE, LOGIC_LIB, androidLib } from '../src/logic/layout.js'
+import { IOS_LIBS, LOGIC_CARGO, LOGIC_LIB, androidLib } from '../src/logic/layout.js'
 import { tempDir } from './helpers.js'
 
 const scope = { ios: true, android: true, web: true, iosDevice: false, iosSimulator: false, androidAbis: [] }
@@ -13,10 +13,9 @@ const scope = { ios: true, android: true, web: true, iosDevice: false, iosSimula
 function fixture() {
   const root = tempDir()
   mkdirSync(path.join(root, 'core', 'crates', 'app', 'src'), { recursive: true })
-  mkdirSync(path.dirname(path.join(root, LOGIC_GLUE)), { recursive: true })
   writeFileSync(path.join(root, LOGIC_CARGO), '[package]\nname = "logic"\n')
   writeFileSync(path.join(root, LOGIC_LIB), 'pub fn hello() {}\n')
-  writeFileSync(path.join(root, LOGIC_GLUE), '// generated\n')
+  writeFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'glue.rs'), '// generated\n')
   return root
 }
 
