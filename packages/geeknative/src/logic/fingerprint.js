@@ -133,9 +133,10 @@ export function loadFreshOutputs(root, inputs, scope) {
  * @param {LogicScope} scope
  * @param {{ path: string, content: string }[]} sources
  * @param {string[]} binaries
- * @param {{ merge?: boolean }} [options]
+ * @param {{ merge?: boolean, tested?: boolean }} [options]
+ * `tested` records that `cargo test` passed for this input hash. A merge keeps a pass for the same hash.
  */
-export function saveFingerprint(root, inputs, scope, sources, binaries, { merge = false } = {}) {
+export function saveFingerprint(root, inputs, scope, sources, binaries, { merge = false, tested = false } = {}) {
   const previous = merge ? readRecord(root) : null
   const canMerge = Boolean(previous && previous.inputs === inputs)
   /** @type {Record<string, string>} */
@@ -152,7 +153,7 @@ export function saveFingerprint(root, inputs, scope, sources, binaries, { merge 
   const nextScope = canMerge && previous ? unionScope(previous.scope, scope) : scope
   /** @type {{ inputs: string, scope: LogicScope, sources: Record<string, string>, binaries: Record<string, string>, tested?: string }} */
   const body = { inputs, scope: nextScope, sources: sourceHashes, binaries: binaryHashes }
-  if (canMerge && previous && previous.tested === inputs) body.tested = inputs
+  if (tested || (canMerge && previous && previous.tested === inputs)) body.tested = inputs
   const file = path.join(root, FINGERPRINT_FILE)
   mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`)
