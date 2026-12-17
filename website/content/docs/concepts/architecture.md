@@ -46,7 +46,7 @@ The same idea appears in all three apps, and Gradle builds stay free of annotati
 
 ## Data and the API contract
 
-Local repository implementations are the live backend: UserDefaults on iOS, DataStore on Android, localStorage on web (or in-memory / on-disk JSON). When a hosted backend is planned, drop its OpenAPI document and run `geeknative import-api`. That writes the models and HTTP functions in `logic/src/api`. They call `sdk::http`. Add `apiBaseUrl` in `contracts/config.json`, run `make gen`, call the exported function from a repository, and swap that repository in `AppContainer`. Screens and view models don't change.
+Local repository implementations are the live backend: UserDefaults on iOS, DataStore on Android, localStorage on web (or in-memory / on-disk JSON). When a hosted backend is planned, drop its OpenAPI document and run `geeknative import-api`. That writes the models and HTTP functions in `logic/src/api`. They call `sdk::http`. Add `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env`, run `make gen`, call the exported function from a repository, and swap that repository in `AppContainer`. Screens and view models don't change.
 
 On the web, TanStack Start's server functions and API routes are only for web-only concerns (rendering, cookies, SEO). Logic the mobile apps need too goes through repositories, so a future backend can serve all three apps.
 

@@ -10,8 +10,8 @@ my-app/
 ├── PRODUCT.md                What the app is, who it's for, features, glossary
 ├── DESIGN.md                 Look and feel, what's shared and what's native, components
 ├── README.md
-├── .env                      Your secret values (git-ignored; created from .env.example)
-├── .env.example              Generated: lists the secrets declared in contracts/config.json
+├── .env                      Public values and secrets (git-ignored; created from .env.example)
+├── .env.example              Generated: public values filled in, secret values blank
 ├── Makefile                  Includes .geeknative/framework.mk; add your own targets below it
 ├── package.json              npm workspaces (apps/web), firebase-admin and geeknative dev dependencies
 ├── firebase.json             Points Firebase tools at firestore.rules
@@ -23,7 +23,6 @@ my-app/
 │   ├── app.json              Name, ID, version, build, default locale and consistency target
 │   ├── tokens.json           Colors (light and dark), spacing, radii, icon sizes, type, the font family
 │   ├── fonts/                The typeface's files, one per weight (Inter to start)
-│   ├── config.json           Environments and their per-environment values
 │   ├── api/                  One JSON file per task (optional until a hosted backend is planned)
 │   ├── strings/en.json       All user-facing copy (one file per locale)
 │   └── icons.json            Each icon's Lucide name, or an SVG of yours in contracts/icons/

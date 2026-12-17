@@ -22,7 +22,7 @@ Each app has its own `AGENTS.md` with these conventions, for agents working in t
 
 **Patterns:** a screen is `struct NotesScreen: View`; it holds the generated `@Observable final class NotesViewModel` in `@State`, and carries `@ObserveInjection private var injection` plus `.enableInjection()` (`Core/HotReload.swift`) so `make run-ios HOT=1` refreshes `body` in place. The view model owns `NotesStore`, copies `state()` after `dispatch`, and performs effects. Data goes through `protocol NotesRepository`; dependencies come from `@Environment(AppContainer.self)`. Navigation is one `NavigationStack` in `RootView`: add a case to `Route` and handle it in `navigationDestination`. Each screen has a `#Preview` using `AppContainer.preview()` or in-memory repositories.
 
-**Environment:** `APP_ENVIRONMENT` is `development` in Debug and `production` in Release. It becomes an `APP_ENV_<name>` compilation condition that the generated `AppEnvironment.current` reads. See [config.json](/docs/reference/contracts/#configjson).
+**Environment:** `APP_ENVIRONMENT` is `development` in Debug and `production` in Release. It becomes an `APP_ENV_<name>` compilation condition that the generated `AppEnvironment.current` reads. See [.env](/docs/reference/contracts/#env).
 
 **Appearance:** `RootView` applies the chosen appearance to the windows themselves, so sheets and alerts follow it too.
 

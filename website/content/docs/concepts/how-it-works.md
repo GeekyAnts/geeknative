@@ -28,8 +28,8 @@ These are written for agents and people alike. When an implementation reveals so
 | App name, ID and version | `contracts/app.json` |
 | Colors, spacing, radii, icon sizes and type | `contracts/tokens.json` |
 | The typeface, with its font files | `contracts/tokens.json` `font` and `contracts/fonts/` |
-| Backend URLs and other per-environment settings | `contracts/config.json` |
-| HTTP calls | `logic/src/api/<segment>.rs`, written by `geeknative import-api` from an OpenAPI document. Functions call `sdk::http`. The server address is `apiBaseUrl` in `contracts/config.json` |
+| Backend URLs and other per-environment settings | `.env` keys prefixed with `GEEKNATIVE_PUBLIC_` |
+| HTTP calls | `logic/src/api/<segment>.rs`, written by `geeknative import-api` from an OpenAPI document. Functions call `sdk::http`. The server address is `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env` |
 | All user-facing text | `contracts/strings/<locale>.json` |
 | Icons (Lucide names, or your own SVGs) | `contracts/icons.json` and `contracts/icons/` |
 | Product state (`<Name>State`, `<Name>Action`, `<Name>Effect`, `<name>_load`, `<name>_reduce`) and other shared rules | `logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs` |

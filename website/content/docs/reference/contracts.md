@@ -278,35 +278,27 @@ Icons take the current text color. In code: `Image(AppIcon.settings)` on iOS, `I
 | Android | `res/drawable/generated_icon_<name>.xml` vector drawables (`autoMirrored` when mirrored); `Icons.kt` with an `ImageVector` per icon |
 | Web | `src/generated/icons.tsx`: one inline SVG component per icon, with no icon library dependency |
 
-## config.json
+## .env
 
-Settings that differ per environment, like a backend URL or a feature flag. Every environment's values are compiled into each app, and the build picks one.
+Public settings and secrets live in one file at the project root. `make gen` compiles them into each app, and the build picks one environment.
 
-```json
-{
-  "environments": ["development", "staging", "production"],
-  "values": {
-    "apiBaseUrl": {
-      "type": "url",
-      "description": "Base URL of the backend API.",
-      "development": "http://localhost:8080",
-      "staging": "https://staging.example.com",
-      "production": "https://api.example.com"
-    },
-    "betaFeatures": { "type": "boolean", "development": true, "staging": true, "production": false }
-  }
-}
+```text
+GEEKNATIVE_PUBLIC_API_BASE_URL__development=http://localhost:8080
+GEEKNATIVE_PUBLIC_API_BASE_URL__staging=https://staging.example.com
+GEEKNATIVE_PUBLIC_API_BASE_URL__production=https://api.example.com
+GEEKNATIVE_PUBLIC_BETA_FEATURES__development=true
+GEEKNATIVE_PUBLIC_BETA_FEATURES__staging=true
+GEEKNATIVE_PUBLIC_BETA_FEATURES__production=false
+MAPS_API_KEY=secret-value
 ```
 
-| Field | Rule |
-|---|---|
-| `environments` | A list of names. It must include `development` and `production`, which debug and release builds use by default. |
-| `values` | Named settings. Names follow the same rules as token names. |
-| `type` | `string`, `url` (absolute, like `https://api.example.com`), `boolean` or `int` |
-| `description` | Optional. Becomes a doc comment on every platform. |
-| One key per environment | Required for every value. There is no fallback between environments. |
+A key that starts with `GEEKNATIVE_PUBLIC_` is public. The name and the environment are split on `__`: `API_BASE_URL` becomes `AppConfig.apiBaseUrl`, and `development` is the environment. `development`, `staging`, and `production` always exist. Another suffix, such as `__qa`, joins that list, and then every public name needs it. A public name missing an environment is an error.
 
-The starter project declares the three environments above and no values, because it has no backend yet.
+The type is inferred. Values that are all `true` or `false` become booleans. Values that are all whole numbers become ints. Values that are all absolute URLs become URLs. Anything else is a string. Mixed types are an error.
+
+Any other `SCREAMING_SNAKE` key is a secret. There is one value, not one per environment. `MAPS_API_KEY` becomes `AppSecrets.mapsApiKey`. A `GEEKNATIVE_*` key that is not public is rejected. `GEEKNATIVE_ENV` stays a shell or `make ENV=` switch.
+
+`.env` is git-ignored. `make gen` writes `.env.example` with the public values filled in and the secret values blank, and that file is committed. `.env` overrides `.env.example`. A fresh clone still generates public settings from the example. The starter has no keys, because it has no backend yet.
 
 ### Generated
 
@@ -331,19 +323,9 @@ An unknown environment name fails when the app starts, with a message listing th
 
 ### Secrets
 
-Secrets are declared by name. Their values never go in `contracts/`.
+Secret keys are every `.env` key that does not start with `GEEKNATIVE_PUBLIC_`. The value never goes in a committed file.
 
-```json
-{
-  "secrets": {
-    "mapsApiKey": { "type": "string", "description": "Google Maps SDK key" }
-  }
-}
-```
-
-A secret's name becomes a key in `.env` at the project root: `mapsApiKey` is `MAPS_API_KEY`. `type` must be `"string"`. A secret with a `value` field is rejected, so a real key can't be committed by mistake. There is one value per key, not one per environment.
-
-`make gen` reads `.env` and generates:
+`make gen` reads the merged env and generates:
 
 | Platform | Generated | Committed |
 |---|---|---|
@@ -353,13 +335,13 @@ A secret's name becomes a key in `.env` at the project root: `mapsApiKey` is `MA
 
 The web module throws if it runs in the browser. Use it only in server functions and API routes.
 
-`make gen` also writes `.env.example`, which lists every key and is committed. Copy it to `.env` and fill it in. If `.env` is missing a key, the value is empty and `make gen` prints a warning, so a fresh clone still builds. `make doctor` reports the same thing.
+If a secret is missing or empty, the mobile value is empty and `make gen` prints a warning, so a fresh clone still builds. `make doctor` reports the same thing. Copy `.env.example` to `.env` and fill in the secret lines.
 
 Mobile apps embed the values they are built with, so treat the built app as readable by anyone who has it. Keep keys that must stay private on a server.
 
 ## HTTP (`logic/src`)
 
-HTTP calls are Rust, not a contract. Drop an OpenAPI 3.1 document and run `geeknative import-api openapi.json` (or `make import-api SPEC=openapi.json`). That writes `logic/src/api/<segment>.rs`: one module per first path segment, shared schemas in `common.rs`, and a `pub async fn` per operation that calls `sdk::http`. It also adds `pub mod api;` to `logic/src/lib.rs`. The JSON is only the input. After the import, the Rust is the source, and `make gen` exports it (`get_story` becomes `getStory`). Put the server address in `contracts/config.json` `values.apiBaseUrl` (type `url`, one absolute URL per environment). Local repositories stay the live backend until a repository calls the exported function. Android already has `android.permission.INTERNET`.
+HTTP calls are Rust, not a contract. Drop an OpenAPI 3.1 document and run `geeknative import-api openapi.json` (or `make import-api SPEC=openapi.json`). That writes `logic/src/api/<segment>.rs`: one module per first path segment, shared schemas in `common.rs`, and a `pub async fn` per operation that calls `sdk::http`. It also adds `pub mod api;` to `logic/src/lib.rs`. The JSON is only the input. After the import, the Rust is the source, and `make gen` exports it (`get_story` becomes `getStory`). Put the server address in `.env` as `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>`, one absolute URL per environment. Local repositories stay the live backend until a repository calls the exported function. Android already has `android.permission.INTERNET`.
 
 With no path, `import-api` reads `openapi.json` or `contracts/openapi.json`. A directory of task files (`paths` and `components.schemas` only, one file per task) imports the same way. There is no `contracts/api/` for `make gen` to read. A project that still has files generated from that folder should run `make gen`: those files are removed. Run `import-api` again to replace the Rust modules.
 
@@ -379,7 +361,7 @@ pub async fn get_item(id: String) -> Result<Item, crate::sdk::SdkError> {
 | Platform | Files |
 |---|---|
 | iOS | `apps/ios/App/Generated/`: `AppIdentity.swift`, `GeneratedInfo.plist` (with a scheme, `ios.infoPlist`, or `userInterfaceStyle`), `App.entitlements` (with `ios.entitlements`), `LaunchImage.xcassets` (with `splash.image`), `AppConfig.swift`, `AppSecrets.swift` (only with secrets), `Tokens.swift`, `Strings.swift`, `Icons.swift`, `Localizable.xcstrings`, `Colors.xcassets` (accent color), `Icons.xcassets`, `Fonts/`; `apps/ios/Config/Identity.xcconfig` and `AppInfo.xcconfig` |
-| Project root | `.env.example` (only with secrets) |
+| Project root | `.env.example` (only when `.env` has public values or secrets) |
 | Android | `apps/android/app/src/main/kotlin/app/generated/`: `AppIdentity.kt`, `AppConfig.kt`, `AppSecrets.kt` (only with secrets), `Tokens.kt`, `Icons.kt`; `res/values/generated_colors.xml`, `res/values-night/generated_colors.xml`, `res/values*/generated_strings.xml`, `res/drawable/generated_icon_*.xml`, `res/drawable/generated_splash.png` (with `splash.image`), `res/font/generated_*`; `src/debug/AndroidManifest.xml` and `src/release/AndroidManifest.xml` (with permissions, blocked permissions, a scheme, or intent filters); `apps/android/app/identity.properties` |
 | Web | `apps/web/src/generated/`: `app.ts`, `config.ts`, `secrets.server.ts` (only with secrets), `tokens.css`, `strings.ts`, `icons.tsx`, `fonts/`; `public/manifest.webmanifest` when a PWA field is set |
 ## Validation errors
@@ -389,8 +371,9 @@ Problems are reported with the file and field, so an agent can fix them directly
 ```text
 ✖ contracts/tokens.json color.primary.light must be a hex color like "#4F46E5" or "#4F46E5CC" (got "#4F46E").
 ✖ contracts/strings/fr.json "settings.about.version" must use the same placeholders and plural shape as en.json.
-✖ contracts/config.json values.apiBaseUrl is missing a value for "staging". Every value needs every environment.
-✖ contracts/config.json secrets.mapsApiKey has "value". Secrets are names only: put the value in .env as MAPS_API_KEY.
+✖ .env key GEEKNATIVE_PUBLIC_API_BASE_URL is missing a value for "staging". Every public value needs every environment.
+✖ .env key GEEKNATIVE_PUBLIC_API_BASE_URL has mixed types across environments. Use the same kind of value for each one: string, absolute URL, true/false, or a whole number.
+✖ contracts/config.json is no longer read. Move public values to .env as GEEKNATIVE_PUBLIC_<NAME>__<environment> and secrets as SCREAMING_SNAKE keys, then delete contracts/config.json.
 ✖ contracts/icons.json "star" "sparkly-star" is not a Lucide icon. Browse https://lucide.dev/icons for names like "settings" or "arrow-left".
 ✖ contracts/fonts/Inter-Regular.ttf has weight 400, but font.files lists it under "500".
 ✖ contracts/tokens.json font "Inter" has no file for weight 600, which typography uses. Add "600" to font.files. Run `make font FAMILY="Inter"` to download the files and fill this in.

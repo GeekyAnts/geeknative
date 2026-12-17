@@ -111,7 +111,7 @@ npx geeknative import-api ./api-slices/         # a directory of task files
 npx geeknative import-api                       # reads openapi.json, then contracts/openapi.json
 ```
 
-Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `logic/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `stories.rs`). A schema used by more than one module goes in `common.rs`. Each operation becomes a `pub async fn` that calls `sdk::http`. The command adds `pub mod api;` to `logic/src/lib.rs` when it is missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `apiBaseUrl` in `contracts/config.json` before a repository calls the function. The project needs `"logic": "shared"` and a `logic/` crate. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
+Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `logic/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `stories.rs`). A schema used by more than one module goes in `common.rs`. Each operation becomes a `pub async fn` that calls `sdk::http`. The command adds `pub mod api;` to `logic/src/lib.rs` when it is missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env` before a repository calls the function. The project needs `"logic": "shared"` and a `logic/` crate. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
 
 Files built from `.env` (`AppSecrets.swift` and `AppSecrets.kt`) are always written, even by `check`, and are never compared, because they are not committed. If `.env` lacks a declared key, `gen` prints a warning.
 
@@ -200,7 +200,7 @@ Always validates the contracts first and fails if generated files are out of dat
 | `web` | `npm run check` in `apps/web`: route generation and `tsc`, then Vitest, then a production build. Needs `npm install` first. |
 | `contracts` | Only the contract validation. |
 
-To build another environment, set `GEEKNATIVE_ENV` (or pass `ENV=staging` to `make`). iOS gets `APP_ENVIRONMENT=<name>`, Android gets `-PappEnvironment=<name>`, and the web build gets `VITE_APP_ENVIRONMENT=<name>`. A name `config.json` doesn't declare is an error. The web build also gets the values in `.env`, so server code can read `process.env`.
+To build another environment, set `GEEKNATIVE_ENV` (or pass `ENV=staging` to `make`). iOS gets `APP_ENVIRONMENT=<name>`, Android gets `-PappEnvironment=<name>`, and the web build gets `VITE_APP_ENVIRONMENT=<name>`. A name `.env` doesn't declare is an error. The web build also gets the values in `.env`, so server code can read `process.env`.
 
 The simulator is the one named in `GEEKNATIVE_IOS_SIMULATOR` (a name or UDID) if set, otherwise an iPhone on the newest installed iOS runtime, preferring one that's already booted. An older booted simulator is never picked on its own, so every run uses the same iOS version.
 
@@ -220,7 +220,7 @@ npx geeknative doctor [--fix]   # or: make doctor, make doctor FIX=1
 | simulator | An iPhone simulator is available | |
 | java | A JDK can start Gradle | |
 | android | An Android SDK is found (and `local.properties` is written). Skipped when Android is not in `platforms`. | |
-| secrets | Every secret in `contracts/config.json` has a value in `.env`. This is a warning, not a failure, and is skipped when none are declared. | Copies `.env.example` to `.env` if there is no `.env` |
+| secrets | Every secret key in `.env` has a value. This is a warning, not a failure, and is skipped when none are declared. | Copies `.env.example` to `.env` if there is no `.env` |
 | firebase | `.firebase/service-account.json`, `apps/android/app/google-services.json` and `apps/web/.env.local` exist. A warning only: the apps still build and run without Firebase, and `npm run admin` connects it when ready. See [Notifications](/docs/concepts/notifications/#connecting-firebase). | |
 | platform | The Android API level the app compiles against (37) is installed | Accepts the SDK licenses and installs it with `sdkmanager` |
 | rust | `cargo` is on `PATH` when `logic` is `shared`. A `native` project skips this | |
@@ -414,7 +414,7 @@ Add your own targets to the root Makefile, below the `include` line.
 
 | Variable | Effect |
 |---|---|
-| `GEEKNATIVE_ENV` | The environment `check` and `run` build: a name from `contracts/config.json`. Unset, debug builds use `development`. |
+| `GEEKNATIVE_ENV` | The environment `check` and `run` build: a name discovered from `.env` (`development`, `staging`, and `production`, plus any extra suffix). Unset, debug builds use `development`. |
 | `GEEKNATIVE_IOS_SIMULATOR` | The simulator to build, test and run on (name or UDID) |
 | `NO_COLOR` | Turns off colored output |
 | `ANDROID_HOME`, `ANDROID_SDK_ROOT` | Where to find the Android SDK |
