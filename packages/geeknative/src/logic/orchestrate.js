@@ -26,6 +26,7 @@ import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.j
  *   timings: import('../lib/timing.js').Phase[],
  *   inputs: string | null,
  *   skipped: boolean,
+ *   merge: boolean,
  *   scope: import('./fingerprint.js').LogicScope | null,
  * }}
  */
@@ -90,14 +91,36 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   if (cached) {
     // make check still runs the crate tests. make gen and make run do not.
     if (check) timer.time('test', () => runCargo(root, ['test']))
-    else timer.phases.push({ name: 'up to date', ms: 0 })
+    const partial = cached.missing.ios.length > 0 || cached.missing.android.length > 0
+    if (!partial) {
+      if (!check) timer.phases.push({ name: 'up to date', ms: 0 })
+      return {
+        sources: cached.sources,
+        binaries: [],
+        kept: cached.binaries,
+        timings: timer.phases,
+        inputs,
+        skipped: true,
+        merge: false,
+        scope,
+      }
+    }
+    /** @type {string[]} */
+    const built = []
+    try {
+      if (cached.missing.ios.length) built.push(...buildPlatform(root, 'ios', timer, cached.missing.ios))
+      if (cached.missing.android.length) built.push(...buildPlatform(root, 'android', timer, cached.missing.android))
+    } finally {
+      removeProjectTarget(root)
+    }
     return {
       sources: cached.sources,
-      binaries: [],
+      binaries: built,
       kept: cached.binaries,
       timings: timer.phases,
       inputs,
-      skipped: true,
+      skipped: false,
+      merge: true,
       scope,
     }
   }
@@ -156,7 +179,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       ...(includeWeb || !projectPlatforms.includes('web') ? [] : existingWebGlue(root)),
       ...existingNativeLibs(root, projectPlatforms),
     ]
-    return { sources, binaries, kept, timings: timer.phases, inputs, skipped: false, scope }
+    return { sources, binaries, kept, timings: timer.phases, inputs, skipped: false, merge: false, scope }
   } finally {
     removeProjectTarget(root)
   }
@@ -205,7 +228,7 @@ function retireGeneratedApi(root) {
 }
 
 function emptyLogic() {
-  return { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, scope: null }
+  return { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, merge: false, scope: null }
 }
 
 /**

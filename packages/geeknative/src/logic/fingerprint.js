@@ -2,13 +2,15 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { ANDROID_ABIS } from './build.js'
+import { IOS_LIBS, androidLib } from './layout.js'
 
 /** Gitignored record of the last successful shared-logic gen. */
 export const FINGERPRINT_FILE = '.geeknative/logic-fingerprint.json'
 
 /**
  * Which binding outputs a gen must already have before it can skip Cargo.
- * A later gen that asks for a native library the record does not cover still compiles.
+ * A later gen that asks for a native library the record does not cover compiles only that slice.
  * @typedef {{
  *   ios: boolean,
  *   android: boolean,
@@ -67,16 +69,29 @@ export function logicInputFiles(root) {
 }
 
 /**
- * Reads a matching fingerprint and returns the generated sources still on disk.
- * Null when the inputs changed, a requested output was never built, or a file was edited.
+ * @typedef {{ ios: string[], android: string[] }} MissingSlices
+ * @typedef {{
+ *   sources: { path: string, content: string }[],
+ *   binaries: string[],
+ *   missing: MissingSlices,
+ *   tested: string | null,
+ * }} FreshOutputs
+ */
+
+/**
+ * Reads a matching fingerprint.
+ * Null when the inputs changed, a generated source or wasm file was edited, or bindings
+ * for a requested platform were never built. A native slice this command still needs is
+ * listed in `missing` so the caller can compile only that slice.
+ * Native libraries this command does not ask for are kept without reading them.
  * @param {string} root
  * @param {string} inputs
  * @param {LogicScope} scope
- * @returns {{ sources: { path: string, content: string }[], binaries: string[] } | null}
+ * @returns {FreshOutputs | null}
  */
 export function loadFreshOutputs(root, inputs, scope) {
   const record = readRecord(root)
-  if (!record || record.inputs !== inputs || !scopeCovered(record.scope, scope)) return null
+  if (!record || record.inputs !== inputs || !bindingsCovered(record.scope, scope)) return null
   /** @type {{ path: string, content: string }[]} */
   const sources = []
   for (const [rel, digest] of Object.entries(record.sources)) {
@@ -84,14 +99,32 @@ export function loadFreshOutputs(root, inputs, scope) {
     if (!existsSync(file) || hashText(readFileSync(file, 'utf8')) !== digest) return null
     sources.push({ path: rel, content: readFileSync(file, 'utf8') })
   }
+  /** @type {Set<string>} */
+  const freshLibs = new Set()
   /** @type {string[]} */
   const binaries = []
   for (const [rel, digest] of Object.entries(record.binaries)) {
+    const slice = sliceOf(rel)
+    if (slice) {
+      if (!sliceRequested(slice, scope)) {
+        binaries.push(rel)
+        continue
+      }
+      if (!nativeLibFresh(root, rel, digest)) continue
+      freshLibs.add(rel)
+      binaries.push(rel)
+      continue
+    }
     const file = path.join(root, rel)
     if (!existsSync(file) || hashBytes(readFileSync(file)) !== digest) return null
     binaries.push(rel)
   }
-  return { sources, binaries }
+  return {
+    sources,
+    binaries,
+    missing: missingSlices(scope, freshLibs),
+    tested: typeof record.tested === 'string' ? record.tested : null,
+  }
 }
 
 /**
@@ -100,8 +133,11 @@ export function loadFreshOutputs(root, inputs, scope) {
  * @param {LogicScope} scope
  * @param {{ path: string, content: string }[]} sources
  * @param {string[]} binaries
+ * @param {{ merge?: boolean }} [options]
  */
-export function saveFingerprint(root, inputs, scope, sources, binaries) {
+export function saveFingerprint(root, inputs, scope, sources, binaries, { merge = false } = {}) {
+  const previous = merge ? readRecord(root) : null
+  const canMerge = Boolean(previous && previous.inputs === inputs)
   /** @type {Record<string, string>} */
   const sourceHashes = {}
   for (const source of [...sources].sort((a, b) => (a.path < b.path ? -1 : 1))) {
@@ -109,12 +145,17 @@ export function saveFingerprint(root, inputs, scope, sources, binaries) {
   }
   /** @type {Record<string, string>} */
   const binaryHashes = {}
+  if (canMerge && previous) Object.assign(binaryHashes, previous.binaries)
   for (const rel of [...binaries].sort()) {
     binaryHashes[rel] = hashBytes(readFileSync(path.join(root, rel)))
   }
+  const nextScope = canMerge && previous ? unionScope(previous.scope, scope) : scope
+  /** @type {{ inputs: string, scope: LogicScope, sources: Record<string, string>, binaries: Record<string, string>, tested?: string }} */
+  const body = { inputs, scope: nextScope, sources: sourceHashes, binaries: binaryHashes }
+  if (canMerge && previous && previous.tested === inputs) body.tested = inputs
   const file = path.join(root, FINGERPRINT_FILE)
   mkdirSync(path.dirname(file), { recursive: true })
-  writeFileSync(file, `${JSON.stringify({ inputs, scope, sources: sourceHashes, binaries: binaryHashes }, null, 2)}\n`)
+  writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`)
 }
 
 /** @param {string} root */
@@ -132,17 +173,75 @@ function readRecord(root) {
 }
 
 /**
+ * Bindings and wasm for the platforms this gen includes. Native slices are separate.
  * @param {LogicScope} saved
  * @param {LogicScope} needed
  */
-function scopeCovered(saved, needed) {
-  const abis = Array.isArray(saved.androidAbis) ? saved.androidAbis : []
+function bindingsCovered(saved, needed) {
   return (!needed.ios || saved.ios)
     && (!needed.android || saved.android)
     && (!needed.web || saved.web)
-    && (!needed.iosDevice || saved.iosDevice)
-    && (!needed.iosSimulator || saved.iosSimulator)
-    && needed.androidAbis.every((abi) => abis.includes(abi))
+}
+
+/**
+ * @param {LogicScope} saved
+ * @param {LogicScope} needed
+ */
+function unionScope(saved, needed) {
+  const abis = Array.isArray(saved.androidAbis) ? saved.androidAbis : []
+  return {
+    ios: Boolean(saved.ios || needed.ios),
+    android: Boolean(saved.android || needed.android),
+    web: Boolean(saved.web || needed.web),
+    iosDevice: Boolean(saved.iosDevice || needed.iosDevice),
+    iosSimulator: Boolean(saved.iosSimulator || needed.iosSimulator),
+    androidAbis: [...new Set([...abis, ...needed.androidAbis])],
+  }
+}
+
+/**
+ * Slices this command asked for whose library is not already fresh.
+ * @param {LogicScope} needed
+ * @param {Set<string>} freshLibs
+ * @returns {MissingSlices}
+ */
+function missingSlices(needed, freshLibs) {
+  /** @type {string[]} */
+  const ios = []
+  if (needed.iosDevice && !freshLibs.has(IOS_LIBS.device)) ios.push('device')
+  if (needed.iosSimulator && !freshLibs.has(IOS_LIBS.simulator)) ios.push('simulator')
+  return { ios, android: needed.androidAbis.filter((abi) => !freshLibs.has(androidLib(abi))) }
+}
+
+/** @param {string} rel @returns {{ kind: 'ios' | 'android', name: string } | null} */
+function sliceOf(rel) {
+  if (rel === IOS_LIBS.device) return { kind: 'ios', name: 'device' }
+  if (rel === IOS_LIBS.simulator) return { kind: 'ios', name: 'simulator' }
+  for (const abi of ANDROID_ABIS) {
+    if (rel === androidLib(abi)) return { kind: 'android', name: abi }
+  }
+  return null
+}
+
+/**
+ * @param {{ kind: 'ios' | 'android', name: string }} slice
+ * @param {LogicScope} scope
+ */
+function sliceRequested(slice, scope) {
+  if (slice.kind === 'ios') return slice.name === 'device' ? scope.iosDevice : scope.iosSimulator
+  return scope.androidAbis.includes(slice.name)
+}
+
+/**
+ * A requested native library still matches the recorded hash.
+ * @param {string} root
+ * @param {string} rel
+ * @param {unknown} recorded
+ */
+function nativeLibFresh(root, rel, recorded) {
+  const file = path.join(root, rel)
+  if (!existsSync(file) || typeof recorded !== 'string') return false
+  return hashBytes(readFileSync(file)) === recorded
 }
 
 /** @param {unknown} value */
