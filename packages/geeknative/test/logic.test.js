@@ -6,7 +6,7 @@ import { gen } from '../src/commands/gen.js'
 import { cacheTargetDir, rustTargetsFor } from '../src/logic/build.js'
 import { withBanner } from '../src/logic/layout.js'
 import { sdkManifest } from '../src/logic/manifest.js'
-import { orchestrate } from '../src/logic/orchestrate.js'
+import { boundPlatforms, orchestrate } from '../src/logic/orchestrate.js'
 import { editJson, TEMPLATE, tempProject } from './helpers.js'
 
 test('banner is a single leading comment', () => {
@@ -39,6 +39,15 @@ test('rust targets follow the apps this project builds', () => {
   } else {
     assert.deepEqual(rustTargetsFor(['ios']), [])
   }
+})
+
+test('a named platform binds only that app', () => {
+  const project = ['ios', 'android', 'web']
+  assert.deepEqual(boundPlatforms(project, []), { ios: true, android: true, web: true })
+  assert.deepEqual(boundPlatforms(project, ['web']), { ios: false, android: false, web: true })
+  assert.deepEqual(boundPlatforms(project, ['ios']), { ios: true, android: false, web: false })
+  assert.deepEqual(boundPlatforms(['web'], []), { ios: false, android: false, web: true })
+  assert.deepEqual(boundPlatforms(['web'], ['web']), { ios: false, android: false, web: true })
 })
 
 test('gen skips Rust when the project has no logic crate', () => {
