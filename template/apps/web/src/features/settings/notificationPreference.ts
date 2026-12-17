@@ -1,7 +1,7 @@
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useRouteContext } from '@tanstack/react-router'
 import type { NotificationsRepository } from '#/features/notifications/NotificationsRepository'
-import { useHydrated } from '#/generated/viewmodels/hydrated'
+import { useHydrated } from '#/generated/hydrated'
 
 export const notificationsQuery = (repository: NotificationsRepository) =>
   queryOptions({
