@@ -3,10 +3,22 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { readJson } from '../lib/fsutil.js'
 import { CliError } from '../lib/log.js'
+import {
+  normalizeConsistency as normalizeSchemaConsistency,
+  normalizeLogic as normalizeSchemaLogic,
+  normalizePlatforms as normalizeSchemaPlatforms,
+  parseLogicFlag as parseSchemaLogicFlag,
+  parsePlatformsFlag as parseSchemaPlatformsFlag,
+  PLATFORM_IDS,
+} from '../lib/create-schema.js'
 import { banner, kotlinString, OUT, swiftString, xcodeJson } from './util.js'
 
+export { PLATFORM_IDS }
+
 /**
- * @typedef {'strict' | 'adapted'} ConsistencyLevel
+ * @typedef {import('../lib/create-schema.js').PlatformId} PlatformId
+ * @typedef {import('../lib/create-schema.js').ConsistencyLevel} ConsistencyLevel
+ * @typedef {import('../lib/create-schema.js').LogicMode} LogicMode
  * @typedef {'default' | 'portrait' | 'landscape'} Orientation
  * @typedef {'automatic' | 'light' | 'dark'} UserInterfaceStyle
  * @typedef {'contain' | 'cover'} SplashResizeMode
@@ -72,6 +84,8 @@ import { banner, kotlinString, OUT, swiftString, xcodeJson } from './util.js'
  *     dir: 'auto' | 'ltr' | 'rtl' | null,
  *     manifest: boolean,
  *   },
+ *   platforms: PlatformId[],
+ *   logic: LogicMode,
  * }} AppIdentity
  * @typedef {{ path: string, content: string | Buffer }} Output
  */
@@ -86,7 +100,7 @@ const WEB_PATH = /^\/[^\s]*$/
 
 const TOP_KEYS = new Set([
   'name', 'id', 'version', 'build', 'defaultLocale', 'consistency', 'description', 'scheme',
-  'orientation', 'userInterfaceStyle', 'splash', 'icon', 'ios', 'android', 'web',
+  'orientation', 'userInterfaceStyle', 'splash', 'icon', 'ios', 'android', 'web', 'platforms', 'logic',
 ])
 
 /** @param {string} root @returns {AppIdentity} */
@@ -112,10 +126,7 @@ export function validateApp(app) {
   const build = wholeNumber(app.build, `${WHERE} "build"`, 1)
   const defaultLocale = app.defaultLocale ?? 'en'
   localeCode(defaultLocale, `${WHERE} "defaultLocale"`)
-  const consistency = app.consistency ?? 'adapted'
-  if (typeof consistency !== 'string' || !['strict', 'adapted'].includes(consistency)) {
-    throw new CliError(`${WHERE} "consistency", when given, must be "strict" or "adapted".`)
-  }
+  const consistency = normalizeSchemaConsistency(app.consistency, WHERE, CliError)
   const description = app.description === undefined ? null : prose(app.description, `${WHERE} "description"`)
   const schemes = schemesOf(app.scheme, `${WHERE} "scheme"`)
   const orientation = oneOf(app.orientation, ['default', 'portrait', 'landscape'], `${WHERE} "orientation"`, 'default')
@@ -136,6 +147,8 @@ export function validateApp(app) {
   if (userInterfaceStyle !== 'automatic' && Object.hasOwn(ios.infoPlist, 'UIUserInterfaceStyle')) {
     throw new CliError(`${WHERE} "userInterfaceStyle" sets UIUserInterfaceStyle. Remove that key from "ios"."infoPlist".`)
   }
+  const platforms = normalizePlatforms(app.platforms, WHERE)
+  const logic = normalizeLogic(app.logic, WHERE)
   return {
     name,
     id,
@@ -152,7 +165,44 @@ export function validateApp(app) {
     ios,
     android,
     web,
+    platforms,
+    logic,
   }
+}
+
+/**
+ * Checks a platform list and returns it in canonical order.
+ * A missing list means all three, so projects created before the field existed stay unchanged.
+ * @param {unknown} value
+ * @param {string} [where]
+ * @returns {PlatformId[]}
+ */
+export function normalizePlatforms(value, where = 'contracts/app.json') {
+  return normalizeSchemaPlatforms(value, where, CliError)
+}
+
+/**
+ * Parses `--platforms ios,web`.
+ * @param {string} text
+ * @returns {PlatformId[]}
+ */
+export function parsePlatformsFlag(text) {
+  return parseSchemaPlatformsFlag(text, CliError)
+}
+
+/**
+ * A missing field means shared, so a project created before the field existed keeps its crate.
+ * @param {unknown} value
+ * @param {string} [where]
+ * @returns {LogicMode}
+ */
+export function normalizeLogic(value, where = 'contracts/app.json') {
+  return normalizeSchemaLogic(value, where, CliError)
+}
+
+/** Parses `--logic native` or `--logic shared`. @param {string} text @returns {LogicMode} */
+export function parseLogicFlag(text) {
+  return parseSchemaLogicFlag(text, CliError)
 }
 
 /** @param {Record<string, unknown>} value @param {Set<string>} allowed @param {string} where */

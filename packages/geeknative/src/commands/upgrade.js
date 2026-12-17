@@ -8,9 +8,11 @@ import { CliError, log } from '../lib/log.js'
 import { hashContent, managedContents, readLock, replaceBlock, writeLock } from '../lib/managed.js'
 import { MIGRATIONS, pending } from '../migrations/registry.js'
 import { isLocalCheckout, packageVersion, snapshotFileName, templateDir } from '../lib/project.js'
+import { readApp } from '../codegen/app.js'
 import { geeknativeSource } from './doctor.js'
 import { gen } from './gen.js'
 import { pin } from './pin.js'
+import { rewriteProjectDocs } from './create.js'
 
 /**
  * @typedef {'skip' | 'add' | 'replace' | 'remove' | 'keep' | 'merge'} Action
@@ -62,11 +64,12 @@ export async function upgrade(
   }
 
   const version = packageVersion()
-  const next = managedContents(incoming)
-  const current = managedContents(root)
+  const kept = (/** @type {string} */ file) => keepForProject(root, file)
+  const next = filterContents(managedContents(incoming), kept)
+  const current = filterContents(managedContents(root), kept)
   const steps = [
-    ...planKind('file', lock.files ?? {}, current.files, next.files),
-    ...planKind('block', lock.blocks ?? {}, current.blocks, next.blocks),
+    ...planKind('file', filterRecord(lock.files ?? {}, kept), current.files, next.files),
+    ...planKind('block', filterRecord(lock.blocks ?? {}, kept), current.blocks, next.blocks),
   ]
   const resolved = new Set(steps.filter((step) => existsSync(incomingSibling(root, step.path))).map((step) => step.path))
   const work = steps.filter((step) => step.action !== 'skip')
@@ -75,6 +78,8 @@ export async function upgrade(
     if (!dryRun) clearIncomingSiblings(root, resolved)
     if (!dryRun && lock.geeknative !== version) {
       writeLock(root, version, incoming)
+      pruneLockPlatforms(root)
+      rewriteProjectDocs(root)
       await bumpDependency(root, { install, pin: doPin })
       log.ok('upgrade', `already at ${version}`)
       return finish({ changed: [], conflicts: [] })
@@ -173,6 +178,8 @@ export async function upgrade(
 
     clearIncomingSiblings(root, resolved)
     writeLock(root, version, incoming)
+    pruneLockPlatforms(root)
+    rewriteProjectDocs(root)
     log.ok('lock', `geeknative ${version}`)
     await bumpDependency(root, { install, pin: doPin })
     if (doGen) gen(root, { quiet: true })
@@ -195,6 +202,54 @@ function announcePendingMigrations(root, list) {
     'migrate',
     `${waiting.length} migration(s) waiting. Run geeknative migrate (or --dry-run first). Framework files only were updated.`,
   )
+}
+
+/**
+ * The platform a managed path belongs to, or null for shared framework files.
+ * @param {string} file
+ */
+function platformOfManaged(file) {
+  return file.match(/^apps\/(ios|android|web)\//)?.[1]
+    ?? file.match(/^\.claude\/agents\/(ios|android|web)-engineer\.md$/)?.[1]
+    ?? null
+}
+
+/** @param {string} root @param {string} file */
+function keepForProject(root, file) {
+  const platform = platformOfManaged(file)
+  if (!platform) return true
+  try {
+    return readApp(root).platforms.includes(/** @type {import('../codegen/app.js').PlatformId} */ (platform))
+  } catch {
+    return true
+  }
+}
+
+/**
+ * @param {{ files: Record<string, Buffer>, blocks: Record<string, string> }} contents
+ * @param {(file: string) => boolean} keep
+ */
+function filterContents(contents, keep) {
+  return { files: filterRecord(contents.files, keep), blocks: filterRecord(contents.blocks, keep) }
+}
+
+/**
+ * @template T
+ * @param {Record<string, T>} record
+ * @param {(file: string) => boolean} keep
+ * @returns {Record<string, T>}
+ */
+function filterRecord(record, keep) {
+  return Object.fromEntries(Object.entries(record).filter(([file]) => keep(file)))
+}
+
+/** Drops lock hashes for apps this project does not maintain, so a later upgrade does not add them. @param {string} root */
+function pruneLockPlatforms(root) {
+  const lock = readLock(root)
+  if (!lock) return
+  lock.files = filterRecord(lock.files ?? {}, (file) => keepForProject(root, file))
+  lock.blocks = filterRecord(lock.blocks ?? {}, (file) => keepForProject(root, file))
+  writeFileSync(path.join(root, '.geeknative', 'lock.json'), `${JSON.stringify(lock, null, 2)}\n`)
 }
 
 /**

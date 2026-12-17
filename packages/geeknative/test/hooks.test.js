@@ -75,6 +75,14 @@ test('parity-guard is silent when every app changed, or only generated files did
   assert.equal(runHook('parity-guard.mjs', dir).status, 0)
 })
 
+test('parity-guard treats the platforms in contracts/app.json as the whole set', () => {
+  const dir = appsRepo()
+  mkdirSync(path.join(dir, 'contracts'), { recursive: true })
+  writeFileSync(path.join(dir, 'contracts', 'app.json'), JSON.stringify({ platforms: ['web'] }))
+  appendFileSync(path.join(dir, 'apps', 'web', 'src', 'c.ts'), 'change\n')
+  assert.equal(runHook('parity-guard.mjs', dir).status, 0)
+})
+
 test('parity-guard never loops and ignores folders without git', () => {
   const dir = appsRepo()
   appendFileSync(path.join(dir, 'apps/web/src/c.ts'), 'change\n')

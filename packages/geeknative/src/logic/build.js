@@ -1,7 +1,7 @@
 // @ts-check
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { CliError } from '../lib/log.js'
@@ -59,6 +59,60 @@ export function runCargo(root, args, extraEnv = {}) {
  */
 export function targetDir(root) {
   return process.env.CARGO_TARGET_DIR || cacheTargetDir(root)
+}
+
+/**
+ * One Cargo target directory is shared by every gen of a project, and the test suite
+ * points a copied crate at the template's target to reuse dependency builds.
+ * The linked library is always `liblogic`, so two gens must not link or read it at once.
+ * @template T
+ * @param {string} dir
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function withTargetLock(dir, fn) {
+  mkdirSync(dir, { recursive: true })
+  const lock = path.join(dir, '.geeknative.lock')
+  const deadline = Date.now() + 20 * 60 * 1000
+  for (;;) {
+    let fd
+    try {
+      fd = openSync(lock, 'wx')
+    } catch (error) {
+      if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error
+      if (Date.now() > deadline) {
+        throw new CliError('logic: timed out waiting for another gen to finish using this Cargo target.')
+      }
+      reclaimStaleLock(lock)
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200)
+      continue
+    }
+    try {
+      writeFileSync(fd, String(process.pid))
+      return fn()
+    } finally {
+      closeSync(fd)
+      rmSync(lock, { force: true })
+    }
+  }
+}
+
+/** @param {string} lock */
+function reclaimStaleLock(lock) {
+  /** @type {string} */
+  let text
+  try {
+    text = readFileSync(lock, 'utf8')
+  } catch {
+    return
+  }
+  const pid = Number(text)
+  if (!pid) return
+  try {
+    process.kill(pid, 0)
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ESRCH') rmSync(lock, { force: true })
+  }
 }
 
 /** @param {string} root */

@@ -27,6 +27,7 @@ export const nav = [
   { label: "Showcase", href: "/showcase/" },
   { label: "Blog", href: "/blog/" },
   { label: "Docs", href: "/docs/" },
+  { label: "Create", href: "/create/" },
 ];
 
 export const footer = {
@@ -39,6 +40,7 @@ export const footer = {
     { label: "vs Flutter", href: "/compare/flutter/" },
   ],
   docs: [
+    { label: "Create a project", href: "/create/" },
     { label: "Quick start", href: "/docs/start-here/quick-start/" },
     { label: "How it works", href: "/docs/concepts/how-it-works/" },
     { label: "Working with your agent", href: "/docs/guides/working-with-your-agent/" },

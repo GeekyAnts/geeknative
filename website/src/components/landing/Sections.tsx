@@ -374,6 +374,9 @@ export function Closing() {
             <Button href="/docs/start-here/quick-start/" tone="white">
               Read the quick start
             </Button>
+            <Button href="/create/" tone="ghost-white">
+              Customize the command
+            </Button>
             <Button href={links.github} tone="ghost-white">
               Star on GitHub
             </Button>

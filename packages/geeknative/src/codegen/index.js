@@ -39,20 +39,27 @@ export function generateAll(root) {
     app.icon.favicon,
     app.splash.image,
   ].filter((file) => Boolean(file))
-  const includeLogic = existsSync(path.join(root, 'logic', 'Cargo.toml'))
-  return {
-    outputs: [
-      ...appOutputs(app, root),
-      ...tokenOutputs(readTokens(root)),
-      ...stringOutputs(readStrings(root, app.defaultLocale), app.name),
-      ...iconOutputs(readIcons(root)),
-      ...runtimeOutputs(readRuntimeAssets(root, iconPaths)),
-      ...launchers.outputs,
-      ...configOutputs(config, secrets.values, { includeLogic }),
-    ],
-    warnings: secrets.warnings,
-    assetWarnings: launchers.warnings,
-  }
+  const includeLogic = app.logic === 'shared' && existsSync(path.join(root, 'logic', 'Cargo.toml'))
+  const outputs = [
+    ...appOutputs(app, root),
+    ...tokenOutputs(readTokens(root)),
+    ...stringOutputs(readStrings(root, app.defaultLocale), app.name),
+    ...iconOutputs(readIcons(root)),
+    ...runtimeOutputs(readRuntimeAssets(root, iconPaths)),
+    ...launchers.outputs,
+    ...configOutputs(config, secrets.values, { includeLogic }),
+  ].filter((output) => forSelectedPlatform(output.path, app.platforms))
+  return { outputs, warnings: secrets.warnings, assetWarnings: launchers.warnings }
+}
+
+/**
+ * Project-root files (such as .env.example) stay. Files under apps/ are kept only for a selected platform.
+ * @param {string} file
+ * @param {import('./app.js').PlatformId[]} platforms
+ */
+function forSelectedPlatform(file, platforms) {
+  const platform = file.match(/^apps\/(ios|android|web)\//)?.[1]
+  return !platform || platforms.includes(/** @type {import('./app.js').PlatformId} */ (platform))
 }
 
 /**

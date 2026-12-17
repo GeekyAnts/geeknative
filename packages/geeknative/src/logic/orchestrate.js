@@ -1,9 +1,10 @@
 // @ts-check
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { readApp } from '../codegen/app.js'
 import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
-import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo } from './build.js'
+import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
 import { prepareGlue, readLogicSdk, sdkManifest } from './sdk.js'
@@ -22,7 +23,14 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       throw new CliError(`Unknown gen platform "${platform}". Use: ${PLATFORMS.join(', ')}.`)
     }
   }
-  if (!hasLogic(root)) return { sources: [], binaries: [], kept: [] }
+  const mode = logicMode(root)
+  if (mode === 'native') return { sources: [], binaries: [], kept: [] }
+  if (!hasLogic(root)) {
+    if (mode === 'shared') {
+      throw new CliError('contracts/app.json "logic" is "shared", but logic/Cargo.toml is missing. Restore the crate, or set "logic" to "native".')
+    }
+    return { sources: [], binaries: [], kept: [] }
+  }
   const includeWeb = platforms.length === 0 || platforms.includes('web')
   if (!quiet) {
     const named = [...platforms.filter((platform) => platform !== 'web'), ...(includeWeb ? ['web'] : [])]
@@ -64,17 +72,19 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     /** @type {string[]} */
     const binaries = []
     try {
-      runCargo(root, ['test'])
-      runCargo(root, ['build', '--lib'])
-      sources = [...bridge, ...mobileBindings(root, hostLibrary(root)), ...viewModels]
-      if (includeWeb) {
-        const web = webBindings(root)
-        sources.push(...web.sources)
-        binaries.push(...web.binaries)
-      }
-      for (const platform of platforms) {
-        if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
-      }
+      withTargetLock(targetDir(root), () => {
+        runCargo(root, ['test'])
+        runCargo(root, ['build', '--lib'])
+        sources = [...bridge, ...mobileBindings(root, hostLibrary(root)), ...viewModels]
+        if (includeWeb) {
+          const web = webBindings(root)
+          sources.push(...web.sources)
+          binaries.push(...web.binaries)
+        }
+        for (const platform of platforms) {
+          if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
+        }
+      })
     } finally {
       if (previous) {
         for (const [file, bytes] of previous) {
@@ -121,6 +131,17 @@ function retireGeneratedApi(root) {
   const source = readFileSync(lib, 'utf8')
   const next = source.replace(/^[ \t]*pub mod api;\r?\n/m, '')
   if (next !== source) writeFileSync(lib, next)
+}
+
+/**
+ * `native` skips the crate even if it is still on disk. A missing app.json is reported
+ * by contract generation, so Rust is left alone. A missing `logic` field means shared.
+ * @param {string} root
+ * @returns {'native' | 'shared' | 'unknown'}
+ */
+function logicMode(root) {
+  if (!existsSync(path.join(root, 'contracts', 'app.json'))) return 'unknown'
+  return readApp(root).logic
 }
 
 function existingWebGlue(root) {

@@ -5,7 +5,7 @@ import { readConfig } from '../codegen/config.js'
 import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { CliError, color, log } from '../lib/log.js'
 import { gen } from './gen.js'
-import { runAndroid, runIos } from './run.js'
+import { runAndroid, runIos, runWeb } from './run.js'
 
 const WEB_URL = 'http://localhost:3000'
 
@@ -51,39 +51,48 @@ const WORDMARK = [
 /**
  * Key list for the session.
  * Without `hot`, native reload is a full rebuild. With `hot`, `i` and `a` keep a live session.
+ * @param {import('../codegen/app.js').PlatformId[]} [platforms]
  * @param {{ hot?: boolean }} [options]
  */
-export function menu({ hot = false } = {}) {
+export function menu(platforms = ['ios', 'android', 'web'], { hot = false } = {}) {
+  const native = platforms.filter((platform) => platform !== 'web')
   const rows = [
-    ['a', 'Android', hot ? 'build, install, and hot reload' : 'build, install and launch'],
-    ['i', 'iOS', hot ? 'build, install, and hot reload' : 'build, install and launch'],
-    ['r', 'reload', hot ? 'restart native hot reload already launched' : 'rebuild and relaunch iOS and Android already launched'],
-    ['w', 'web', 'restart the dev server'],
+    ...(platforms.includes('android') ? [['a', 'Android', hot ? 'build, install, and hot reload' : 'build, install and launch']] : []),
+    ...(platforms.includes('ios') ? [['i', 'iOS', hot ? 'build, install, and hot reload' : 'build, install and launch']] : []),
+    ...(native.length ? [['r', 'reload', hot ? 'restart native hot reload already launched' : `rebuild and relaunch ${native.length === 2 ? 'iOS and Android' : native[0] === 'ios' ? 'iOS' : 'Android'} already launched`]] : []),
+    ...(platforms.includes('web') ? [['w', 'web', 'restart the dev server']] : []),
     ['c', 'clear', 'clear the screen'],
     ['?', 'help', 'show this menu'],
-    ['q', 'quit', 'stop web and exit'],
+    ['q', 'quit', platforms.includes('web') ? 'stop web and exit' : 'exit'],
   ]
   const width = Math.max(...rows.map((row) => row[1].length))
   const lines = rows.map(([key, label, detail]) => `${color.bold(key)}  ${label.padEnd(width)}  ${color.dim(detail)}`)
-  lines.push('', color.dim(hot ? 'web hot-reloads on its own. i and a hot-reload the native apps.' : 'web hot-reloads on its own. r does not live-reload iOS or Android.'))
+  if (platforms.includes('web') || native.length) {
+    const note = [
+      platforms.includes('web') ? 'web hot-reloads on its own.' : '',
+      native.length ? (hot ? 'i and a hot-reload the native apps.' : 'r does not live-reload iOS or Android.') : '',
+    ].filter(Boolean).join(' ')
+    lines.push('', color.dim(note))
+  }
   return lines.join('\n')
 }
 
 /**
  * Wordmark, app name, what is running, and the key menu.
- * @param {{ name: string, url: string, environment?: string, webUp: boolean, ios: boolean, android: boolean, hot?: boolean }} state
+ * @param {{ name: string, url: string, environment?: string, webUp: boolean, ios: boolean, android: boolean, hot?: boolean, platforms?: import('../codegen/app.js').PlatformId[] }} state
  */
 export function sessionBanner(state) {
+  const platforms = state.platforms ?? ['ios', 'android', 'web']
   const title = [color.bold(state.name), state.environment ? color.dim(state.environment) : ''].filter(Boolean).join('  ')
   const labelWidth = 'android'.length
   /** @param {string} label @param {string} value */
   const row = (label, value) => `${label.padEnd(labelWidth)}   ${value}`
   const status = [
-    row('web', state.webUp ? color.cyan(state.url) : color.dim('exited')),
-    row('ios', state.ios ? 'launched' : color.dim('not launched')),
-    row('android', state.android ? 'launched' : color.dim('not launched')),
+    ...(platforms.includes('web') ? [row('web', state.webUp ? color.cyan(state.url) : color.dim('exited'))] : []),
+    ...(platforms.includes('ios') ? [row('ios', state.ios ? 'launched' : color.dim('not launched'))] : []),
+    ...(platforms.includes('android') ? [row('android', state.android ? 'launched' : color.dim('not launched'))] : []),
   ].join('\n')
-  return `${color.cyan(color.bold(WORDMARK))}\n\n${title}\n\n${status}\n\n${menu({ hot: state.hot })}`
+  return `${color.cyan(color.bold(WORDMARK))}\n\n${title}\n\n${status}\n\n${menu(platforms, { hot: state.hot })}`
 }
 
 /**
@@ -93,12 +102,14 @@ export function sessionBanner(state) {
  * @param {{ hot?: boolean }} [options]
  */
 export async function dev(root, { hot = false } = {}) {
+  const platforms = readApp(root).platforms
+  const environment = requestedEnvironment(readConfig(root).environments)
+  const genPlatforms = platforms.includes('web') ? ['web'] : []
+  gen(root, { quiet: true, platforms: genPlatforms })
+  if (platforms.length === 1 && platforms[0] === 'web') return runWeb(root, environment)
   if (!process.stdin.isTTY || !process.stdin.setRawMode) {
     throw new CliError('geeknative run all needs a terminal. Keys do not work when input is piped.')
   }
-
-  gen(root, { quiet: true, platforms: ['web'] })
-  const environment = requestedEnvironment(readConfig(root).environments)
   const appName = readApp(root).name
 
   /** @type {Set<'ios' | 'android'>} */
@@ -124,6 +135,7 @@ export async function dev(root, { hot = false } = {}) {
         ios: launched.has('ios'),
         android: launched.has('android'),
         hot,
+        platforms,
       }),
     )
   }
@@ -139,6 +151,7 @@ export async function dev(root, { hot = false } = {}) {
   }
 
   const startWeb = () => {
+    if (!platforms.includes('web')) return
     if (webAlive || web) {
       log.warn('web', 'already running')
       return
@@ -273,7 +286,7 @@ export async function dev(root, { hot = false } = {}) {
   /** @param {string} key */
   const onKey = (key) => {
     const action = keyToAction(key)
-    if (action === 'android' || action === 'ios') {
+    if ((action === 'android' || action === 'ios') && platforms.includes(action)) {
       void native(action)
       return
     }
@@ -281,7 +294,7 @@ export async function dev(root, { hot = false } = {}) {
       void reload()
       return
     }
-    if (action === 'restart-web') {
+    if (action === 'restart-web' && platforms.includes('web')) {
       restartWeb()
       return
     }

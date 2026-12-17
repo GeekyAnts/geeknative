@@ -4,7 +4,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { staleFiles } from '../src/codegen/index.js'
 import { importApi } from '../src/commands/import-api.js'
-import { tempProject, writeJson } from './helpers.js'
+import { editJson, tempProject, writeJson } from './helpers.js'
 
 const STORY = {
   openapi: '3.1.0',
@@ -47,6 +47,7 @@ const STORY = {
 
 function project() {
   const dir = tempProject()
+  editJson(path.join(dir, 'contracts', 'app.json'), (app) => { app.logic = 'shared' })
   mkdirSync(path.join(dir, 'logic', 'src'), { recursive: true })
   writeFileSync(path.join(dir, 'logic', 'Cargo.toml'), '[package]\nname = "logic"\nversion = "0.1.0"\n')
   writeFileSync(path.join(dir, 'logic', 'src', 'lib.rs'), 'pub mod sdk;\n')

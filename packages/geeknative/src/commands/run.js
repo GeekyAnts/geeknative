@@ -26,10 +26,15 @@ export async function run(root, platform, { hot = false } = {}) {
   if (hot && platform === 'web') {
     throw new CliError('The web dev server already hot-reloads; run `geeknative run web`.')
   }
+  const projectPlatforms = readApp(root).platforms
+  if (platform !== 'all' && !projectPlatforms.includes(/** @type {'ios' | 'android' | 'web'} */ (platform))) {
+    if (!['web', 'ios', 'android'].includes(platform)) throw new CliError('Usage: geeknative run <ios|android|web|all> [--hot]')
+    throw new CliError(`${platform} is not in this project. contracts/app.json platforms: ${projectPlatforms.join(', ')}.`)
+  }
   if (platform === 'all') {
     if (hot) {
-      assertIosHotReloadSetup(root)
-      assertAndroidHotReloadSetup(root)
+      if (projectPlatforms.includes('ios')) assertIosHotReloadSetup(root)
+      if (projectPlatforms.includes('android')) assertAndroidHotReloadSetup(root)
     }
     // Loaded lazily so this module and the session do not import each other at startup.
     const { dev } = await import('./dev.js')
@@ -76,7 +81,7 @@ export function assertAndroidHotReloadSetup(root) {
 }
 
 /** @param {string} root @param {string} [environment] */
-async function runWeb(root, environment) {
+export async function runWeb(root, environment) {
   process.exitCode = await runInherit('npm', ['run', 'dev', '--workspace', 'apps/web'], {
     cwd: root,
     // .env is passed along so server code that reads process.env (AppSecrets) works locally.

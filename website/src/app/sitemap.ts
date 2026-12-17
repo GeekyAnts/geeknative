@@ -12,6 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const collections = Object.keys(COLLECTIONS) as CollectionId[];
   return [
     { url: absoluteUrl("/"), changeFrequency: "weekly", priority: 1 },
+    { url: absoluteUrl("/create/"), changeFrequency: "monthly", priority: 0.9 },
     { url: absoluteUrl("/docs/"), changeFrequency: "weekly", priority: 0.9 },
     { url: absoluteUrl("/showcase/"), changeFrequency: "weekly", priority: 0.8 },
     ...showcaseApps.map((app) => ({ url: absoluteUrl(showcaseHref(app.slug)), changeFrequency: "monthly" as const, priority: 0.7 })),
