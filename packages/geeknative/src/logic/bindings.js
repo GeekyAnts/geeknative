@@ -180,6 +180,13 @@ export function registerLogicPlugin(sdk, plugin) {
   logicPlugins.set(sdk, plugin)
 }
 
+export function hostLogicReport(line) {
+  const text = String(line)
+  console.error(text)
+  const hot = import.meta.hot
+  if (hot) hot.send('geeknative:logic-error', text)
+}
+
 export async function hostPluginInvoke(sdk, method, payloadJson) {
   const plugin = logicPlugins.get(sdk)
   if (!plugin) {
@@ -234,6 +241,7 @@ export function registerLogicPlugin(
   sdk: string,
   plugin: (method: string, payloadJson: string) => Promise<string> | string,
 ): void
+export function hostLogicReport(line: string): void
 export function hostPluginInvoke(sdk: string, method: string, payloadJson: string): Promise<string>
 `
 

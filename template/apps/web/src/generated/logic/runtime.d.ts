@@ -39,4 +39,5 @@ export function registerLogicPlugin(
   sdk: string,
   plugin: (method: string, payloadJson: string) => Promise<string> | string,
 ): void
+export function hostLogicReport(line: string): void
 export function hostPluginInvoke(sdk: string, method: string, payloadJson: string): Promise<string>

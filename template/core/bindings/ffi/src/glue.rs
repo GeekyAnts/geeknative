@@ -210,6 +210,7 @@ pub fn configure_logic_sdk(
     http: Option<std::sync::Arc<dyn PlatformHttp>>,
     storage: Option<std::sync::Arc<dyn PlatformStorage>>,
 ) {
+    app::sdk::install_panic_hook();
     app::sdk::install_runtime(
         app::sdk::SdkConfig {
             environment: config.environment,

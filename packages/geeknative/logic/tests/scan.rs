@@ -125,9 +125,13 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
     assert!(glue.contains("pub trait PlatformHttp"));
     assert!(glue.contains("pub trait PlatformStorage"));
     assert!(glue.contains("pub fn configure_logic_sdk"));
+    assert!(glue.contains("app::sdk::install_panic_hook()"));
+    assert!(glue.contains("app::sdk::note_boundary"));
     let wasm = fs::read_to_string(root.join("bindings/wasm/src/glue.rs")).unwrap();
     assert!(wasm.contains("into_js_error"));
     assert!(wasm.contains("app::posts::list_posts().await"));
+    assert!(wasm.contains("app::sdk::note_boundary"));
+    assert!(wasm.contains("hostLogicReport"));
 
     let sdk_rs = fs::read_to_string(root.join("crates/services/src/lib.rs")).unwrap();
     assert!(sdk_rs.contains("pub mod http;"));
@@ -135,7 +139,9 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
     assert!(sdk_rs.contains("pub mod testing;"));
     assert!(!sdk_rs.contains("pub mod http {"));
     assert!(fs::read_to_string(root.join("crates/services/src/http/mod.rs")).unwrap().contains("pub fn get"));
-    assert!(fs::read_to_string(root.join("crates/services/src/storage/mod.rs")).unwrap().contains("pub async fn get"));
+    assert!(fs::read_to_string(root.join("crates/services/src/storage/mod.rs"))
+        .unwrap()
+        .contains("pub fn get(key: &str)"));
     let platform = fs::read_to_string(root.join("crates/platform/src/lib.rs")).unwrap();
     assert!(platform.contains("trait HostHttp"));
     assert!(platform.contains("mod secure_store;"));
