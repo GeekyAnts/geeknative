@@ -4,7 +4,6 @@ import { useRouteContext } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { SettingsStore, selectAppearance, settingsLoad, type Appearance, type SettingsAction, type SettingsEffect } from '#/generated/logic/logic'
 import { useHydrated } from '#/generated/viewmodels/hydrated'
-import type { NotificationsRepository } from '#/features/notifications/NotificationsRepository'
 
 /** Stores the raw values Settings effects name. Implementations stay in the app. */
 export interface SettingsRepository {
@@ -77,32 +76,13 @@ export async function performSettingsAction(queryClient: QueryClient, repository
 
 const subscribeToNothing = () => () => {}
 
-export const notificationsQuery = (repository: NotificationsRepository) =>
-  queryOptions({
-    queryKey: ['settings', 'notifications'] as const,
-    queryFn: () => repository.isEnabled(),
-    staleTime: Infinity,
-  })
-
-/** Applies the preference everywhere at once (through the shared query), then saves it. */
-export async function selectNotifications(
-  queryClient: QueryClient,
-  repository: NotificationsRepository,
-  enabled: boolean,
-) {
-  queryClient.setQueryData(notificationsQuery(repository).queryKey, enabled)
-  await repository.setEnabled(enabled)
-}
-
 /** State and actions for the Settings screen. */
 export function useSettingsViewModel() {
   const { container } = useRouteContext({ from: '__root__' })
   const repository = container.settingsRepository
   const queryClient = useQueryClient()
   const storedQuery = useQuery(settingsStoredQuery(repository))
-  const notifications = useQuery(notificationsQuery(container.notificationsRepository))
   const hydrated = useHydrated()
-  const notificationsEnabled = hydrated ? (notifications.data ?? false) : false
   // The server has no storage. The store is created only after hydration, from the stored input.
   const ready = hydrated && storedQuery.isSuccess
   const handle = useRef<SettingsHandle | null>(null)
@@ -134,8 +114,6 @@ export function useSettingsViewModel() {
 
   return {
     appearance,
-    notificationsEnabled,
-    selectNotifications: (enabled: boolean) => selectNotifications(queryClient, container.notificationsRepository, enabled),
     selectAppearance: (appearance: Appearance) => {
       const action = selectAppearance(appearance)
       const current = handle.current

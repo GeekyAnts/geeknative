@@ -1,6 +1,7 @@
 import { AppCard } from '#/core/designsystem/AppCard'
 import { Page } from '#/core/designsystem/Page'
 import { syncInstall } from '#/features/notifications/installs'
+import { useNotificationPreference } from '#/features/settings/notificationPreference'
 import { AppIdentity } from '#/generated/app'
 import { Appearance, appearanceId, appearanceOptions } from '#/generated/logic/logic'
 import { strings } from '#/generated/strings'
@@ -22,6 +23,7 @@ function appearanceLabel(appearance: Appearance) {
 
 export function SettingsScreen() {
   const viewModel = useSettingsViewModel()
+  const notifications = useNotificationPreference()
   const options = appearanceOptions().map((choice) => ({
     appearance: choice,
     id: appearanceId(choice),
@@ -67,17 +69,17 @@ export function SettingsScreen() {
             role="switch"
             data-testid="settings.notifications"
             aria-label={strings.settingsNotificationsTitle}
-            checked={viewModel.notificationsEnabled}
+            checked={notifications.enabled}
             onChange={(event) => {
               const enabled = event.target.checked
               if (!enabled || typeof Notification === 'undefined') {
-                void viewModel.selectNotifications(enabled).then(() => syncInstall(enabled))
+                void notifications.select(enabled).then(() => syncInstall(enabled))
                 return
               }
               if (Notification.permission === 'denied') return
               const apply = (permission: NotificationPermission) => {
                 const allowed = permission === 'granted'
-                void viewModel.selectNotifications(allowed).then(() => syncInstall(allowed))
+                void notifications.select(allowed).then(() => syncInstall(allowed))
               }
               if (Notification.permission === 'granted') apply('granted')
               else void Notification.requestPermission().then(apply)

@@ -46,8 +46,9 @@ fun AppNavigation() {
             entry<Route.Settings> {
                 SettingsScreen(
                     viewModel = viewModel {
-                        SettingsViewModel(container.settingsRepository, container.notificationsRepository)
+                        SettingsViewModel(container.settingsRepository)
                     },
+                    notifications = container.notificationsRepository,
                     onBack = { backStack.removeLastOrNull() },
                 )
             }

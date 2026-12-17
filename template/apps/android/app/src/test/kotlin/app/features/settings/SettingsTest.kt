@@ -55,14 +55,14 @@ class SettingsTest {
     fun `AC-settings-1 appearance defaults to System`() = runTest {
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
         val repository = launchRepository(File(folder.root, "settings.preferences_pb"), scope)
-        val viewModel = SettingsViewModel(repository, InMemoryNotificationsRepository())
+        val viewModel = SettingsViewModel(repository)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         val loaded = settingsLoad(null)
         assertEquals(loaded.appearance, viewModel.uiState.value.appearance)
 
         val unknown = InMemorySettingsRepository("sepia")
-        val unknownModel = SettingsViewModel(unknown, InMemoryNotificationsRepository())
+        val unknownModel = SettingsViewModel(unknown)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { unknownModel.uiState.collect {} }
         assertEquals("sepia", unknown.stored.first())
         assertEquals(settingsLoad("sepia").appearance, unknownModel.uiState.value.appearance)
@@ -73,7 +73,7 @@ class SettingsTest {
     @Test
     fun `AC-settings-2 choosing an appearance applies it to the whole app immediately`() = runTest {
         val repository = InMemorySettingsRepository()
-        val viewModel = SettingsViewModel(repository, InMemoryNotificationsRepository())
+        val viewModel = SettingsViewModel(repository)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         val step = settingsReduce(settingsLoad(null), selectAppearanceAction(Appearance.DARK))
 
@@ -112,9 +112,7 @@ class SettingsTest {
     @Test
     fun `AC-settings-5 notifications default to off`() = runTest {
         val repository = InMemoryNotificationsRepository()
-        val viewModel = SettingsViewModel(InMemorySettingsRepository(), repository)
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
-        assertFalse(viewModel.uiState.value.notificationsEnabled)
+        assertFalse(repository.enabled.first())
     }
 
     @Test
@@ -125,10 +123,9 @@ class SettingsTest {
         )
 
         val first = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
-        val viewModel = SettingsViewModel(InMemorySettingsRepository(), open(first))
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
-        viewModel.setNotificationsEnabled(true)
-        assertTrue(viewModel.uiState.value.notificationsEnabled)
+        val repo = open(first)
+        repo.setEnabled(true)
+        assertTrue(repo.enabled.first())
         first.coroutineContext[Job]?.cancelAndJoin()
 
         val second = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())

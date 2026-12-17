@@ -18,18 +18,12 @@ struct SettingsTests {
     func defaultsToSystem() {
         let loaded = settingsLoad(stored: nil)
         withFreshDefaults { defaults in
-            let viewModel = SettingsViewModel(
-                repository: UserDefaultsSettingsRepository(defaults: defaults),
-                notificationsRepository: InMemoryNotificationsRepository()
-            )
+            let viewModel = SettingsViewModel(repository: UserDefaultsSettingsRepository(defaults: defaults))
             #expect(viewModel.appearance == loaded.appearance)
         }
         withFreshDefaults { defaults in
             defaults.set("sepia", forKey: SettingsStorage.appearanceKey)
-            let viewModel = SettingsViewModel(
-                repository: UserDefaultsSettingsRepository(defaults: defaults),
-                notificationsRepository: InMemoryNotificationsRepository()
-            )
+            let viewModel = SettingsViewModel(repository: UserDefaultsSettingsRepository(defaults: defaults))
             #expect(viewModel.appearance == settingsLoad(stored: "sepia").appearance)
             #expect(viewModel.appearance == loaded.appearance)
         }
@@ -38,7 +32,7 @@ struct SettingsTests {
     @Test("AC-settings-2: choosing an appearance applies it to the whole app immediately")
     func appliesImmediately() {
         let repository = InMemorySettingsRepository()
-        let viewModel = SettingsViewModel(repository: repository, notificationsRepository: InMemoryNotificationsRepository())
+        let viewModel = SettingsViewModel(repository: repository)
         let step = settingsReduce(state: settingsLoad(stored: nil), action: App.selectAppearance(appearance: .dark))
 
         viewModel.selectAppearance(appearance: .dark)
@@ -67,10 +61,7 @@ struct SettingsTests {
             let restarted = UserDefaultsSettingsRepository(defaults: defaults)
             #expect(restarted.stored == "light")
             #expect(defaults.string(forKey: SettingsStorage.appearanceKey) == "light")
-            #expect(SettingsViewModel(
-                repository: restarted,
-                notificationsRepository: InMemoryNotificationsRepository()
-            ).appearance == settingsLoad(stored: "light").appearance)
+            #expect(SettingsViewModel(repository: restarted).appearance == settingsLoad(stored: "light").appearance)
         }
     }
 
@@ -83,22 +74,15 @@ struct SettingsTests {
 
     @Test("AC-settings-5: notifications default to off")
     func notificationsDefaultOff() {
-        let viewModel = SettingsViewModel(
-            repository: InMemorySettingsRepository(),
-            notificationsRepository: InMemoryNotificationsRepository()
-        )
-        #expect(viewModel.notificationsEnabled == false)
+        #expect(InMemoryNotificationsRepository().enabled == false)
     }
 
     @Test("AC-settings-6: turning notifications on is still on after a restart")
     func notificationsSurviveRestart() {
         withFreshDefaults { defaults in
-            let viewModel = SettingsViewModel(
-                repository: InMemorySettingsRepository(),
-                notificationsRepository: UserDefaultsNotificationsRepository(defaults: defaults)
-            )
-            viewModel.setNotificationsEnabled(true)
-            #expect(viewModel.notificationsEnabled)
+            let repository = UserDefaultsNotificationsRepository(defaults: defaults)
+            repository.setEnabled(true)
+            #expect(repository.enabled)
 
             let again = UserDefaultsNotificationsRepository(defaults: defaults)
             #expect(again.enabled)

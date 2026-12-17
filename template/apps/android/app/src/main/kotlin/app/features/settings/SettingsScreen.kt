@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -45,27 +46,34 @@ import app.generated.AppIdentity
 import app.generated.AppSize
 import app.generated.AppSpacing
 import app.features.notifications.InstallRegistry
+import app.features.notifications.NotificationsRepository
 import app.features.notifications.canPostNotifications
 import app.generated.AppTypography
 import app.generated.appearanceOptions
 import app.generated.settingsLoad
 import app.generated.viewmodels.SettingsViewModel
+import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
+fun SettingsScreen(viewModel: SettingsViewModel, notifications: NotificationsRepository, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val notificationsEnabled by notifications.enabled.collectAsStateWithLifecycle(false)
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    fun setNotificationsEnabled(enabled: Boolean) {
+        scope.launch { notifications.setEnabled(enabled) }
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        viewModel.setNotificationsEnabled(granted)
+        setNotificationsEnabled(granted)
         InstallRegistry.sync(context, granted)
     }
     SettingsContent(
         appearance = state.appearance,
-        notificationsEnabled = state.notificationsEnabled,
+        notificationsEnabled = notificationsEnabled,
         onSelectAppearance = viewModel::selectAppearance,
         onNotificationsEnabled = { enabled ->
             if (!enabled || canPostNotifications(context)) {
-                viewModel.setNotificationsEnabled(enabled)
+                setNotificationsEnabled(enabled)
                 InstallRegistry.sync(context, enabled)
             } else if (Build.VERSION.SDK_INT >= 33) {
                 val activity = context as? android.app.Activity

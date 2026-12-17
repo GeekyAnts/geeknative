@@ -11,24 +11,17 @@ protocol SettingsRepository: AnyObject {
 @Observable
 final class SettingsViewModel {
     @ObservationIgnored private let repository: any SettingsRepository
-    @ObservationIgnored private let notificationsRepository: any NotificationsRepository
     @ObservationIgnored private let store: SettingsStore
     private var snapshot: SettingsState
 
-    init(repository: any SettingsRepository, notificationsRepository: any NotificationsRepository) {
+    init(repository: any SettingsRepository) {
         self.repository = repository
-        self.notificationsRepository = notificationsRepository
-        notificationsEnabled = notificationsRepository.enabled
         let store = SettingsStore(stored: repository.stored)
         self.store = store
         self.snapshot = store.state()
     }
 
     var appearance: Appearance { snapshot.appearance }
-
-    /// The device preference. Off until the user turns it on.
-    var notificationsEnabled: Bool
-
     func selectAppearance(appearance: Appearance) {
         let effects = store.dispatch(action: App.selectAppearance(appearance: appearance))
         snapshot = store.state()
@@ -38,10 +31,5 @@ final class SettingsViewModel {
                 repository.persistAppearance(id: id)
             }
         }
-    }
-
-    func setNotificationsEnabled(_ enabled: Bool) {
-        notificationsEnabled = enabled
-        notificationsRepository.setEnabled(enabled)
     }
 }
