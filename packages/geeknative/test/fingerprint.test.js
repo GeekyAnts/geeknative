@@ -4,6 +4,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { copyIfChanged } from '../src/lib/fsutil.js'
 import { hashLogicInputs, loadFreshOutputs, logicInputFiles, saveFingerprint } from '../src/logic/fingerprint.js'
+import { IOS_LIBS, androidLib } from '../src/logic/layout.js'
 import { tempDir } from './helpers.js'
 
 const scope = { ios: true, android: true, web: true, iosDevice: false, iosSimulator: false, androidAbis: [] }
@@ -41,11 +42,56 @@ test('a matching fingerprint reloads outputs, and a hand edit misses', () => {
   assert.ok(hit)
   assert.deepEqual(hit.sources, sources)
   assert.deepEqual(hit.binaries, ['apps/web/src/generated/logic/logic_bg.wasm'])
-  assert.equal(loadFreshOutputs(root, inputs, { ...scope, iosSimulator: true }), null)
-  assert.equal(loadFreshOutputs(root, inputs, { ...scope, androidAbis: ['arm64-v8a'] }), null)
+  assert.deepEqual(hit.missing, { ios: [], android: [] })
+
+  const simulator = loadFreshOutputs(root, inputs, { ...scope, iosSimulator: true })
+  assert.ok(simulator)
+  assert.deepEqual(simulator.missing, { ios: ['simulator'], android: [] })
+  assert.deepEqual(simulator.sources, sources)
+  const android = loadFreshOutputs(root, inputs, { ...scope, androidAbis: ['arm64-v8a'] })
+  assert.ok(android)
+  assert.deepEqual(android.missing, { ios: [], android: ['arm64-v8a'] })
 
   writeFileSync(path.join(root, 'logic', 'src', 'glue.rs'), '// edited\n')
   assert.equal(loadFreshOutputs(root, inputs, scope), null)
+})
+
+test('a missing slice merges into the fingerprint and a stale library is rebuilt alone', () => {
+  const root = fixture()
+  const inputs = hashLogicInputs(root, [], { version: '0.1.0' })
+  const sources = [{ path: 'logic/src/glue.rs', content: '// generated\n' }]
+  const wasmRel = 'apps/web/src/generated/logic/logic_bg.wasm'
+  mkdirSync(path.join(root, 'apps', 'web', 'src', 'generated', 'logic'), { recursive: true })
+  writeFileSync(path.join(root, wasmRel), Buffer.from([1, 2, 3]))
+  saveFingerprint(root, inputs, scope, sources, [wasmRel])
+
+  const simRel = IOS_LIBS.simulator
+  mkdirSync(path.dirname(path.join(root, simRel)), { recursive: true })
+  writeFileSync(path.join(root, simRel), Buffer.from([9, 9]))
+  saveFingerprint(root, inputs, { ...scope, iosSimulator: true }, sources, [simRel], { merge: true })
+
+  const covered = loadFreshOutputs(root, inputs, { ...scope, iosSimulator: true, iosDevice: true })
+  assert.ok(covered)
+  assert.deepEqual(covered.missing, { ios: ['device'], android: [] })
+  assert.ok(covered.binaries.includes(wasmRel))
+  assert.ok(covered.binaries.includes(simRel))
+
+  writeFileSync(path.join(root, simRel), Buffer.from([4, 5, 6]))
+  const stale = loadFreshOutputs(root, inputs, { ...scope, iosSimulator: true })
+  assert.ok(stale)
+  assert.deepEqual(stale.missing, { ios: ['simulator'], android: [] })
+  assert.equal(stale.binaries.includes(simRel), false)
+  assert.ok(stale.binaries.includes(wasmRel))
+
+  const abiRel = androidLib('arm64-v8a')
+  mkdirSync(path.dirname(path.join(root, abiRel)), { recursive: true })
+  writeFileSync(path.join(root, abiRel), Buffer.from([7]))
+  saveFingerprint(root, inputs, { ...scope, androidAbis: ['arm64-v8a'] }, sources, [abiRel], { merge: true })
+  const both = loadFreshOutputs(root, inputs, { ...scope, iosSimulator: true, androidAbis: ['arm64-v8a'] })
+  assert.ok(both)
+  assert.deepEqual(both.missing.android, [])
+  assert.ok(both.binaries.includes(abiRel))
+  assert.ok(both.binaries.includes(wasmRel))
 })
 
 test('copyIfChanged leaves an identical file untouched', () => {

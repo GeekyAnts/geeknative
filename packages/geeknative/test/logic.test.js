@@ -43,7 +43,7 @@ test('rust targets follow the apps this project builds', () => {
 
 test('gen skips Rust when the project has no logic crate', () => {
   const dir = tempProject()
-  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, scope: null })
+  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, merge: false, scope: null })
   assert.throws(() => orchestrate(dir, { platforms: ['desktop'] }), /Unknown gen platform/)
 })
 
@@ -66,7 +66,7 @@ test('gen skips Rust when logic is native even if the crate is on disk', () => {
   const dir = tempProject()
   mkdirSync(path.join(dir, 'logic'), { recursive: true })
   writeFileSync(path.join(dir, 'logic', 'Cargo.toml'), '[package]\nname = "logic"\n')
-  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, scope: null })
+  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, merge: false, scope: null })
 })
 
 test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crates', { timeout: 300_000 }, () => {
