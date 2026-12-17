@@ -345,7 +345,7 @@ function rewriteAgents(text, platforms) {
   )
   next = next.replace('`make check-ios`, `make check-android`, `make check-web`', commandList('make check', platforms))
   next = next.replace('`make run-ios`, `make run-android`, `make run-web`', commandList('make run', platforms))
-  const runAll = '| `make run-all` | Starts the web dev server and launches iOS or Android from the same terminal (`r` rebuilds native apps; it is not live reload) |\n'
+  const runAll = '| `make run-all` | Starts the web dev server and launches iOS or Android from the same terminal (`HOT=1` or the `hot` goal hot-reloads native apps; otherwise `r` rebuilds them. Make rejects `--hot`) |\n'
   const natives = platforms.filter((platform) => platform !== 'web')
   if (!platforms.includes('web') || !natives.length) next = next.replace(runAll, '')
   else if (natives.length < 2) next = next.replace('launches iOS or Android', `launches ${formatPlatformList(natives)}`)
