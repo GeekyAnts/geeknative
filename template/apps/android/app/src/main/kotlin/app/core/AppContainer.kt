@@ -28,6 +28,8 @@ class AppContainer(
         fun live(context: Context): AppContainer {
             val notifications = DataStoreNotificationsRepository(context.applicationContext.notificationsDataStore)
             notifications.scheduler = SystemNotificationScheduler(context.applicationContext)
+            LogicSdk.configureLive(context)
+            LogicRealtime.start()
             return AppContainer(
                 settingsRepository = DataStoreSettingsRepository(context.applicationContext.settingsDataStore),
                 notificationsRepository = notifications,
@@ -35,10 +37,13 @@ class AppContainer(
         }
 
         /** In-memory dependencies, for previews and tests. */
-        fun preview() = AppContainer(
-            settingsRepository = InMemorySettingsRepository(),
-            notificationsRepository = InMemoryNotificationsRepository(),
-        )
+        fun preview(): AppContainer {
+            LogicSdk.configurePreview()
+            return AppContainer(
+                settingsRepository = InMemorySettingsRepository(),
+                notificationsRepository = InMemoryNotificationsRepository(),
+            )
+        }
     }
 }
 

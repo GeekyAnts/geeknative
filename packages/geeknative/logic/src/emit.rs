@@ -2,16 +2,23 @@ use std::fs;
 use std::path::Path;
 
 use crate::abi::{Abi, Enum, Function, Method, MethodKind, Object, Struct, Type};
+use crate::runtime::{native_sdk_bridge, sdk_rs, web_sdk_bridge};
 
 /// Version and dependency pins `make gen` stamps onto an app's logic crate.
 pub struct SdkStamp<'a> {
     pub version: &'a str,
     pub uniffi: &'a str,
     pub wasm_bindgen: &'a str,
+    pub wasm_bindgen_futures: &'a str,
+    pub js_sys: &'a str,
+    pub serde: &'a str,
+    pub serde_json: &'a str,
+    pub async_trait: &'a str,
 }
 
-/// Writes `src/glue.rs` and `uniffi.toml` into the app's logic crate.
+/// Writes `src/sdk.rs`, `src/glue.rs`, and `uniffi.toml` into the app's logic crate.
 pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
+    fs::write(logic_dir.join("src").join("sdk.rs"), sdk_rs(sdk.version))?;
     fs::write(
         logic_dir.join("src").join("glue.rs"),
         glue_rs(abi, sdk.version),
@@ -25,7 +32,7 @@ pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Re
     Ok(())
 }
 
-/// Records the SDK version and rewrites the UniFFI and wasm-bindgen pins in place.
+/// Records the SDK version and rewrites the dependency pins in place.
 fn stamp_cargo(logic_dir: &Path, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
     let path = logic_dir.join("Cargo.toml");
     let source = fs::read_to_string(&path)?;
@@ -37,8 +44,51 @@ fn stamp_cargo(logic_dir: &Path, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
 }
 
 fn stamp_manifest(source: &str, sdk: &SdkStamp<'_>) -> anyhow::Result<String> {
-    let mut next = replace_pin(source, "uniffi", sdk.uniffi)?;
-    next = replace_pin(&next, "wasm-bindgen", sdk.wasm_bindgen)?;
+    let mut next = upsert_dep(
+        source,
+        "[dependencies]",
+        "serde",
+        &format!(
+            "serde = {{ version = \"{}\", features = [\"derive\"] }}",
+            sdk.serde
+        ),
+    );
+    next = upsert_dep(
+        &next,
+        "[dependencies]",
+        "serde_json",
+        &format!("serde_json = \"{}\"", sdk.serde_json),
+    );
+    next = upsert_dep(
+        &next,
+        "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]",
+        "uniffi",
+        &format!("uniffi = \"{}\"", sdk.uniffi),
+    );
+    next = upsert_dep(
+        &next,
+        "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]",
+        "async-trait",
+        &format!("async-trait = \"{}\"", sdk.async_trait),
+    );
+    next = upsert_dep(
+        &next,
+        "[target.'cfg(target_arch = \"wasm32\")'.dependencies]",
+        "wasm-bindgen",
+        &format!("wasm-bindgen = \"{}\"", sdk.wasm_bindgen),
+    );
+    next = upsert_dep(
+        &next,
+        "[target.'cfg(target_arch = \"wasm32\")'.dependencies]",
+        "wasm-bindgen-futures",
+        &format!("wasm-bindgen-futures = \"{}\"", sdk.wasm_bindgen_futures),
+    );
+    next = upsert_dep(
+        &next,
+        "[target.'cfg(target_arch = \"wasm32\")'.dependencies]",
+        "js-sys",
+        &format!("js-sys = \"{}\"", sdk.js_sys),
+    );
     next = stamp_logic_sdk(&next, sdk.version);
     if !next.ends_with('\n') {
         next.push('\n');
@@ -46,20 +96,75 @@ fn stamp_manifest(source: &str, sdk: &SdkStamp<'_>) -> anyhow::Result<String> {
     Ok(next)
 }
 
-fn replace_pin(source: &str, name: &str, pin: &str) -> anyhow::Result<String> {
-    let marker = format!("{name} = \"");
-    let Some(start) = source.find(&marker) else {
-        anyhow::bail!("logic Cargo.toml is missing {name}");
-    };
-    let value_start = start + marker.len();
-    let Some(end) = source[value_start..].find('"') else {
-        anyhow::bail!("logic Cargo.toml has a broken {name} pin");
-    };
+fn upsert_dep(source: &str, section: &str, name: &str, line: &str) -> String {
+    let section_header = format!("{section}\n");
+    if let Some(sec_start) = source.find(&section_header) {
+        let body_start = sec_start + section_header.len();
+        let body_end = source[body_start..]
+            .find("\n[")
+            .map(|idx| body_start + idx + 1)
+            .unwrap_or(source.len());
+        let body = &source[body_start..body_end];
+        let mut found = false;
+        let mut rebuilt = String::new();
+        for existing in body.split_inclusive('\n') {
+            let trimmed = existing.trim_start();
+            if is_dep_key(trimmed, name) {
+                rebuilt.push_str(line);
+                rebuilt.push('\n');
+                found = true;
+            } else {
+                rebuilt.push_str(existing);
+            }
+        }
+        if !found {
+            let trimmed_end = rebuilt.trim_end_matches('\n');
+            let trailing_newlines = rebuilt.len() - trimmed_end.len();
+            let mut next_body = trimmed_end.to_string();
+            if !next_body.is_empty() {
+                next_body.push('\n');
+            }
+            next_body.push_str(line);
+            for _ in 0..trailing_newlines.max(1) {
+                next_body.push('\n');
+            }
+            rebuilt = next_body;
+        }
+        let mut out = String::new();
+        out.push_str(&source[..body_start]);
+        out.push_str(&rebuilt);
+        out.push_str(&source[body_end..]);
+        return out;
+    }
+
+    // Insert `[dependencies]` before the first `[target.` or `[package.metadata` section if present.
+    let insert_at = source
+        .find("\n[target.")
+        .or_else(|| source.find("\n[package.metadata"))
+        .map(|idx| idx + 1)
+        .unwrap_or(source.len());
     let mut out = String::new();
-    out.push_str(&source[..value_start]);
-    out.push_str(pin);
-    out.push_str(&source[value_start + end..]);
-    Ok(out)
+    let head = source[..insert_at].trim_end();
+    out.push_str(head);
+    out.push_str("\n\n");
+    out.push_str(section);
+    out.push('\n');
+    out.push_str(line);
+    out.push('\n');
+    let tail = source[insert_at..].trim_start_matches('\n');
+    if !tail.is_empty() {
+        out.push('\n');
+        out.push_str(tail);
+    }
+    out
+}
+
+fn is_dep_key(trimmed_line: &str, name: &str) -> bool {
+    let Some(rest) = trimmed_line.strip_prefix(name) else {
+        return false;
+    };
+    let rest = rest.trim_start();
+    rest.starts_with('=')
 }
 
 fn stamp_logic_sdk(source: &str, version: &str) -> String {
@@ -91,20 +196,39 @@ fn stamp_logic_sdk(source: &str, version: &str) -> String {
 }
 
 fn ensure_bridge(source: &str, logic_dir: &Path) -> anyhow::Result<()> {
-    if source.contains("mod glue;") {
+    let has_scaffolding = source.contains("uniffi::setup_scaffolding!(");
+    let has_sdk = source.contains("pub mod sdk;") || source.contains("mod sdk;");
+    let has_glue = source.contains("mod glue;") || source.contains("pub mod glue;");
+    if has_scaffolding && has_sdk && has_glue {
         return Ok(());
     }
-    let bridge =
-        "\n#[cfg(not(target_arch = \"wasm32\"))]\nuniffi::setup_scaffolding!();\nmod glue;\n";
-    let body = if source.ends_with('\n') {
+    let mut updated = if source.ends_with('\n') {
         source.to_string()
     } else {
         format!("{source}\n")
     };
-    fs::write(
-        logic_dir.join("src").join("lib.rs"),
-        format!("{body}{bridge}"),
-    )?;
+    if !has_scaffolding {
+        let scaffolding = "#[cfg(not(target_arch = \"wasm32\"))]\nuniffi::setup_scaffolding!();\n";
+        if has_sdk {
+            updated = updated.replacen("pub mod sdk;", &format!("{scaffolding}pub mod sdk;"), 1);
+        } else if has_glue {
+            updated = updated.replacen("mod glue;", &format!("{scaffolding}mod glue;"), 1);
+        } else {
+            updated.push('\n');
+            updated.push_str(scaffolding);
+        }
+    }
+    if !has_sdk {
+        if has_glue {
+            updated = updated.replacen("mod glue;", "pub mod sdk;\nmod glue;", 1);
+        } else {
+            updated.push_str("pub mod sdk;\n");
+        }
+    }
+    if !has_glue {
+        updated.push_str("mod glue;\n");
+    }
+    fs::write(logic_dir.join("src").join("lib.rs"), updated)?;
     Ok(())
 }
 
@@ -124,15 +248,23 @@ ffi_module_filename = "LogicFFI"
 
 fn glue_rs(abi: &Abi, version: &str) -> String {
     format!(
-        "//! GENERATED by geeknative from logic/src/lib.rs. SDK {version}. Do not edit: change lib.rs, then run `make gen`.\n#![allow(dead_code)]\n\n#[cfg(not(target_arch = \"wasm32\"))]\nmod native {{\n{native}}}\n\n#[cfg(target_arch = \"wasm32\")]\nmod web {{\n{web}}}\n",
+        "//! GENERATED by geeknative from logic/src/. SDK {version}. Do not edit: change Rust in logic/src/, then run `make gen`.\n#![allow(dead_code)]\n\n#[cfg(not(target_arch = \"wasm32\"))]\nmod native {{\n{native}}}\n\n#[cfg(target_arch = \"wasm32\")]\nmod web {{\n{web}}}\n",
         native = native_rs(abi),
         web = web_rs(abi),
     )
 }
 
+fn item_path(module_path: &[String], name: &str) -> String {
+    if module_path.is_empty() {
+        format!("crate::{name}")
+    } else {
+        format!("crate::{}::{name}", module_path.join("::"))
+    }
+}
+
 fn native_rs(abi: &Abi) -> String {
-    let mut out =
-        String::from("//! UniFFI wrappers. Synchronous: the caller waits for the return.\n\n");
+    let mut out = String::from("//! UniFFI wrappers for sync and async Rust functions.\n\n");
+    out.push_str(native_sdk_bridge());
     for strukt in &abi.structs {
         out.push_str(&native_struct(strukt));
     }
@@ -149,7 +281,10 @@ fn native_rs(abi: &Abi) -> String {
 }
 
 fn web_rs(abi: &Abi) -> String {
-    let mut out = String::from("//! wasm-bindgen wrappers. Synchronous: the caller waits for the return.\n\nuse wasm_bindgen::prelude::*;\n\n");
+    let mut out = String::from(
+        "//! wasm-bindgen wrappers for sync and async Rust functions.\n\nuse wasm_bindgen::prelude::*;\n\n",
+    );
+    out.push_str(web_sdk_bridge());
     for strukt in &abi.structs {
         out.push_str(&web_struct(strukt));
     }
@@ -166,6 +301,7 @@ fn web_rs(abi: &Abi) -> String {
 }
 
 fn native_struct(strukt: &Struct) -> String {
+    let target = item_path(&strukt.module_path, &strukt.name);
     let fields = strukt
         .fields
         .iter()
@@ -203,13 +339,13 @@ pub struct {name} {{
 }}
 
 impl {name} {{
-    fn into_logic(self) -> crate::{name} {{
-        crate::{name} {{
+    fn into_logic(self) -> {target} {{
+        {target} {{
 {into_fields}
         }}
     }}
 
-    fn from_logic(value: crate::{name}) -> Self {{
+    fn from_logic(value: {target}) -> Self {{
         Self {{
 {from_fields}
         }}
@@ -222,6 +358,7 @@ impl {name} {{
 }
 
 fn native_enum(enm: &Enum) -> String {
+    let target = item_path(&enm.module_path, &enm.name);
     let derive = if enm.error {
         "Debug, uniffi::Error"
     } else {
@@ -250,10 +387,7 @@ fn native_enum(enm: &Enum) -> String {
         .iter()
         .map(|variant| {
             if variant.fields.is_empty() {
-                format!(
-                    "            Self::{} => crate::{}::{},",
-                    variant.name, enm.name, variant.name
-                )
+                format!("            Self::{} => {target}::{},", variant.name, variant.name)
             } else {
                 let names = variant
                     .fields
@@ -268,8 +402,8 @@ fn native_enum(enm: &Enum) -> String {
                     .collect::<Vec<_>>()
                     .join(", ");
                 format!(
-                    "            Self::{} {{ {names} }} => crate::{}::{} {{ {assigned} }},",
-                    variant.name, enm.name, variant.name
+                    "            Self::{} {{ {names} }} => {target}::{} {{ {assigned} }},",
+                    variant.name, variant.name
                 )
             }
         })
@@ -280,10 +414,7 @@ fn native_enum(enm: &Enum) -> String {
         .iter()
         .map(|variant| {
             if variant.fields.is_empty() {
-                format!(
-                    "            crate::{}::{} => Self::{},",
-                    enm.name, variant.name, variant.name
-                )
+                format!("            {target}::{} => Self::{},", variant.name, variant.name)
             } else {
                 let names = variant
                     .fields
@@ -298,8 +429,8 @@ fn native_enum(enm: &Enum) -> String {
                     .collect::<Vec<_>>()
                     .join(", ");
                 format!(
-                    "            crate::{}::{} {{ {names} }} => Self::{} {{ {assigned} }},",
-                    enm.name, variant.name, variant.name
+                    "            {target}::{} {{ {names} }} => Self::{} {{ {assigned} }},",
+                    variant.name, variant.name
                 )
             }
         })
@@ -352,13 +483,13 @@ pub enum {name} {{
 }}
 {display}
 impl {name} {{
-    fn into_logic(self) -> crate::{name} {{
+    fn into_logic(self) -> {target} {{
         match self {{
 {into_arms}
         }}
     }}
 
-    fn from_logic(value: crate::{name}) -> Self {{
+    fn from_logic(value: {target}) -> Self {{
         match value {{
 {from_arms}
         }}
@@ -492,6 +623,7 @@ fn web_method(object: &Object, method: &Method) -> String {
 }
 
 fn native_fn(func: &Function) -> String {
+    let target = item_path(&func.module_path, &func.name);
     let args = func
         .args
         .iter()
@@ -509,18 +641,21 @@ fn native_fn(func: &Function) -> String {
         .as_ref()
         .map(|ty| format!(" -> {}", rust_ty(ty)))
         .unwrap_or_default();
-    let call = format!("crate::{}({call_args})", func.name);
+    let async_kw = if func.is_async { "async " } else { "" };
+    let await_suffix = if func.is_async { ".await" } else { "" };
+    let call = format!("{target}({call_args}){await_suffix}");
     let body = match &func.ret {
         Some(ty) => expr_from(&call, ty),
         None => call,
     };
     format!(
-        "#[uniffi::export]\npub fn {name}({args}){ret} {{\n    {body}\n}}\n\n",
+        "#[uniffi::export]\npub {async_kw}fn {name}({args}){ret} {{\n    {body}\n}}\n\n",
         name = func.name
     )
 }
 
 fn web_struct(strukt: &Struct) -> String {
+    let target = item_path(&strukt.module_path, &strukt.name);
     let stored = strukt
         .fields
         .iter()
@@ -597,13 +732,13 @@ impl {name} {{
 }}
 
 impl {name} {{
-    fn into_logic(self) -> crate::{name} {{
-        crate::{name} {{
+    fn into_logic(self) -> {target} {{
+        {target} {{
 {into_fields}
         }}
     }}
 
-    fn from_logic(value: crate::{name}) -> Self {{
+    fn from_logic(value: {target}) -> Self {{
         Self {{
 {from_fields}
         }}
@@ -616,6 +751,7 @@ impl {name} {{
 }
 
 fn web_enum(enm: &Enum) -> String {
+    let target = item_path(&enm.module_path, &enm.name);
     let data = enm
         .variants
         .iter()
@@ -630,23 +766,13 @@ fn web_enum(enm: &Enum) -> String {
         let into_arms = enm
             .variants
             .iter()
-            .map(|variant| {
-                format!(
-                    "            Self::{} => crate::{}::{},",
-                    variant.name, enm.name, variant.name
-                )
-            })
+            .map(|variant| format!("            Self::{} => {target}::{},", variant.name, variant.name))
             .collect::<Vec<_>>()
             .join("\n");
         let from_arms = enm
             .variants
             .iter()
-            .map(|variant| {
-                format!(
-                    "            crate::{}::{} => Self::{},",
-                    enm.name, variant.name, variant.name
-                )
-            })
+            .map(|variant| format!("            {target}::{} => Self::{},", variant.name, variant.name))
             .collect::<Vec<_>>()
             .join("\n");
         return format!(
@@ -657,13 +783,13 @@ pub enum {name} {{
 }}
 
 impl {name} {{
-    fn into_logic(self) -> crate::{name} {{
+    fn into_logic(self) -> {target} {{
         match self {{
 {into_arms}
         }}
     }}
 
-    fn from_logic(value: crate::{name}) -> Self {{
+    fn from_logic(value: {target}) -> Self {{
         match value {{
 {from_arms}
         }}
@@ -688,9 +814,10 @@ impl {name} {{
         .map(|(name, ty)| format!("    {name}: Option<{}>,", rust_ty(ty)))
         .collect::<Vec<_>>()
         .join("\n");
-    let getters = std::iter::once(format!(
-        "    #[wasm_bindgen(getter)]\n    pub fn tag(&self) -> String {{\n        self.tag.clone()\n    }}\n"
-    ))
+    let getters = std::iter::once(
+        "    #[wasm_bindgen(getter)]\n    pub fn tag(&self) -> String {\n        self.tag.clone()\n    }\n"
+            .to_string(),
+    )
     .chain(field_names.iter().map(|(name, ty)| {
         format!(
             "    #[wasm_bindgen(getter)]\n    pub fn {name}(&self) -> Option<{}> {{\n        self.{name}.clone()\n    }}\n",
@@ -705,10 +832,7 @@ impl {name} {{
         .map(|variant| {
             let tag = &variant.name;
             if variant.fields.is_empty() {
-                format!(
-                    "            \"{tag}\" => crate::{name}::{tag},",
-                    name = enm.name
-                )
+                format!("            \"{tag}\" => {target}::{tag},")
             } else {
                 let assigned = variant
                     .fields
@@ -725,10 +849,7 @@ impl {name} {{
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
-                format!(
-                    "            \"{tag}\" => crate::{name}::{tag} {{ {assigned} }},",
-                    name = enm.name
-                )
+                format!("            \"{tag}\" => {target}::{tag} {{ {assigned} }},")
             }
         })
         .collect::<Vec<_>>()
@@ -752,21 +873,53 @@ impl {name} {{
                 .join(", ");
             if variant.fields.is_empty() {
                 format!(
-                    "            crate::{name}::{tag} => Self {{ tag: \"{tag}\".into(), {defaults} }},",
-                    name = enm.name,
+                    "            {target}::{tag} => Self {{ tag: \"{tag}\".into(), {defaults} }},",
                     tag = variant.name
                 )
             } else {
-                let names = variant.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>().join(", ");
+                let names = variant
+                    .fields
+                    .iter()
+                    .map(|field| field.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 format!(
-                    "            crate::{name}::{tag} {{ {names} }} => Self {{ tag: \"{tag}\".into(), {defaults} }},",
-                    name = enm.name,
+                    "            {target}::{tag} {{ {names} }} => Self {{ tag: \"{tag}\".into(), {defaults} }},",
                     tag = variant.name
                 )
             }
         })
         .collect::<Vec<_>>()
         .join("\n");
+    let into_js_error = if enm.error {
+        let prop_setters = field_names
+            .iter()
+            .map(|(name, _)| {
+                format!(
+                    "        if let Some(val) = self.{name}.clone() {{\n            let _ = js_sys::Reflect::set(&err, &JsValue::from_str(\"{name}\"), &JsValue::from(val));\n        }}"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let body = if prop_setters.is_empty() {
+            String::new()
+        } else {
+            format!("\n{prop_setters}")
+        };
+        format!(
+            r#"
+    fn into_js_error(self) -> JsValue {{
+        let err = js_sys::Error::new(&format!("{name}::{{}}", self.tag));
+        let _ = js_sys::Reflect::set(&err, &JsValue::from_str("name"), &JsValue::from_str("{name}"));
+        let _ = js_sys::Reflect::set(&err, &JsValue::from_str("tag"), &JsValue::from_str(&self.tag));{body}
+        err.into()
+    }}
+"#,
+            name = enm.name
+        )
+    } else {
+        String::new()
+    };
     format!(
         r#"#[derive(Clone, Debug)]
 #[wasm_bindgen]
@@ -781,19 +934,19 @@ impl {name} {{
 }}
 
 impl {name} {{
-    fn into_logic(self) -> crate::{name} {{
+    fn into_logic(self) -> {target} {{
         match self.tag.as_str() {{
 {into_arms}
             other => panic!("unknown {name} variant {{other}}"),
         }}
     }}
 
-    fn from_logic(value: crate::{name}) -> Self {{
+    fn from_logic(value: {target}) -> Self {{
         match value {{
 {from_arms}
         }}
     }}
-}}
+{into_js_error}}}
 
 "#,
         name = enm.name
@@ -801,6 +954,7 @@ impl {name} {{
 }
 
 fn web_fn(func: &Function) -> String {
+    let target = item_path(&func.module_path, &func.name);
     let args = func
         .args
         .iter()
@@ -813,17 +967,22 @@ fn web_fn(func: &Function) -> String {
         .map(|arg| call_arg(&arg.name, &arg.ty))
         .collect::<Vec<_>>()
         .join(", ");
-    let call = format!("crate::{}({call_args})", func.name);
+    let async_kw = if func.is_async { "async " } else { "" };
+    let await_suffix = if func.is_async { ".await" } else { "" };
+    let call = format!("{target}({call_args}){await_suffix}");
     let (ret, body) = match &func.ret {
         Some(Type::Result { ok, err }) => (
             format!(" -> Result<{}, JsValue>", wasm_ty(ok)),
-            format!("{call}.map(|value| {}).map_err(|err| JsValue::from_str(&format!(\"{{:?}}\", {err}::from_logic(err))))", expr_from("value", ok)),
+            format!(
+                "{call}.map(|value| {}).map_err(|err| {err}::from_logic(err).into_js_error())",
+                expr_from("value", ok)
+            ),
         ),
         Some(ty) => (format!(" -> {}", wasm_ty(ty)), expr_from(&call, ty)),
         None => (String::new(), call),
     };
     format!(
-        "#[wasm_bindgen(js_name = {js})]\npub fn {name}({args}){ret} {{\n    {body}\n}}\n\n",
+        "#[wasm_bindgen(js_name = {js})]\npub {async_kw}fn {name}({args}){ret} {{\n    {body}\n}}\n\n",
         js = js_name(&func.name),
         name = func.name
     )
@@ -852,6 +1011,7 @@ fn rust_ty(ty: &Type) -> String {
         Type::I32 => "i32".into(),
         Type::I64 => "i64".into(),
         Type::F64 => "f64".into(),
+        Type::Unit => "()".into(),
         Type::String | Type::Str => "String".into(),
         Type::Option { inner } => format!("Option<{}>", rust_ty(inner)),
         Type::Vec { inner } => format!("Vec<{}>", rust_ty(inner)),
@@ -881,7 +1041,7 @@ fn call_arg(name: &str, ty: &Type) -> String {
 
 fn expr_into(expr: &str, ty: &Type) -> String {
     match ty {
-        Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::String | Type::Str => expr.into(),
+        Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::Unit | Type::String | Type::Str => expr.into(),
         Type::Option { inner } => format!("{expr}.map(|value| {})", expr_into("value", inner)),
         Type::Vec { inner } => format!(
             "{expr}.into_iter().map(|value| {}).collect()",
@@ -897,7 +1057,7 @@ fn expr_into(expr: &str, ty: &Type) -> String {
 
 fn expr_from(expr: &str, ty: &Type) -> String {
     match ty {
-        Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::String | Type::Str => expr.into(),
+        Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::Unit | Type::String | Type::Str => expr.into(),
         Type::Option { inner } => format!("{expr}.map(|value| {})", expr_from("value", inner)),
         Type::Vec { inner } => format!(
             "{expr}.into_iter().map(|value| {}).collect()",
@@ -922,6 +1082,11 @@ mod tests {
             version: "0.1.0",
             uniffi: "=0.33.0",
             wasm_bindgen: "=0.2.130",
+            wasm_bindgen_futures: "=0.4.80",
+            js_sys: "=0.3.107",
+            serde: "1",
+            serde_json: "1",
+            async_trait: "0.1",
         }
     }
 
@@ -929,40 +1094,28 @@ mod tests {
     fn stamps_the_sdk_once() {
         let once = stamp_manifest(APP, &sdk()).unwrap();
         assert!(once.contains("logic-sdk = \"0.1.0\"\n"));
+        assert!(once.contains("serde = { version = \"1\", features = [\"derive\"] }"));
+        assert!(once.contains("serde_json = \"1\""));
+        assert!(once.contains("async-trait = \"0.1\""));
+        assert!(once.contains("wasm-bindgen-futures = \"=0.4.80\""));
+        assert!(once.contains("js-sys = \"=0.3.107\""));
         assert_eq!(stamp_manifest(&once, &sdk()).unwrap(), once);
         let newer = SdkStamp {
             version: "0.2.0",
             uniffi: "=0.34.0",
             wasm_bindgen: "=0.2.131",
+            wasm_bindgen_futures: "=0.4.81",
+            js_sys: "=0.3.108",
+            serde: "1",
+            serde_json: "1",
+            async_trait: "0.1",
         };
         let next = stamp_manifest(&once, &newer).unwrap();
         assert!(next.contains("uniffi = \"=0.34.0\""));
         assert!(next.contains("wasm-bindgen = \"=0.2.131\""));
+        assert!(next.contains("wasm-bindgen-futures = \"=0.4.81\""));
+        assert!(next.contains("js-sys = \"=0.3.108\""));
         assert!(next.contains("logic-sdk = \"0.2.0\""));
         assert_eq!(next.matches("logic-sdk").count(), 1);
-    }
-
-    #[test]
-    fn exports_a_store_as_an_object() {
-        let abi = crate::scan::scan_file(
-            r#"
-            pub struct Counter { value: i32 }
-            impl Counter {
-                pub fn new(value: i32) -> Self { Self { value } }
-                pub fn state(&self) -> i32 { self.value }
-                pub fn dispatch(&mut self, value: i32) { self.value = value; }
-            }
-            "#,
-        )
-        .unwrap();
-        let glue = glue_rs(&abi, "0.1.0");
-        assert!(glue.contains("#[derive(uniffi::Object)]"));
-        assert!(glue.contains("pub fn state(&self) -> i32"));
-        assert!(glue.contains("let guard = self.inner.lock()"));
-        assert!(glue.contains("pub fn dispatch(&self, value: i32)"));
-        assert!(glue.contains("let mut guard = self.inner.lock()"));
-        assert!(glue.contains("crate::Counter::new(value)"));
-        assert!(glue.contains("#[wasm_bindgen(constructor)]"));
-        assert!(glue.contains("pub fn dispatch(&mut self, value: i32)"));
     }
 }

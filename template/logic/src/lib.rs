@@ -6,7 +6,9 @@
 //! user event changes state. Both are pure. `<Name>Store` keeps the current
 //! snapshot: `new` calls `load`, `dispatch` calls `reduce` and returns the
 //! effects. `make gen` writes the view model that copies `state()` and performs
-//! the effects. The view model does not compute the next state.
+//! the effects. It does not compute the next state. Shared HTTP and realtime
+//! work can also live in a `pub mod <task>;` submodule as a `pub` function or
+//! `pub async fn`.
 //!
 //! Screens, navigation chrome, and storage stay in the apps. `make gen` also
 //! writes the repository interface: one read per `new` argument, one method per
@@ -14,15 +16,15 @@
 //! tokens, and icons stay in contracts. Helpers stay private or `pub(crate)`.
 //! `pub use` is not exported.
 //!
-//! Run `make gen` after changing this file. It writes `glue.rs`, `Logic.kt`,
-//! `Logic.swift`, the web binding, and each store's view model. Do not edit
-//! those files.
+//! Run `make gen` after changing Rust in `logic/src/`. It writes `glue.rs`,
+//! `Logic.kt`, `Logic.swift`, the web binding, and each store's view model.
+//! Do not edit those files.
 //!
-//! A public function can use `bool`, `i32`, `i64`, `f64`, `String`, an `&str`
-//! argument, `Option`, `Vec`, a struct or enum defined in this file, and
-//! `Result` whose error is a `pub` enum in this file. Enum variants are unit
-//! or named fields. On web, build a data-carrying action with its factory
-//! (`select_appearance`), because the bridge cannot construct one.
+//! A public function can be sync or `async` and use `bool`, `i32`, `i64`,
+//! `f64`, `String`, an `&str` argument, `Option`, `Vec`, a `pub` struct or
+//! enum in `logic/src/`, and `Result` whose error is a `pub` enum in `logic/src/`.
+//! Enum variants are unit or named fields. On web, build a data-carrying action
+//! with its factory (`select_appearance`), because the bridge cannot construct one.
 //!
 //! A store is a `pub` struct with private fields. Export `new(...) -> Self`,
 //! `state`, and `dispatch`. `make gen` lowers it to an object. Callbacks and
@@ -146,6 +148,7 @@ fn appearance_from_id(stored: Option<&str>) -> Appearance {
 
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!();
+pub mod sdk;
 mod glue;
 
 #[cfg(test)]

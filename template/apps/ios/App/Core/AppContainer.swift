@@ -17,6 +17,8 @@ final class AppContainer {
         let defaults = UserDefaults.standard
         let notifications = UserDefaultsNotificationsRepository(defaults: defaults)
         notifications.scheduler = SystemNotificationScheduler.shared
+        LogicSdk.configureLive()
+        LogicRealtime.start()
         return AppContainer(
             settingsRepository: UserDefaultsSettingsRepository(defaults: defaults),
             notificationsRepository: notifications
@@ -25,7 +27,8 @@ final class AppContainer {
 
     /// In-memory dependencies, for previews and tests.
     static func preview() -> AppContainer {
-        AppContainer(
+        LogicSdk.configurePreview()
+        return AppContainer(
             settingsRepository: InMemorySettingsRepository(),
             notificationsRepository: InMemoryNotificationsRepository()
         )

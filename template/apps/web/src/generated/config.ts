@@ -16,3 +16,16 @@ export const environment = requested as AppEnvironment
 
 /** Settings that differ per environment, shared with the iOS and Android apps. */
 export const AppConfig = {} as const
+
+/** Configuration values passed to `configureLogicSdk` in the shared Rust crate (`logic/`). */
+export const logicSdkConfigValues: {
+  environment: AppEnvironment
+  apiBaseUrl: string | null
+  wsUrl: string | null
+  realtimeEnabled: boolean
+} = {
+  environment,
+  apiBaseUrl: null,
+  wsUrl: null,
+  realtimeEnabled: false,
+}

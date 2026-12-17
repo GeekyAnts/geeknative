@@ -1,3 +1,4 @@
+import { configureLiveLogicSdk, startRealtime } from '#/core/LogicSdk'
 import { browserNotifications } from '#/features/notifications/BrowserNotifications'
 import { LocalNotificationsRepository } from '#/features/notifications/LocalNotificationsRepository'
 import type { NotificationsRepository } from '#/features/notifications/NotificationsRepository'
@@ -16,6 +17,8 @@ export interface AppContainer {
 }
 
 export function createAppContainer(): AppContainer {
+  configureLiveLogicSdk()
+  startRealtime()
   // During server rendering there's no localStorage, so the repository falls back to defaults.
   const storage = typeof window === 'undefined' ? undefined : window.localStorage
   const notifications = new LocalNotificationsRepository(storage)

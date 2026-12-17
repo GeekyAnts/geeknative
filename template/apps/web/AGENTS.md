@@ -44,7 +44,7 @@ Same names and responsibilities as the iOS and Android apps.
 | Icons | `<AppIcons.settings className="size-icon-md" />` (generated) |
 | Images, video, documents | `AppAssets.images.logo` from `#/generated/assets` (a URL Vite bundles) |
 | Config | `AppConfig.apiBaseUrl`, `environment` from `#/generated/config` (generated from contracts/config.json) |
-| HTTP API | Local repositories are the live backend until a server exists. When a backend is planned, read only this task's `contracts/api/<task>.json` and `contracts/api/common.json` if it uses a shared schema. `make gen` writes `#/generated/api/<task>` (functions named by `operationId`). Call those. Do not read the other task files. |
+| HTTP API | Local repositories are the live backend until a server exists. When an OpenAPI document is dropped in, `geeknative import-api` writes the call in `logic/src/api`. After `make gen`, call the exported function from the generated logic module (`getStory`), and only after `apiBaseUrl` is set. |
 | Secrets | `AppSecrets.mapsApiKey` from `#/generated/secrets.server` (server functions and API routes only) |
 | Test IDs | `data-testid="notes.addButton"` |
 

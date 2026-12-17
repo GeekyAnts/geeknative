@@ -1,65 +1,53 @@
-// Writes a compile-probe contracts/api/items.json and apiBaseUrl into a project root.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+// Writes a hand-written HTTP module and apiBaseUrl into a project, then `make gen` must compile it.
+import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-export const API_PROBE = {
-  paths: {
-    '/items/{id}': {
-      get: {
-        operationId: 'getItem',
-        parameters: [
-          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
-          { name: 'limit', in: 'query', schema: { type: 'integer' } },
-        ],
-        responses: {
-          '200': {
-            content: {
-              'application/json': { schema: { $ref: '#/components/schemas/Item' } },
-            },
-          },
-        },
-      },
-      patch: {
-        operationId: 'patchItem',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        requestBody: {
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/Item' } } },
-        },
-        responses: {
-          '200': {
-            content: {
-              'application/json': { schema: { $ref: '#/components/schemas/Item' } },
-            },
-          },
-        },
-      },
-      delete: {
-        operationId: 'deleteItem',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '204': {} },
-      },
-    },
-  },
-  components: {
-    schemas: {
-      Item: {
-        type: 'object',
-        required: ['id', 'createdAt'],
-        properties: {
-          id: { type: 'string' },
-          createdAt: { type: 'integer' },
-        },
-      },
-    },
-  },
+const ITEMS_RS = `use serde::{Deserialize, Serialize};
+use crate::sdk::SdkError;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Item {
+    pub id: String,
+    pub created_at: i64,
 }
+
+pub async fn get_item(id: String, limit: Option<i64>) -> Result<Item, SdkError> {
+    crate::sdk::http::get("/items/{id}")
+        .path_param("id", &id)
+        .query_opt("limit", limit)
+        .send_json()
+        .await
+}
+
+pub async fn patch_item(id: String, body: Item) -> Result<Item, SdkError> {
+    crate::sdk::http::patch("/items/{id}")
+        .path_param("id", &id)
+        .json(&body)
+        .send_json()
+        .await
+}
+
+pub async fn delete_item(id: String) -> Result<(), SdkError> {
+    crate::sdk::http::delete("/items/{id}")
+        .path_param("id", &id)
+        .send_empty()
+        .await
+}
+`
 
 /** @param {string} root */
 export function applyApiFixture(root) {
-  const dir = path.join(root, 'contracts', 'api')
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(path.join(dir, 'items.json'), `${JSON.stringify(API_PROBE, null, 2)}\n`)
+  const src = path.join(root, 'logic', 'src')
+  writeFileSync(path.join(src, 'items.rs'), ITEMS_RS)
+  const lib = path.join(src, 'lib.rs')
+  const source = readFileSync(lib, 'utf8')
+  if (!/^\s*pub mod items;/m.test(source)) {
+    const next = source.includes('pub mod sdk;')
+      ? source.replace('pub mod sdk;', 'pub mod items;\npub mod sdk;')
+      : `${source.replace(/\s*$/, '')}\n\npub mod items;\n`
+    writeFileSync(lib, next)
+  }
   const configPath = path.join(root, 'contracts', 'config.json')
   const config = JSON.parse(readFileSync(configPath, 'utf8'))
   config.values = {

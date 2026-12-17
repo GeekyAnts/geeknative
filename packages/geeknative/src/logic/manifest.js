@@ -11,18 +11,34 @@ export const BRIDGE_DIR = path.resolve(here, '../../logic')
 
 /**
  * Version and dependency pins from the SDK crate's Cargo.toml.
- * @returns {{ version: string, uniffi: string, wasmBindgen: string }}
+ * @returns {{
+ *   version: string,
+ *   uniffi: string,
+ *   wasmBindgen: string,
+ *   wasmBindgenFutures: string,
+ *   jsSys: string,
+ *   serde: string,
+ *   serdeJson: string,
+ *   asyncTrait: string,
+ * }}
  */
 export function sdkManifest() {
   const text = readFileSync(path.join(BRIDGE_DIR, 'Cargo.toml'), 'utf8')
   const block = text.split(/^\[/m).find((part) => part.startsWith('package]'))
+  const metadata = text.split(/^\[/m).find((part) => part.startsWith('package.metadata.geeknative]')) ?? ''
   const version = block?.match(/^version = "([^"]+)"/m)?.[1]
-  const uniffi = text.match(/^uniffi = "([^"]+)"/m)?.[1]
-  const wasmBindgen = text.match(/^wasm-bindgen = "([^"]+)"/m)?.[1]
-  if (!version || !uniffi || !wasmBindgen) {
+  const pin = (/** @type {string} */ key) => metadata.match(new RegExp(`^${key} = "([^"]+)"`, 'm'))?.[1]
+  const uniffi = pin('uniffi')
+  const wasmBindgen = pin('wasm-bindgen')
+  const wasmBindgenFutures = pin('wasm-bindgen-futures')
+  const jsSys = pin('js-sys')
+  const serde = pin('serde')
+  const serdeJson = pin('serde_json')
+  const asyncTrait = pin('async-trait')
+  if (!version || !uniffi || !wasmBindgen || !wasmBindgenFutures || !jsSys || !serde || !serdeJson || !asyncTrait) {
     throw new CliError('logic: geeknative-logic Cargo.toml is missing its version or pins.')
   }
-  return { version, uniffi, wasmBindgen }
+  return { version, uniffi, wasmBindgen, wasmBindgenFutures, jsSys, serde, serdeJson, asyncTrait }
 }
 
 /**
