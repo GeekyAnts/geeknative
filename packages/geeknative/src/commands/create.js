@@ -148,7 +148,7 @@ export function applyNativeLogic(root, platforms) {
  * @param {string} root
  */
 function omitSharedLogic(root) {
-  rmSync(path.join(root, 'logic'), { recursive: true, force: true })
+  rmSync(path.join(root, 'core'), { recursive: true, force: true })
   for (const file of [
     'apps/ios/App/Generated/Logic.swift',
     'apps/ios/App/Generated/logic.swift',

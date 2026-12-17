@@ -78,7 +78,7 @@ export function switchLogic(root, args) {
 
   const label = requested === 'shared' ? 'shared Rust' : 'separate on each app'
   log.ok('logic', `product state is now ${label}`)
-  log.detail(requested === 'shared' ? 'Settings comes from logic/src/settings_logic.rs.' : 'Settings is implemented in each app.')
+  log.detail(requested === 'shared' ? 'Settings comes from core/crates/app/src/settings_logic.rs.' : 'Settings is implemented in each app.')
   for (const file of kept) log.warn('logic', `${file} was edited, so it was left unchanged`)
   if (existsSync(path.join(root, '.geeknative', 'logic-previous'))) {
     log.detail('Settings itself is already switched.')
@@ -93,8 +93,8 @@ export function switchLogic(root, args) {
  * @returns {string[]} host files left unchanged because they match neither starter nor template
  */
 function applySharedLogic(root, platforms) {
-  if (!existsSync(path.join(root, 'logic', 'Cargo.toml'))) {
-    cpSync(path.join(templateDir(), 'logic'), path.join(root, 'logic'), {
+  if (!existsSync(path.join(root, 'core', 'Cargo.toml'))) {
+    cpSync(path.join(templateDir(), 'core'), path.join(root, 'core'), {
       recursive: true,
       filter: (src) => !src.split(path.sep).includes('target'),
     })
@@ -179,11 +179,11 @@ function saveViewModels(root, platforms) {
 }
 
 /**
- * Keeps `logic/src` when it is not the template Settings crate. `glue.rs` is generated, so it stays out.
+ * Keeps the app crate sources when they are not the template Settings crate. `glue.rs` is generated, so it stays out.
  * @param {string} root
  */
 function saveRustSources(root) {
-  const src = path.join(root, 'logic', 'src')
+  const src = path.join(root, 'core', 'crates', 'app', 'src')
   if (!existsSync(src) || rustMatchesTemplate(root)) return
   for (const file of walk(src)) {
     if (path.basename(file) === 'glue.rs') continue
@@ -193,8 +193,8 @@ function saveRustSources(root) {
 
 /** @param {string} root */
 function rustMatchesTemplate(root) {
-  const projectSrc = path.join(root, 'logic', 'src')
-  const templateSrc = path.join(templateDir(), 'logic', 'src')
+  const projectSrc = path.join(root, 'core', 'crates', 'app', 'src')
+  const templateSrc = path.join(templateDir(), 'core', 'crates', 'app', 'src')
   const names = (/** @type {string} */ dir) => walk(dir)
     .filter((file) => path.basename(file) !== 'glue.rs')
     .map((file) => path.relative(dir, file).split(path.sep).join('/'))

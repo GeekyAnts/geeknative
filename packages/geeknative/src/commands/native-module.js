@@ -7,11 +7,12 @@ import {
   readNativeModules,
 } from '../codegen/native-modules.js'
 import { CliError, log } from '../lib/log.js'
+import { LOGIC_CRATE, LOGIC_LIB } from '../logic/layout.js'
 import { gen } from './gen.js'
 
 /**
  * Scaffolds a native module function across iOS, Android, Web, and
- * `logic/src/native/<name>_native_module.rs`, registers it in `contracts/native-modules.json`,
+ * `${LOGIC_CRATE}/src/native/<name>_native_module.rs`, registers it in `contracts/native-modules.json`,
  * and regenerates `AppSdks` bindings.
  * @param {string} root
  * @param {string | undefined} rawName
@@ -34,21 +35,20 @@ export function nativeModule(root, rawName, { runGen = true, quiet = false } = {
   writeFileSync(contractFile, `${JSON.stringify({ modules: [...existing, name.snake] }, null, 2)}\n`)
   files.push(NATIVE_MODULES_CONTRACT)
 
-  // 2. Create logic/src/native/<name>_native_module.rs, wire it in logic/src/native/mod.rs,
-  //    and declare `pub mod native;` in logic/src/lib.rs
-  if (existsSync(path.join(root, 'logic', 'src'))) {
-    const nativeDir = path.join(root, 'logic', 'src', 'native')
+  // 2. Create the native module under the app crate and declare `pub mod native;` in lib.rs
+  if (existsSync(path.join(root, LOGIC_CRATE, 'src'))) {
+    const nativeDir = path.join(root, LOGIC_CRATE, 'src', 'native')
     mkdirSync(nativeDir, { recursive: true })
 
     const moduleName = `${name.snake}_native_module`
-    const moduleRsPath = `logic/src/native/${moduleName}.rs`
+    const moduleRsPath = `${LOGIC_CRATE}/src/native/${moduleName}.rs`
     const moduleRsFile = path.join(root, moduleRsPath)
     if (!existsSync(moduleRsFile)) {
       writeFileSync(moduleRsFile, `${rustHeader(name.snake)}\n${rustFunction(name.snake)}`)
       files.push(moduleRsPath)
     }
 
-    const modRsPath = 'logic/src/native/mod.rs'
+    const modRsPath = `${LOGIC_CRATE}/src/native/mod.rs`
     const modRsFile = path.join(root, modRsPath)
     const modDecl = `pub mod ${moduleName};`
     const modSrc = existsSync(modRsFile) ? readFileSync(modRsFile, 'utf8') : `${modHeader()}\n`
@@ -58,7 +58,7 @@ export function nativeModule(root, rawName, { runGen = true, quiet = false } = {
       files.push(modRsPath)
     }
 
-    const libRsFile = path.join(root, 'logic', 'src', 'lib.rs')
+    const libRsFile = path.join(root, LOGIC_LIB)
     if (existsSync(libRsFile)) {
       const libSrc = readFileSync(libRsFile, 'utf8')
       if (!/^\s*pub\s+mod\s+native\s*;/m.test(libSrc)) {
@@ -66,7 +66,7 @@ export function nativeModule(root, rawName, { runGen = true, quiet = false } = {
           ? libSrc.replace(/^(\s*pub\s+mod\s+sdk\s*;)/m, 'pub mod native;\n$1')
           : `${libSrc.trimEnd()}\npub mod native;\n`
         writeFileSync(libRsFile, next)
-        files.push('logic/src/lib.rs')
+        files.push(LOGIC_LIB)
       }
     }
   }
@@ -115,7 +115,7 @@ function modHeader() {
 function rustHeader(snake) {
   return `//! Native platform function \`${snake}\`, bridged through \`sdk::plugin\` ("native" namespace).
 //!
-//! Call this async function from anywhere in \`logic/src/\`.
+//! Call this async function from anywhere in the app crate.
 //! It dispatches to its platform implementation in:
 //! - iOS: \`apps/ios/App/Native/<Name>NativeModule.swift\`
 //! - Android: \`apps/android/app/src/main/kotlin/app/nativemodules/<Name>NativeModule.kt\`

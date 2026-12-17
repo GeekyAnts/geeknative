@@ -12,6 +12,7 @@ import {
 } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
 import { hold } from '../lib/progress.js'
+import { LOGIC_CARGO, LOGIC_CRATE, LOGIC_WORKSPACE_CARGO } from '../logic/layout.js'
 import { BRIDGE_DIR, sdkCoreVersion } from '../logic/manifest.js'
 import { capabilityPackageRoots } from '../lib/project.js'
 import { gen } from './gen.js'
@@ -31,8 +32,8 @@ export function addPackage(root, spec, { runGen = true, install = true, quiet = 
   if (app.logic !== 'shared') {
     throw new CliError('"logic": "native" cannot install a capability package. Switch with `geeknative logic shared` first.')
   }
-  if (!existsSync(path.join(root, 'logic', 'Cargo.toml'))) {
-    throw new CliError('logic/Cargo.toml is missing. A capability package links into the shared logic crate.')
+  if (!existsSync(path.join(root, LOGIC_WORKSPACE_CARGO))) {
+    throw new CliError(`${LOGIC_WORKSPACE_CARGO} is missing. A capability package links into the shared logic crate.`)
   }
 
   const resolved = resolvePackage(spec)
@@ -58,7 +59,7 @@ export function addPackage(root, spec, { runGen = true, install = true, quiet = 
   appJson.sdks = [...sdks, pkg.id]
   writeFileSync(appFile, `${JSON.stringify(appJson, null, 2)}\n`)
 
-  const cargoFile = path.join(root, 'logic', 'Cargo.toml')
+  const cargoFile = path.join(root, LOGIC_CARGO)
   writeFileSync(cargoFile, stampCargo(readFileSync(cargoFile, 'utf8'), packages))
   linkPackages(root, packages, app.platforms, { install, quiet })
 
@@ -76,7 +77,7 @@ export function addPackage(root, spec, { runGen = true, install = true, quiet = 
         log.warn('android', `Add <uses-permission android:name="${permission}" /> to AndroidManifest.xml`)
       }
     }
-    log.detail(`call geeknative_${pkg.id} from logic/src/. Web export: ${hostExportName(pkg.id)}`)
+    log.detail(`call geeknative_${pkg.id} from ${LOGIC_CRATE}/src/. Web export: ${hostExportName(pkg.id)}`)
   }
 
   if (runGen) gen(root, { quiet })
@@ -256,11 +257,11 @@ export function stampCargo(text, packages) {
   if (!packages.length) return next.endsWith('\n') ? next : `${next}\n`
   const sdkCorePath = packages.find((pkg) => pkg.local?.sdkCore)?.local?.sdkCore
   const deps = [
-    cargoDep('geeknative-sdk-core', packages[0].rust.sdkCore, sdkCorePath ? posixRelative('logic', sdkCorePath) : null),
+    cargoDep('geeknative-sdk-core', packages[0].rust.sdkCore, sdkCorePath ? posixRelative(LOGIC_CRATE, sdkCorePath) : null),
     ...packages.map((pkg) => cargoDep(
       pkg.rust.crate,
       pkg.rust.version,
-      pkg.local?.package ? posixRelative('logic', pkg.local.package) : null,
+      pkg.local?.package ? posixRelative(LOGIC_CRATE, pkg.local.package) : null,
     )),
   ]
   if (next.includes('[dependencies]\n')) {
@@ -274,7 +275,7 @@ export function stampCargo(text, packages) {
 /**
  * @param {string} name
  * @param {string} version
- * @param {string | null} relPath path relative to logic/
+ * @param {string | null} relPath path relative to the app crate
  */
 function cargoDep(name, version, relPath) {
   if (!relPath) return `${name} = "${version}"`

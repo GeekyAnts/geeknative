@@ -18,10 +18,10 @@ doctor: ## Check toolchains (FIX=1 installs what it can)
 gen: ## Regenerate app code from contracts/, assets/, and the shared Rust crate
 	@$(GEEKNATIVE) gen
 
-import-api: ## Write logic/src/api Rust from an OpenAPI file: make import-api SPEC=openapi.json
+import-api: ## Write core/crates/app/src/api Rust from an OpenAPI file: make import-api SPEC=openapi.json
 	@$(GEEKNATIVE) import-api "$(SPEC)"
 
-native-module: ## Scaffold a native function across all platforms and logic/src/native.rs: make native-module NAME=vibrate
+native-module: ## Scaffold a native function across all platforms and core/crates/app/src/native.rs: make native-module NAME=vibrate
 	@$(GEEKNATIVE) native-module "$(NAME)"
 
 packages: ## List capability packages in this checkout. Use one before writing device code.

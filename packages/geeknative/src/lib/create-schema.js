@@ -538,7 +538,7 @@ export function buildCreateCommand(config) {
       isModified: config.logic !== DEFAULT_CREATE_CONFIG.logic,
       section: 'logic',
       summary: config.logic === 'shared'
-        ? 'Keeps logic/ Rust crate and generates Swift, Kotlin, and WebAssembly bindings.'
+        ? 'Keeps the core/ Rust workspace and generates Swift, Kotlin, and WebAssembly bindings.'
         : 'Keeps view models native in each app and omits the Rust crate.',
     },
     {
