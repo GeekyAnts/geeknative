@@ -49,8 +49,8 @@ test("buildProjectTree reflects selected platforms, native vs shared Rust files,
     git: true,
   });
   const sharedIds = new Set(flattenTreeIds(sharedAll));
-  assert.ok(sharedIds.has("logic"));
-  assert.ok(sharedIds.has("logic/Cargo.toml"));
+  assert.ok(sharedIds.has("core"));
+  assert.ok(sharedIds.has("core/Cargo.toml"));
   assert.ok(sharedIds.has("apps/ios/App/Generated/Logic.swift"));
   assert.ok(sharedIds.has("apps/android/generated/Logic.kt"));
   assert.ok(sharedIds.has("apps/web/src/generated/logic"));

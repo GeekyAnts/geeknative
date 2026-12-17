@@ -6,7 +6,7 @@ import { sdkManifest } from './manifest.js'
 /** Cargo workspace for the shared Rust core. Absent until a project is seeded. */
 export const LOGIC_DIR = 'core'
 
-/** Workspace member that owns the public API and the cdylib. */
+/** Composition root. Bindings depend on this crate, and the cdylib lives in bindings/ffi. */
 export const LOGIC_CRATE = 'core/crates/app'
 
 export const LOGIC_WORKSPACE_CARGO = `${LOGIC_DIR}/Cargo.toml`
@@ -17,7 +17,8 @@ export const LOGIC_SDK = `${LOGIC_CRATE}/src/sdk.rs`
 export const LOGIC_PLATFORM_RS = `${LOGIC_DIR}/crates/platform/src/lib.rs`
 export const LOGIC_SERVICES_RS = `${LOGIC_DIR}/crates/services/src/lib.rs`
 export const LOGIC_PLATFORM_CARGO = `${LOGIC_DIR}/crates/platform/Cargo.toml`
-export const LOGIC_SERVICES_CARGO = `${LOGIC_DIR}/crates/services/Cargo.toml`
+export const LOGIC_SERVICES = `${LOGIC_DIR}/crates/services`
+export const LOGIC_SERVICES_CARGO = `${LOGIC_SERVICES}/Cargo.toml`
 export const LOGIC_FFI = `${LOGIC_DIR}/bindings/ffi`
 export const LOGIC_GLUE = `${LOGIC_FFI}/src/glue.rs`
 export const LOGIC_FFI_LIB = `${LOGIC_FFI}/src/lib.rs`

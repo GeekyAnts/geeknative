@@ -8,23 +8,23 @@ When `.geeknative/logic-previous/` exists, port every saved feature, then delete
 
 For each saved view model under `.geeknative/logic-previous/`:
 
-1. Write `logic/src/<name>_logic.rs`. Export `<Name>State`, `<Name>Action`, `<Name>Effect`, `<Name>Step`, `<Name>Store`, `<name>_load`, and `<name>_reduce`. `load` interprets stored input. `reduce` is the only place a user event changes state. `<Name>Store` keeps the snapshot: `new` calls `load`, and `dispatch` calls `reduce` and returns the effects.
-2. Re-export the module from `logic/src/lib.rs` (`mod <name>_logic; pub use <name>_logic::*`).
+1. Write `core/crates/modules/<name>`. Export `<Name>State`, `<Name>Action`, `<Name>Effect`, `<Name>Step`, `<Name>Store`, `<name>_load`, and `<name>_reduce`. `load` interprets stored input. `reduce` is the only place a user event changes state. `<Name>Store` keeps the snapshot: `new` calls `load`, and `dispatch` calls `reduce` and returns the effects.
+2. Re-export the crate from `core/crates/app/src/lib.rs` (`pub use <name>::*`). Add the crate to the workspace members and to the app crate's dependencies.
 3. Run `make gen`. It replaces `<Name>ViewModel` in each app. Do not keep a second reducer in Swift, Kotlin, or TypeScript.
 
 ## To native
 
-For each saved Rust module under `.geeknative/logic-previous/logic/src/`:
+For each saved Rust module under `.geeknative/logic-previous/`:
 
 1. Write `<Name>ViewModel` in every app listed in `contracts/app.json` `platforms`, beside `<Name>Screen`. Web exports `use<Name>ViewModel`. The repository keeps the same name, `<Name>Repository`.
 2. The view model loads stored ids, applies the user's choice, and persists through the repository. The same names and the same stored ids on every app.
-3. Do not add `logic/`. Do not call `geeknative import-api` or a capability SDK.
+3. Do not add `core/`. Do not call `geeknative import-api` or a capability SDK.
 
 ## Writing a shared feature
 
-Read this before adding `logic/src/<name>_logic.rs`. `make gen` writes the bridges, the bindings, and `<Name>ViewModel` plus the `<Name>Repository` interface beside the screen. Do not edit `glue.rs`, `Logic.swift`, `Logic.kt`, `apps/web/src/generated/logic/`, or a generated view model.
+Read this before adding `core/crates/modules/<name>`. `make gen` writes the bridges, the bindings, and `<Name>ViewModel` plus the `<Name>Repository` interface beside the screen. Do not edit `core/bindings`, `Logic.swift`, `Logic.kt`, `apps/web/src/generated/logic/`, or a generated view model.
 
-For a feature `<name>`, export these as `pub` items in `logic/src/<name>_logic.rs`, and re-export the module from `logic/src/lib.rs` (`mod <name>_logic; pub use <name>_logic::*`):
+For a feature `<name>`, export these as `pub` items from `core/crates/modules/<name>`, and re-export the crate from `core/crates/app/src/lib.rs` (`pub use <name>::*`):
 
 - `<Name>State`, `<Name>Action`, `<Name>Effect`, `<Name>Step`, `<Name>Store`
 - `<name>_load` and `<name>_reduce`
@@ -43,6 +43,6 @@ Platform tests name every `AC-*` and assert against the generated functions. The
 
 ## Device APIs
 
-When a feature needs a device API, run `geeknative packages` (or `make packages`) and use the crate it names. `geeknative add-package <crate>` writes `contracts/packages.json`, adds the id to `contracts/app.json` `sdks`, and links the package for the apps this project maintains. Call it from `logic/src/` (`geeknative_camera::capture_photo`). Do not call `AVFoundation`, CameraX, `navigator.mediaDevices`, `CLLocationManager`, `LocationManager`, or `navigator.geolocation` for a job a package already does. Write a `native-module` only when `geeknative packages` has no match.
+When a feature needs a device API, run `geeknative packages` (or `make packages`) and use the crate it names. `geeknative add-package <crate>` writes `contracts/packages.json`, adds the id to `contracts/app.json` `sdks`, and links the package for the apps this project maintains. Call it from the feature crate (`geeknative_camera::capture_photo`). `add-package` adds that crate to the app and to every feature, and adds `geeknative-sdk-core` to `core/crates/services`. Do not call `AVFoundation`, CameraX, `navigator.mediaDevices`, `CLLocationManager`, `LocationManager`, or `navigator.geolocation` for a job a package already does. Write a `native-module` only when `geeknative packages` has no match.
 
 Mock with `sdk::plugin::install_mock_plugin("location", ...)` in Rust and `LogicSdk.registerPlugin` / `registerLogicPlugin` in the apps. A `native` project cannot install packages. Switch with `geeknative logic shared` first when the feature needs one.

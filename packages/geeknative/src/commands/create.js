@@ -362,7 +362,7 @@ function rewriteAgents(text, platforms, logic = 'shared') {
     next = next.replace(/^\| `make packages` \|.*\n/m, '')
     next = next.replace(/^\| `make add-package CRATE=geeknative-location` \|.*\n/m, '')
     next = next.replace(
-      'When it is `shared`, product state lives in `logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs`: a pure `load` and `reduce` the view models render and apply, without deciding transitions themselves. ',
+      'When it is `shared`, product state lives in `core/crates/modules/<name>`, re-exported with `pub use <name>::*` from `core/crates/app/src/lib.rs`: a pure `load` and `reduce` the view models render and apply, without deciding transitions themselves. ',
       '',
     )
     next = next.replace(
@@ -370,7 +370,7 @@ function rewriteAgents(text, platforms, logic = 'shared') {
       '',
     )
     next = next.replace(
-      '`logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs`. The protocol is in `.geeknative/playbooks/logic.md`. When `logic` is `native`, each app\'s `<Name>ViewModel`.',
+      '`core/crates/modules/<name>`, re-exported with `pub use <name>::*` from `core/crates/app/src/lib.rs`. The protocol is in `.geeknative/playbooks/logic.md`. When `logic` is `native`, each app\'s `<Name>ViewModel`.',
       'Each app\'s `<Name>ViewModel`.',
     )
     next = next.replace(

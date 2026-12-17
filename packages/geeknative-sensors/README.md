@@ -8,7 +8,7 @@ Install it from an app with `"logic": "shared"`:
 npx geeknative add-package geeknative-sensors
 ```
 
-From `logic/src/`:
+From a feature crate:
 
 ```rust
 let _id = geeknative_sensors::accelerometer_add_listener().await?;

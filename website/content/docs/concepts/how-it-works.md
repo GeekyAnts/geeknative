@@ -3,7 +3,7 @@ title: How it works
 description: The three layers that keep three codebases consistent, the loop every change follows, and what "done" means.
 ---
 
-Screens, navigation chrome, and storage stay in each app. When `logic` is `shared`, product state for a feature lives in `logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs`, as a pure `load` and `reduce`, plus a store that keeps the current snapshot. `make gen` writes the view model beside that feature's screen. The view model owns the store, copies `state()` after `dispatch`, and performs the effects. It does not decide the transitions. That crate also owns HTTP (`sdk::http`), key-value storage (`sdk::storage`), and the realtime socket protocol (`sdk::ws`). Each app only supplies the pipe. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into one Swift, Kotlin, and WebAssembly library. When `logic` is `native`, each app writes the view model itself and there is no crate. The rules an agent follows for either mode are in `.geeknative/playbooks/logic.md`. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
+Screens, navigation chrome, and storage stay in each app. When `logic` is `shared`, product state for a feature lives in `core/crates/modules/<name>`, re-exported with `pub use <name>::*` from `core/crates/app/src/lib.rs`, as a pure `load` and `reduce`, plus a store that keeps the current snapshot. `make gen` writes the view model beside that feature's screen. The view model owns the store, copies `state()` after `dispatch`, and performs the effects. It does not decide the transitions. That crate also owns HTTP (`sdk::http`), key-value storage (`sdk::storage`), and the realtime socket protocol (`sdk::ws`). Each app only supplies the pipe. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into one Swift, Kotlin, and WebAssembly library. When `logic` is `native`, each app writes the view model itself and there is no crate. The rules an agent follows for either mode are in `.geeknative/playbooks/logic.md`. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
 
 {{architecture}}
 
@@ -29,10 +29,10 @@ These are written for agents and people alike. When an implementation reveals so
 | Colors, spacing, radii, icon sizes and type | `contracts/tokens.json` |
 | The typeface, with its font files | `contracts/tokens.json` `font` and `contracts/fonts/` |
 | Backend URLs and other per-environment settings | `.env` keys prefixed with `GEEKNATIVE_PUBLIC_` |
-| HTTP calls | `logic/src/api/<segment>.rs`, written by `geeknative import-api` from an OpenAPI document. Functions call `sdk::http`. The server address is `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env` |
+| HTTP calls | `core/crates/services/src/api/<segment>.rs`, written by `geeknative import-api` from an OpenAPI document. Functions call `crate::http`. The server address is `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env` |
 | All user-facing text | `contracts/strings/<locale>.json` |
 | Icons (Lucide names, or your own SVGs) | `contracts/icons.json` and `contracts/icons/` |
-| Product state (`<Name>State`, `<Name>Action`, `<Name>Effect`, `<name>_load`, `<name>_reduce`) and other shared rules | `logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs` |
+| Product state (`<Name>State`, `<Name>Action`, `<Name>Effect`, `<name>_load`, `<name>_reduce`) and other shared rules | `core/crates/modules/<name>`, re-exported with `pub use <name>::*` from `core/crates/app/src/lib.rs` |
 
 `make gen` compiles them into Swift, Kotlin, Android resources, TypeScript and a Tailwind theme. Generated files are committed and never edited by hand, and `make check` fails if they're out of date or were produced by a different logic SDK than this CLI. See the [contracts reference](/docs/reference/contracts/).
 
@@ -45,7 +45,7 @@ A feature called `notes` is `NotesScreen`, `NotesViewModel` and `NotesRepository
 Every change follows the same steps, from AGENTS.md:
 
 1. **Update the source of truth**: the spec, DESIGN.md, PRODUCT.md or a contract.
-2. **Regenerate** with `make gen` if contracts or `logic/src/` changed.
+2. **Regenerate** with `make gen` if contracts or `core/` changed.
 3. **Implement on each platform**, reading `apps/<platform>/AGENTS.md` first. Agents with sub-agents give each platform its own; only the lead edits `spec/`, `contracts/`, PRODUCT.md and DESIGN.md.
 4. **Compile while editing** with `make build-<platform>` or `make run-<platform>`. `make build` compiles every app at the same time and skips tests.
 5. **Finish with `make check` once**, after the last edit. That runs the tests and the lint.

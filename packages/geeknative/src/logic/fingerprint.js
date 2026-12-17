@@ -57,7 +57,11 @@ export function logicInputFiles(root) {
   for (const rel of [LOGIC_WORKSPACE_CARGO, LOGIC_CARGO, LOGIC_LOCK, LOGIC_PLATFORM_CARGO, LOGIC_SERVICES_CARGO]) {
     if (existsSync(path.join(root, rel))) files.push(rel)
   }
-  for (const src of [path.join(root, LOGIC_CRATE, 'src'), path.join(root, LOGIC_DIR, 'crates', 'modules')]) {
+  for (const src of [
+    path.join(root, LOGIC_CRATE, 'src'),
+    path.join(root, LOGIC_DIR, 'crates', 'modules'),
+    path.join(root, LOGIC_DIR, 'crates', 'services', 'src'),
+  ]) {
     if (!existsSync(src)) continue
     for (const file of walkFiles(src)) {
       const rel = path.relative(root, file).split(path.sep).join('/')

@@ -47,6 +47,7 @@ pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Re
         services_dir.join("src").join("lib.rs"),
         sdk_rs(sdk.version, sdk.sdk_core.is_some()),
     )?;
+    append_api_module(&services_dir)?;
     let _ = fs::remove_file(logic_dir.join("src").join("sdk.rs"));
     let _ = fs::remove_file(logic_dir.join("src").join("glue.rs"));
     let _ = fs::remove_file(logic_dir.join("uniffi.toml"));
@@ -66,6 +67,24 @@ pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Re
         &fs::read_to_string(logic_dir.join("src").join("lib.rs"))?,
         logic_dir,
     )?;
+    Ok(())
+}
+
+fn append_api_module(services_dir: &Path) -> anyhow::Result<()> {
+    let api = services_dir.join("src").join("api").join("mod.rs");
+    if !api.exists() {
+        return Ok(());
+    }
+    let lib = services_dir.join("src").join("lib.rs");
+    let mut text = fs::read_to_string(&lib)?;
+    if text.contains("pub mod api;") {
+        return Ok(());
+    }
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str("pub mod api;\n");
+    fs::write(lib, text)?;
     Ok(())
 }
 
@@ -173,13 +192,7 @@ fn stamp_manifest(source: &str, sdk: &SdkStamp<'_>) -> anyhow::Result<String> {
         "serde_json",
         &format!("serde_json = \"{}\"", sdk.serde_json),
     );
-    if let Some(version) = sdk.sdk_core {
-        next = upsert_dep(
-            &next,
-            "[dependencies]",
-            "geeknative-sdk-core",
-            &cargo_dep("geeknative-sdk-core", version, sdk.sdk_core_path),
-        );
+    if sdk.sdk_core.is_some() {
         for (name, crate_version) in sdk.crates {
             let path = sdk
                 .crate_paths
@@ -1399,7 +1412,7 @@ mod tests {
         with_sdk.sdk_core = Some("0.1.0");
         with_sdk.crates = &crates;
         let stamped = stamp_manifest(APP, &with_sdk).unwrap();
-        assert!(stamped.contains("geeknative-sdk-core = \"0.1.0\""));
+        assert!(!stamped.contains("geeknative-sdk-core"));
         assert!(stamped.contains("geeknative-location = \"0.1.0\""));
         assert!(!stamped.contains(".geeknative/sdks/"));
         assert_eq!(stamp_manifest(&stamped, &with_sdk).unwrap(), stamped);
@@ -1412,9 +1425,7 @@ mod tests {
         with_sdk.sdk_core_path = Some("../geeknative/logic/sdk-core");
         with_sdk.crate_paths = &paths;
         let linked = stamp_manifest(APP, &with_sdk).unwrap();
-        assert!(linked.contains(
-            "geeknative-sdk-core = { version = \"0.1.0\", path = \"../geeknative/logic/sdk-core\" }"
-        ));
+        assert!(!linked.contains("geeknative-sdk-core"));
         assert!(linked.contains(
             "geeknative-location = { version = \"0.1.0\", path = \"../geeknative-location\" }"
         ));

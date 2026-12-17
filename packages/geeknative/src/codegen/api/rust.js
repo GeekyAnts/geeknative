@@ -162,7 +162,7 @@ function rustFn(op) {
   /** @type {string[]} */
   const enums = []
   /** @type {string[]} */
-  const chain = [`crate::sdk::http::${op.method.toLowerCase()}(${JSON.stringify(op.path)})`]
+  const chain = [`crate::http::${op.method.toLowerCase()}(${JSON.stringify(op.path)})`]
   for (const param of op.pathParams) {
     const enumName = `${pascal(op.id)}${pascal(param.name)}`
     enums.push(enumDecl(param.type, enumName))
@@ -193,7 +193,7 @@ function rustFn(op) {
   const finish = op.response.kind === 'void' ? '.send_empty()' : `.send_json::<${response}>()`
   chain.push(`        ${finish}`)
   return `${enums.filter(Boolean).join('')}/// \`${op.method.toUpperCase()} ${op.path}\`
-pub async fn ${fnName}(${args.join(', ')}) -> Result<${response}, crate::sdk::SdkError> {
+pub async fn ${fnName}(${args.join(', ')}) -> Result<${response}, crate::SdkError> {
     ${chain.join('\n')}
         .await
 }`

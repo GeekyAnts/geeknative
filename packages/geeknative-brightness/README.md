@@ -8,7 +8,7 @@ Install it from an app with `"logic": "shared"`:
 npx geeknative add-package geeknative-brightness
 ```
 
-From `logic/src/`:
+From a feature crate:
 
 ```rust
 let level = geeknative_brightness::get_brightness().await?;

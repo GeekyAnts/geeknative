@@ -8,7 +8,7 @@ Install it from an app with `"logic": "shared"`:
 npx geeknative add-package geeknative-haptic
 ```
 
-From `logic/src/`:
+From a feature crate:
 
 ```rust
 geeknative_haptic::impact(geeknative_haptic::ImpactStyle::Medium).await?;

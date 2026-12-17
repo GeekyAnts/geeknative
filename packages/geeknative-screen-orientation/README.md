@@ -8,7 +8,7 @@ Install it from an app with `"logic": "shared"`:
 npx geeknative add-package geeknative-screen-orientation
 ```
 
-From `logic/src/`:
+From a feature crate:
 
 ```rust
 geeknative_screen_orientation::get_orientation().await?;

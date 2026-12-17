@@ -164,7 +164,7 @@ test('rewriteRootDoc keeps an iOS and web project off Android', () => {
 
 test('native logic drops the shared Rust instructions', () => {
   const agents = rewriteRootDoc('AGENTS.md', readFileSync(path.join(TEMPLATE, 'AGENTS.md'), 'utf8'), ['ios', 'android', 'web'], 'native')
-  assert.match(agents, /Do not add `logic\/`/)
+  assert.match(agents, /Do not add `core\/`/)
   assert.doesNotMatch(agents, /<!-- shared-logic:begin -->/)
   assert.doesNotMatch(agents, /playbooks\/logic\.md/)
   assert.doesNotMatch(agents, /make packages/)
