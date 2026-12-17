@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { ANDROID_ABIS } from './build.js'
-import { IOS_LIBS, LOGIC_CARGO, LOGIC_CRATE, LOGIC_GLUE, LOGIC_LOCK, LOGIC_PLATFORM_CARGO, LOGIC_PLATFORM_RS, LOGIC_SDK, LOGIC_SERVICES_CARGO, LOGIC_SERVICES_RS, LOGIC_WORKSPACE_CARGO, androidLib } from './layout.js'
+import { IOS_LIBS, LOGIC_CARGO, LOGIC_CRATE, LOGIC_DIR, LOGIC_GLUE, LOGIC_LOCK, LOGIC_PLATFORM_CARGO, LOGIC_PLATFORM_RS, LOGIC_SDK, LOGIC_SERVICES_CARGO, LOGIC_SERVICES_RS, LOGIC_WORKSPACE_CARGO, androidLib } from './layout.js'
 
 /** Gitignored record of the last successful shared-logic gen. */
 export const FINGERPRINT_FILE = '.geeknative/logic-fingerprint.json'
@@ -57,8 +57,8 @@ export function logicInputFiles(root) {
   for (const rel of [LOGIC_WORKSPACE_CARGO, LOGIC_CARGO, LOGIC_LOCK, LOGIC_PLATFORM_CARGO, LOGIC_SERVICES_CARGO]) {
     if (existsSync(path.join(root, rel))) files.push(rel)
   }
-  const src = path.join(root, LOGIC_CRATE, 'src')
-  if (existsSync(src)) {
+  for (const src of [path.join(root, LOGIC_CRATE, 'src'), path.join(root, LOGIC_DIR, 'crates', 'modules')]) {
+    if (!existsSync(src)) continue
     for (const file of walkFiles(src)) {
       const rel = path.relative(root, file).split(path.sep).join('/')
       if (rel === LOGIC_GLUE || rel === LOGIC_SDK || rel === LOGIC_PLATFORM_RS || rel === LOGIC_SERVICES_RS) continue

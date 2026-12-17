@@ -1,4 +1,4 @@
-//! Settings. Re-exported from the crate root so `make gen` can see it.
+//! Settings. The app crate re-exports this crate so `make gen` can see it.
 
 /// The appearance choice. Stored ids are `system`, `light`, and `dark`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
