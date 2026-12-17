@@ -510,6 +510,7 @@ export function buildProjectTree(config: CreateConfig): ProjectTreeNode {
   }
 
   const rootChildren: ProjectTreeNode[] = [
+    { id: ".env", name: ".env", kind: "file", detail: "Public values and secrets" },
     {
       id: "apps",
       name: "apps/",
@@ -556,7 +557,6 @@ export function buildProjectTree(config: CreateConfig): ProjectTreeNode {
         { id: "contracts/tokens.json", name: "tokens.json", kind: "file", detail: "Colors, type, spacing" },
         { id: "contracts/strings", name: "strings/en.json", kind: "file", detail: "User-facing copy" },
         { id: "contracts/icons.json", name: "icons.json", kind: "file", detail: "Lucide icons" },
-        { id: "contracts/config.json", name: "config.json", kind: "file", detail: "Environments and secrets" },
       ],
     },
     {

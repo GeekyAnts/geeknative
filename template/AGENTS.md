@@ -50,8 +50,7 @@ Before changing anything, decide what kind of request it is. State it as the fir
 | Decisions and assumptions, dated | spec/decisions.md |
 | App name, ID, version, locale, consistency, icons, platform settings, which apps this project maintains, whether product state is shared Rust or per app, and installed capability packages | contracts/app.json |
 | Installed capability package coordinates | contracts/packages.json |
-| Backend URLs, feature flags and other per-environment settings | contracts/config.json |
-| Secret keys (names only; values live in .env and are never committed) | contracts/config.json `secrets` |
+| Public settings and secrets | `.env` at the project root. `GEEKNATIVE_PUBLIC_<NAME>__<environment>` is public. Every other key is a secret. |
 | Notifications (inbox, device preference, Firebase push installs) | `NotificationsRepository` and `InstallRegistry` / `installs.ts` in each app, plus `admin/` and `scripts/notify.mjs`. See .geeknative/playbooks/notifications.md |
 | Colors, spacing, radii, icon sizes and type | contracts/tokens.json |
 | The typeface, one for every app in this project | contracts/tokens.json `font`, with the files in contracts/fonts (`make font FAMILY=...`) |
@@ -88,7 +87,7 @@ Before changing anything, decide what kind of request it is. State it as the fir
 - **Shared Rust.** When `logic` is `shared`, read `.geeknative/playbooks/logic.md` before writing `logic/src/<name>_logic.rs`. Re-export it from `logic/src/lib.rs`, then run `make gen`. Do not edit `glue.rs`, `Logic.swift`, `Logic.kt`, or `apps/web/src/generated/logic/`.
 - **Use a package before writing device code.** When `logic` is `shared` and a feature needs a device API, run `geeknative packages` (or `make packages`). If a row matches, run `geeknative add-package <crate>` and call it from `logic/src/`. Do not call the platform API for a job a package already does. `add-package` links npm, Swift Package Manager, and Gradle. Do not edit `project.pbxproj`, `app/build.gradle.kts`, or `apps/web/package.json` for a package.
 <!-- shared-logic:end -->
-- **No backend yet.** Features read and write through a repository interface with local implementations (UserDefaults, DataStore, localStorage, in-memory, on-disk JSON). When a backend arrives, only the repositories change. Put the server address in `contracts/config.json` as `apiBaseUrl`, one absolute URL per environment. When `logic` is `shared` and the user drops an OpenAPI 3.1 document, run `geeknative import-api <file>` (or `make import-api SPEC=<file>`). A `native` project does not call `import-api`. That writes `logic/src/api/<segment>.rs`, one module per first path segment, with a `pub async fn` per operation calling `sdk::http`, and adds `pub mod api;` to `logic/src/lib.rs`. Do not write those HTTP functions by hand. Then run `make gen`. Call the generated function from a repository only after `apiBaseUrl` is set. Do not add `contracts/api/`.
+- **No backend yet.** Features read and write through a repository interface with local implementations (UserDefaults, DataStore, localStorage, in-memory, on-disk JSON). When a backend arrives, only the repositories change. Put the server address in `.env` as `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>`, one absolute URL per environment. When `logic` is `shared` and the user drops an OpenAPI 3.1 document, run `geeknative import-api <file>` (or `make import-api SPEC=<file>`). A `native` project does not call `import-api`. That writes `logic/src/api/<segment>.rs`, one module per first path segment, with a `pub async fn` per operation calling `sdk::http`, and adds `pub mod api;` to `logic/src/lib.rs`. Do not write those HTTP functions by hand. Then run `make gen`. Call the generated function from a repository only after `apiBaseUrl` is set. Do not add `contracts/api/`.
 ## 6. Ask or assume
 
 Ask only when a wrong guess is expensive to undo: the data model, the navigation structure, deleting features or data, or anything irreversible. Otherwise pick the conventional option, note it under "Assumptions" in the spec (and in spec/decisions.md if it affects more than one feature), and mention it in your report.
@@ -125,7 +124,7 @@ Ask only when a wrong guess is expensive to undo: the data model, the navigation
 
 **Working from outside this folder.** Claude Code loads this project's hooks and platform agents (.claude/) only when the session starts in this folder. If yours started elsewhere (a parent folder, another repo), they aren't active: run `make gen` yourself after every contract edit, brief general-purpose agents with the platform's AGENTS.md, and rely on `make check`, which enforces the same rules as the hooks. Better: start the session in this folder.
 
-Add `ENV=staging` (or another environment from contracts/config.json) to `make build*`, `make check*` and `make run-*` to build that environment instead of the default.
+Add `ENV=staging` (or another environment from `.env`) to `make build*`, `make check*` and `make run-*` to build that environment instead of the default.
 <!-- geeknative:end -->
 
 ## Project rules

@@ -18,7 +18,7 @@ A dated log of product and technical decisions, and of assumptions made along th
 - The product is Minutely: groceries and essentials delivered in about 10 minutes (PRODUCT.md). Version one is the core loop: browse or search, add to cart, place an order.
 - Navigation is one stack rooted at Home, not tabs (spec/navigation.md). Sessions are short and linear; tabs can come with order history and accounts.
 - No backend yet. The catalog is bundled in each app's `LocalCatalogRepository`, with identical data from spec/features/catalog.md. The cart (`cart.items`) and orders (`orders.history`) are stored on the device as JSON with the same shape on every platform.
-- The delivery time, free-delivery threshold and delivery fee are values in contracts/config.json (10 minutes, ₹199, ₹25), so a backend or an environment can change them without code changes.
+- The delivery time, free-delivery threshold and delivery fee are public values in `.env` (10 minutes, ₹199, ₹25), so a backend or an environment can change them without code changes.
 - Product artwork is emoji on category tints, so the app needs no image hosting. Product names, units and emoji are catalog data, not copy, so they aren't in contracts/strings.
 - Prices are whole rupees. The address is fixed copy and payment is on delivery, so placing an order needs no form.
 - The typeface is Plus Jakarta Sans (`make font`), replacing Inter.
