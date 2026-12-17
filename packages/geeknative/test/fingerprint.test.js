@@ -94,6 +94,32 @@ test('a missing slice merges into the fingerprint and a stale library is rebuilt
   assert.ok(both.binaries.includes(wasmRel))
 })
 
+test('a passed cargo test is remembered for the input hash', () => {
+  const root = fixture()
+  const inputs = hashLogicInputs(root, [], { version: '0.1.0' })
+  const sources = [{ path: 'logic/src/glue.rs', content: '// generated\n' }]
+  const wasmRel = 'apps/web/src/generated/logic/logic_bg.wasm'
+  mkdirSync(path.join(root, 'apps', 'web', 'src', 'generated', 'logic'), { recursive: true })
+  writeFileSync(path.join(root, wasmRel), Buffer.from([1, 2, 3]))
+  saveFingerprint(root, inputs, scope, sources, [wasmRel], { tested: true })
+
+  const passed = loadFreshOutputs(root, inputs, scope)
+  assert.ok(passed)
+  assert.equal(passed.tested, inputs)
+
+  saveFingerprint(root, inputs, scope, sources, [wasmRel], { merge: true })
+  const kept = loadFreshOutputs(root, inputs, scope)
+  assert.ok(kept)
+  assert.equal(kept.tested, inputs)
+
+  writeFileSync(path.join(root, 'logic', 'src', 'lib.rs'), 'pub fn goodbye() {}\n')
+  const changed = hashLogicInputs(root, [], { version: '0.1.0' })
+  saveFingerprint(root, changed, scope, sources, [wasmRel])
+  const fresh = loadFreshOutputs(root, changed, scope)
+  assert.ok(fresh)
+  assert.equal(fresh.tested, null)
+})
+
 test('copyIfChanged leaves an identical file untouched', () => {
   const root = tempDir()
   const from = path.join(root, 'from.bin')

@@ -27,6 +27,7 @@ import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.j
  *   inputs: string | null,
  *   skipped: boolean,
  *   merge: boolean,
+ *   tested: boolean,
  *   scope: import('./fingerprint.js').LogicScope | null,
  * }}
  */
@@ -89,8 +90,8 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   }
   const cached = loadFreshOutputs(root, inputs, scope)
   if (cached) {
-    // make check still runs the crate tests. make gen and make run do not.
-    if (check) timer.time('test', () => runCargo(root, ['test']))
+    // make check runs the crate tests until this input hash has passed. make gen and make run do not.
+    const ranTests = runLogicTests(root, check, cached.tested, inputs, timer)
     const partial = cached.missing.ios.length > 0 || cached.missing.android.length > 0
     if (!partial) {
       if (!check) timer.phases.push({ name: 'up to date', ms: 0 })
@@ -102,6 +103,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
         inputs,
         skipped: true,
         merge: false,
+        tested: ranTests,
         scope,
       }
     }
@@ -121,6 +123,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       inputs,
       skipped: false,
       merge: true,
+      tested: ranTests,
       scope,
     }
   }
@@ -151,9 +154,10 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     let sources = []
     /** @type {string[]} */
     const binaries = []
+    let ranTests = false
     try {
       withTargetLock(targetDir(root), () => {
-        if (check) timer.time('test', () => runCargo(root, ['test']))
+        ranTests = runLogicTests(root, check, null, inputs, timer)
         timer.time('host', () => runCargo(root, ['build', '--lib']))
         const mobile = includeIos || includeAndroid
           ? mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos, timer })
@@ -179,10 +183,25 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       ...(includeWeb || !projectPlatforms.includes('web') ? [] : existingWebGlue(root)),
       ...existingNativeLibs(root, projectPlatforms),
     ]
-    return { sources, binaries, kept, timings: timer.phases, inputs, skipped: false, merge: false, scope }
+    return { sources, binaries, kept, timings: timer.phases, inputs, skipped: false, merge: false, tested: ranTests, scope }
   } finally {
     removeProjectTarget(root)
   }
+}
+
+/**
+ * Runs `cargo test` when this check has not already passed for the input hash.
+ * @param {string} root
+ * @param {boolean} check
+ * @param {string | null} already
+ * @param {string} inputs
+ * @param {import('../lib/timing.js').PhaseTimer} timer
+ * @returns {boolean} true when the tests ran and passed
+ */
+function runLogicTests(root, check, already, inputs, timer) {
+  if (!check || already === inputs) return false
+  timer.time('test', () => runCargo(root, ['test']))
+  return true
 }
 
 /**
@@ -228,7 +247,7 @@ function retireGeneratedApi(root) {
 }
 
 function emptyLogic() {
-  return { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, merge: false, scope: null }
+  return { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, merge: false, tested: false, scope: null }
 }
 
 /**

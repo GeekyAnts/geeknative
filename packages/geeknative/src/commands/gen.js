@@ -93,8 +93,11 @@ export function gen(root, { check = false, quiet = false, platforms = [], active
   } else {
     log.ok('gen', libraries ? `${fileSummary}, ${libraries}` : fileSummary)
   }
-  if (logic.inputs && logic.scope && !logic.skipped) {
-    saveFingerprint(root, logic.inputs, logic.scope, logic.sources, logic.binaries, { merge: logic.merge })
+  if (logic.inputs && logic.scope && (!logic.skipped || logic.tested)) {
+    saveFingerprint(root, logic.inputs, logic.scope, logic.sources, logic.binaries, {
+      merge: logic.merge || logic.skipped,
+      tested: logic.tested,
+    })
   }
   return { changed, removed: check ? [] : removed, timings: logic.timings }
 }
