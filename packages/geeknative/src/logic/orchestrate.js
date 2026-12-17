@@ -4,7 +4,7 @@ import path from 'node:path'
 import { readApp } from '../codegen/app.js'
 import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
-import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo } from './build.js'
+import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
 import { prepareGlue, readLogicSdk, sdkManifest } from './sdk.js'
@@ -72,17 +72,19 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     /** @type {string[]} */
     const binaries = []
     try {
-      runCargo(root, ['test'])
-      runCargo(root, ['build', '--lib'])
-      sources = [...bridge, ...mobileBindings(root, hostLibrary(root)), ...viewModels]
-      if (includeWeb) {
-        const web = webBindings(root)
-        sources.push(...web.sources)
-        binaries.push(...web.binaries)
-      }
-      for (const platform of platforms) {
-        if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
-      }
+      withTargetLock(targetDir(root), () => {
+        runCargo(root, ['test'])
+        runCargo(root, ['build', '--lib'])
+        sources = [...bridge, ...mobileBindings(root, hostLibrary(root)), ...viewModels]
+        if (includeWeb) {
+          const web = webBindings(root)
+          sources.push(...web.sources)
+          binaries.push(...web.binaries)
+        }
+        for (const platform of platforms) {
+          if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
+        }
+      })
     } finally {
       if (previous) {
         for (const [file, bytes] of previous) {
