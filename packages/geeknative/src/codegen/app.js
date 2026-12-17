@@ -737,6 +737,7 @@ APP_ORIENTATIONS_IPAD = ${orientations.ipad}
   }
   if (app.web.manifest) outputs.push({ path: WEB_MANIFEST, content: webManifest(app, source) })
   outputs.push(...splashOutputs(app, root, source))
+  outputs.push(...sdkRegistryOutputs(nativeModules, source))
   return outputs
 }
 
@@ -973,7 +974,6 @@ function splashOutputs(app, root, source) {
 </resources>
 `,
     },
-    ...sdkRegistryOutputs(nativeModules, source),
   ]
 }
 
