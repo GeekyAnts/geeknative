@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { ANDROID_ABIS } from './build.js'
-import { IOS_LIBS, LOGIC_CARGO, LOGIC_CRATE, LOGIC_DIR, LOGIC_GLUE, LOGIC_LOCK, LOGIC_PLATFORM_CARGO, LOGIC_PLATFORM_RS, LOGIC_SDK, LOGIC_SERVICES_CARGO, LOGIC_SERVICES_RS, LOGIC_WORKSPACE_CARGO, androidLib } from './layout.js'
+import { IOS_LIBS, LOGIC_CARGO, LOGIC_CRATE, LOGIC_DIR, LOGIC_LOCK, LOGIC_PLATFORM_CARGO, LOGIC_PLATFORM_RS, LOGIC_SERVICES_CARGO, LOGIC_SERVICES_RS, LOGIC_WORKSPACE_CARGO, androidLib } from './layout.js'
 
 /** Gitignored record of the last successful shared-logic gen. */
 export const FINGERPRINT_FILE = '.geeknative/logic-fingerprint.json'
@@ -61,7 +61,8 @@ export function logicInputFiles(root) {
     if (!existsSync(src)) continue
     for (const file of walkFiles(src)) {
       const rel = path.relative(root, file).split(path.sep).join('/')
-      if (rel === LOGIC_GLUE || rel === LOGIC_SDK || rel === LOGIC_PLATFORM_RS || rel === LOGIC_SERVICES_RS) continue
+      const base = path.basename(rel)
+      if (base === 'glue.rs' || base === 'sdk.rs' || rel === LOGIC_PLATFORM_RS || rel === LOGIC_SERVICES_RS) continue
       files.push(rel)
     }
   }

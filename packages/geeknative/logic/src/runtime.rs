@@ -672,27 +672,27 @@ impl std::fmt::Display for SdkError {
 }
 
 impl SdkError {
-    fn into_logic(self) -> crate::sdk::SdkError {
+    fn into_logic(self) -> app::sdk::SdkError {
         match self {
-            Self::NotConfigured { detail } => crate::sdk::SdkError::NotConfigured { detail },
-            Self::BadUrl { url } => crate::sdk::SdkError::BadUrl { url },
-            Self::Transport { reason } => crate::sdk::SdkError::Transport { reason },
-            Self::HttpStatus { status, body } => crate::sdk::SdkError::HttpStatus { status, body },
-            Self::Json { reason } => crate::sdk::SdkError::Json { reason },
-            Self::Storage { reason } => crate::sdk::SdkError::Storage { reason },
-            Self::Plugin { sdk, code, reason } => crate::sdk::SdkError::Plugin { sdk, code, reason },
+            Self::NotConfigured { detail } => app::sdk::SdkError::NotConfigured { detail },
+            Self::BadUrl { url } => app::sdk::SdkError::BadUrl { url },
+            Self::Transport { reason } => app::sdk::SdkError::Transport { reason },
+            Self::HttpStatus { status, body } => app::sdk::SdkError::HttpStatus { status, body },
+            Self::Json { reason } => app::sdk::SdkError::Json { reason },
+            Self::Storage { reason } => app::sdk::SdkError::Storage { reason },
+            Self::Plugin { sdk, code, reason } => app::sdk::SdkError::Plugin { sdk, code, reason },
         }
     }
 
-    fn from_logic(value: crate::sdk::SdkError) -> Self {
+    fn from_logic(value: app::sdk::SdkError) -> Self {
         match value {
-            crate::sdk::SdkError::NotConfigured { detail } => Self::NotConfigured { detail },
-            crate::sdk::SdkError::BadUrl { url } => Self::BadUrl { url },
-            crate::sdk::SdkError::Transport { reason } => Self::Transport { reason },
-            crate::sdk::SdkError::HttpStatus { status, body } => Self::HttpStatus { status, body },
-            crate::sdk::SdkError::Json { reason } => Self::Json { reason },
-            crate::sdk::SdkError::Storage { reason } => Self::Storage { reason },
-            crate::sdk::SdkError::Plugin { sdk, code, reason } => Self::Plugin { sdk, code, reason },
+            app::sdk::SdkError::NotConfigured { detail } => Self::NotConfigured { detail },
+            app::sdk::SdkError::BadUrl { url } => Self::BadUrl { url },
+            app::sdk::SdkError::Transport { reason } => Self::Transport { reason },
+            app::sdk::SdkError::HttpStatus { status, body } => Self::HttpStatus { status, body },
+            app::sdk::SdkError::Json { reason } => Self::Json { reason },
+            app::sdk::SdkError::Storage { reason } => Self::Storage { reason },
+            app::sdk::SdkError::Plugin { sdk, code, reason } => Self::Plugin { sdk, code, reason },
         }
     }
 }
@@ -764,11 +764,11 @@ struct UniffiHttpAdapter {
     inner: std::sync::Arc<dyn PlatformHttp>,
 }
 
-impl crate::sdk::HostHttp for UniffiHttpAdapter {
+impl app::sdk::HostHttp for UniffiHttpAdapter {
     fn execute(
         &self,
-        request: crate::sdk::RawHttpRequest,
-    ) -> crate::sdk::BoxFuture<'_, Result<crate::sdk::RawHttpResponse, String>> {
+        request: app::sdk::RawHttpRequest,
+    ) -> app::sdk::BoxFuture<'_, Result<app::sdk::RawHttpResponse, String>> {
         let req = LogicHttpRequest {
             method: request.method,
             url: request.url,
@@ -784,12 +784,12 @@ impl crate::sdk::HostHttp for UniffiHttpAdapter {
         };
         Box::pin(async move {
             let res = self.inner.send(req).await.map_err(|err| err.to_string())?;
-            Ok(crate::sdk::RawHttpResponse {
+            Ok(app::sdk::RawHttpResponse {
                 status: res.status,
                 headers: res
                     .headers
                     .into_iter()
-                    .map(|h| crate::sdk::HttpHeader {
+                    .map(|h| app::sdk::HttpHeader {
                         name: h.name,
                         value: h.value,
                     })
@@ -804,12 +804,12 @@ struct UniffiStorageAdapter {
     inner: std::sync::Arc<dyn PlatformStorage>,
 }
 
-impl crate::sdk::HostStorage for UniffiStorageAdapter {
-    fn get(&self, key: String) -> crate::sdk::BoxFuture<'_, Result<Option<String>, String>> {
+impl app::sdk::HostStorage for UniffiStorageAdapter {
+    fn get(&self, key: String) -> app::sdk::BoxFuture<'_, Result<Option<String>, String>> {
         Box::pin(async move { self.inner.get(key).await.map_err(|err| err.to_string()) })
     }
 
-    fn set(&self, key: String, value: String) -> crate::sdk::BoxFuture<'_, Result<(), String>> {
+    fn set(&self, key: String, value: String) -> app::sdk::BoxFuture<'_, Result<(), String>> {
         Box::pin(async move {
             self.inner
                 .set(key, value)
@@ -818,11 +818,11 @@ impl crate::sdk::HostStorage for UniffiStorageAdapter {
         })
     }
 
-    fn remove(&self, key: String) -> crate::sdk::BoxFuture<'_, Result<(), String>> {
+    fn remove(&self, key: String) -> app::sdk::BoxFuture<'_, Result<(), String>> {
         Box::pin(async move { self.inner.remove(key).await.map_err(|err| err.to_string()) })
     }
 
-    fn clear(&self) -> crate::sdk::BoxFuture<'_, Result<(), String>> {
+    fn clear(&self) -> app::sdk::BoxFuture<'_, Result<(), String>> {
         Box::pin(async move { self.inner.clear().await.map_err(|err| err.to_string()) })
     }
 }
@@ -831,13 +831,13 @@ struct UniffiPluginAdapter {
     inner: std::sync::Arc<dyn PlatformPlugin>,
 }
 
-impl crate::sdk::HostPlugin for UniffiPluginAdapter {
+impl app::sdk::HostPlugin for UniffiPluginAdapter {
     fn invoke(
         &self,
         sdk: String,
         method: String,
         payload_json: String,
-    ) -> crate::sdk::BoxFuture<'_, Result<String, String>> {
+    ) -> app::sdk::BoxFuture<'_, Result<String, String>> {
         Box::pin(async move {
             self.inner
                 .invoke(sdk, method, payload_json)
@@ -853,17 +853,17 @@ pub fn configure_logic_sdk(
     http: Option<std::sync::Arc<dyn PlatformHttp>>,
     storage: Option<std::sync::Arc<dyn PlatformStorage>>,
 ) {
-    crate::sdk::install_runtime(
-        crate::sdk::SdkConfig {
+    app::sdk::install_runtime(
+        app::sdk::SdkConfig {
             environment: config.environment,
             api_base_url: config.api_base_url,
             ws_url: config.ws_url,
             realtime_enabled: config.realtime_enabled,
         },
-        http.map(|inner| -> std::sync::Arc<dyn crate::sdk::HostHttp> {
+        http.map(|inner| -> std::sync::Arc<dyn app::sdk::HostHttp> {
             std::sync::Arc::new(UniffiHttpAdapter { inner })
         }),
-        storage.map(|inner| -> std::sync::Arc<dyn crate::sdk::HostStorage> {
+        storage.map(|inner| -> std::sync::Arc<dyn app::sdk::HostStorage> {
             std::sync::Arc::new(UniffiStorageAdapter { inner })
         }),
     );
@@ -871,8 +871,8 @@ pub fn configure_logic_sdk(
 
 #[uniffi::export]
 pub fn configure_logic_plugins(plugin: Option<std::sync::Arc<dyn PlatformPlugin>>) {
-    crate::sdk::plugin::install_plugin_host(
-        plugin.map(|inner| -> std::sync::Arc<dyn crate::sdk::HostPlugin> {
+    app::sdk::plugin::install_plugin_host(
+        plugin.map(|inner| -> std::sync::Arc<dyn app::sdk::HostPlugin> {
             std::sync::Arc::new(UniffiPluginAdapter { inner })
         }),
     );
@@ -880,17 +880,17 @@ pub fn configure_logic_plugins(plugin: Option<std::sync::Arc<dyn PlatformPlugin>
 
 #[uniffi::export]
 pub fn set_logic_auth_token(token: Option<String>) {
-    crate::sdk::config::set_auth_token(token);
+    app::sdk::config::set_auth_token(token);
 }
 
 #[uniffi::export]
 pub fn realtime_handle(event_json: String, now_ms: i64) -> String {
-    crate::sdk::ws::handle_json(&event_json, now_ms.max(0) as u64)
+    app::sdk::ws::handle_json(&event_json, now_ms.max(0) as u64)
 }
 
 #[uniffi::export]
 pub fn realtime_take_events() -> String {
-    crate::sdk::ws::take_events_json()
+    app::sdk::ws::take_events_json()
 }
 
 "#
@@ -951,26 +951,26 @@ fn js_err_string(err: JsValue) -> String {
 
 struct WasmHttpAdapter;
 
-impl crate::sdk::HostHttp for WasmHttpAdapter {
+impl app::sdk::HostHttp for WasmHttpAdapter {
     fn execute(
         &self,
-        request: crate::sdk::RawHttpRequest,
-    ) -> crate::sdk::BoxFuture<'_, Result<crate::sdk::RawHttpResponse, String>> {
+        request: app::sdk::RawHttpRequest,
+    ) -> app::sdk::BoxFuture<'_, Result<app::sdk::RawHttpResponse, String>> {
         Box::pin(WasmSendFuture(async move {
             let payload = serde_json::to_string(&request).map_err(|e| e.to_string())?;
             let raw = host_http_send(payload).await.map_err(js_err_string)?;
             let text = raw
                 .as_string()
                 .ok_or_else(|| "hostHttpSend did not return a JSON string".to_string())?;
-            serde_json::from_str::<crate::sdk::RawHttpResponse>(&text).map_err(|e| e.to_string())
+            serde_json::from_str::<app::sdk::RawHttpResponse>(&text).map_err(|e| e.to_string())
         }))
     }
 }
 
 struct WasmStorageAdapter;
 
-impl crate::sdk::HostStorage for WasmStorageAdapter {
-    fn get(&self, key: String) -> crate::sdk::BoxFuture<'_, Result<Option<String>, String>> {
+impl app::sdk::HostStorage for WasmStorageAdapter {
+    fn get(&self, key: String) -> app::sdk::BoxFuture<'_, Result<Option<String>, String>> {
         Box::pin(WasmSendFuture(async move {
             let val = host_storage_get(key).await.map_err(js_err_string)?;
             if val.is_null() || val.is_undefined() {
@@ -981,21 +981,21 @@ impl crate::sdk::HostStorage for WasmStorageAdapter {
         }))
     }
 
-    fn set(&self, key: String, value: String) -> crate::sdk::BoxFuture<'_, Result<(), String>> {
+    fn set(&self, key: String, value: String) -> app::sdk::BoxFuture<'_, Result<(), String>> {
         Box::pin(WasmSendFuture(async move {
             host_storage_set(key, value).await.map_err(js_err_string)?;
             Ok(())
         }))
     }
 
-    fn remove(&self, key: String) -> crate::sdk::BoxFuture<'_, Result<(), String>> {
+    fn remove(&self, key: String) -> app::sdk::BoxFuture<'_, Result<(), String>> {
         Box::pin(WasmSendFuture(async move {
             host_storage_remove(key).await.map_err(js_err_string)?;
             Ok(())
         }))
     }
 
-    fn clear(&self) -> crate::sdk::BoxFuture<'_, Result<(), String>> {
+    fn clear(&self) -> app::sdk::BoxFuture<'_, Result<(), String>> {
         Box::pin(WasmSendFuture(async move {
             host_storage_clear().await.map_err(js_err_string)?;
             Ok(())
@@ -1005,13 +1005,13 @@ impl crate::sdk::HostStorage for WasmStorageAdapter {
 
 struct WasmPluginAdapter;
 
-impl crate::sdk::HostPlugin for WasmPluginAdapter {
+impl app::sdk::HostPlugin for WasmPluginAdapter {
     fn invoke(
         &self,
         sdk: String,
         method: String,
         payload_json: String,
-    ) -> crate::sdk::BoxFuture<'_, Result<String, String>> {
+    ) -> app::sdk::BoxFuture<'_, Result<String, String>> {
         Box::pin(WasmSendFuture(async move {
             let val = host_plugin_invoke(sdk, method, payload_json)
                 .await
@@ -1051,8 +1051,8 @@ impl LogicSdkConfig {
 
 #[wasm_bindgen(js_name = configureLogicSdk)]
 pub fn configure_logic_sdk(config: LogicSdkConfig) {
-    crate::sdk::install_runtime(
-        crate::sdk::SdkConfig {
+    app::sdk::install_runtime(
+        app::sdk::SdkConfig {
             environment: config.environment,
             api_base_url: config.api_base_url,
             ws_url: config.ws_url,
@@ -1061,22 +1061,22 @@ pub fn configure_logic_sdk(config: LogicSdkConfig) {
         Some(std::sync::Arc::new(WasmHttpAdapter)),
         Some(std::sync::Arc::new(WasmStorageAdapter)),
     );
-    crate::sdk::plugin::install_plugin_host(Some(std::sync::Arc::new(WasmPluginAdapter)));
+    app::sdk::plugin::install_plugin_host(Some(std::sync::Arc::new(WasmPluginAdapter)));
 }
 
 #[wasm_bindgen(js_name = setLogicAuthToken)]
 pub fn set_logic_auth_token(token: Option<String>) {
-    crate::sdk::config::set_auth_token(token);
+    app::sdk::config::set_auth_token(token);
 }
 
 #[wasm_bindgen(js_name = realtimeHandle)]
 pub fn realtime_handle(event_json: String, now_ms: f64) -> String {
-    crate::sdk::ws::handle_json(&event_json, now_ms.max(0.0) as u64)
+    app::sdk::ws::handle_json(&event_json, now_ms.max(0.0) as u64)
 }
 
 #[wasm_bindgen(js_name = realtimeTakeEvents)]
 pub fn realtime_take_events() -> String {
-    crate::sdk::ws::take_events_json()
+    app::sdk::ws::take_events_json()
 }
 
 #[derive(Clone, Debug)]
@@ -1136,28 +1136,28 @@ impl SdkError {
 }
 
 impl SdkError {
-    fn into_logic(self) -> crate::sdk::SdkError {
+    fn into_logic(self) -> app::sdk::SdkError {
         match self.tag.as_str() {
-            "NotConfigured" => crate::sdk::SdkError::NotConfigured {
+            "NotConfigured" => app::sdk::SdkError::NotConfigured {
                 detail: self.detail.unwrap_or_default(),
             },
-            "BadUrl" => crate::sdk::SdkError::BadUrl {
+            "BadUrl" => app::sdk::SdkError::BadUrl {
                 url: self.url.unwrap_or_default(),
             },
-            "Transport" => crate::sdk::SdkError::Transport {
+            "Transport" => app::sdk::SdkError::Transport {
                 reason: self.reason.unwrap_or_default(),
             },
-            "HttpStatus" => crate::sdk::SdkError::HttpStatus {
+            "HttpStatus" => app::sdk::SdkError::HttpStatus {
                 status: self.status.unwrap_or_default(),
                 body: self.body.unwrap_or_default(),
             },
-            "Json" => crate::sdk::SdkError::Json {
+            "Json" => app::sdk::SdkError::Json {
                 reason: self.reason.unwrap_or_default(),
             },
-            "Storage" => crate::sdk::SdkError::Storage {
+            "Storage" => app::sdk::SdkError::Storage {
                 reason: self.reason.unwrap_or_default(),
             },
-            "Plugin" => crate::sdk::SdkError::Plugin {
+            "Plugin" => app::sdk::SdkError::Plugin {
                 sdk: self.sdk.unwrap_or_default(),
                 code: self.code.unwrap_or_default(),
                 reason: self.reason.unwrap_or_default(),
@@ -1166,9 +1166,9 @@ impl SdkError {
         }
     }
 
-    fn from_logic(value: crate::sdk::SdkError) -> Self {
+    fn from_logic(value: app::sdk::SdkError) -> Self {
         match value {
-            crate::sdk::SdkError::NotConfigured { detail } => Self {
+            app::sdk::SdkError::NotConfigured { detail } => Self {
                 tag: "NotConfigured".into(),
                 detail: Some(detail),
                 url: None,
@@ -1178,7 +1178,7 @@ impl SdkError {
                 sdk: None,
                 code: None,
             },
-            crate::sdk::SdkError::BadUrl { url } => Self {
+            app::sdk::SdkError::BadUrl { url } => Self {
                 tag: "BadUrl".into(),
                 detail: None,
                 url: Some(url),
@@ -1188,7 +1188,7 @@ impl SdkError {
                 sdk: None,
                 code: None,
             },
-            crate::sdk::SdkError::Transport { reason } => Self {
+            app::sdk::SdkError::Transport { reason } => Self {
                 tag: "Transport".into(),
                 detail: None,
                 url: None,
@@ -1198,7 +1198,7 @@ impl SdkError {
                 sdk: None,
                 code: None,
             },
-            crate::sdk::SdkError::HttpStatus { status, body } => Self {
+            app::sdk::SdkError::HttpStatus { status, body } => Self {
                 tag: "HttpStatus".into(),
                 detail: None,
                 url: None,
@@ -1208,7 +1208,7 @@ impl SdkError {
                 sdk: None,
                 code: None,
             },
-            crate::sdk::SdkError::Json { reason } => Self {
+            app::sdk::SdkError::Json { reason } => Self {
                 tag: "Json".into(),
                 detail: None,
                 url: None,
@@ -1218,7 +1218,7 @@ impl SdkError {
                 sdk: None,
                 code: None,
             },
-            crate::sdk::SdkError::Storage { reason } => Self {
+            app::sdk::SdkError::Storage { reason } => Self {
                 tag: "Storage".into(),
                 detail: None,
                 url: None,
@@ -1228,7 +1228,7 @@ impl SdkError {
                 sdk: None,
                 code: None,
             },
-            crate::sdk::SdkError::Plugin { sdk, code, reason } => Self {
+            app::sdk::SdkError::Plugin { sdk, code, reason } => Self {
                 tag: "Plugin".into(),
                 detail: None,
                 url: None,

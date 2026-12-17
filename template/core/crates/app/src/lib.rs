@@ -2,7 +2,7 @@
 //!
 //! Each feature lives in `core/crates/modules/<name>`. This file re-exports it
 //! (`pub use <name>::*`). `make gen` exports
-//! the `pub` items that reach this crate root. The crate still builds one
+//! the `pub` items that reach this crate root. `core/bindings` builds the
 //! library for iOS, Android, and web. Shared HTTP, realtime, and capability
 //! calls can also live in a `pub mod <task>;` as a `pub` function or
 //! `pub async fn`.
@@ -22,8 +22,8 @@
 //! or `pub(crate)`. A `pub` item that this file does not re-export stays off
 //! the bridge.
 //!
-//! Run `make gen` after changing Rust in `core/`. It writes `glue.rs`,
-//! `Logic.kt`, `Logic.swift`, the web binding, and each store's view model.
+//! Run `make gen` after changing Rust in `core/`. It writes the UniFFI and wasm
+//! bindings, `Logic.kt`, `Logic.swift`, the web binding, and each store's view model.
 //! Do not edit those files.
 //!
 //! A public function can be sync or `async` and use `bool`, `i32`, `i64`,
@@ -39,9 +39,6 @@
 
 pub use settings::*;
 
-#[cfg(not(target_arch = "wasm32"))]
-uniffi::setup_scaffolding!();
 pub mod sdk {
     pub use services::*;
 }
-mod glue;

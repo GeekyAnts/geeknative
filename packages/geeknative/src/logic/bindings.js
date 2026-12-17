@@ -67,7 +67,7 @@ export function webBindings(root, timer) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'geeknative-wasm-'))
   try {
     const bin = timePhase(timer, 'wasm-bindgen-cli', () => wasmBindgenBin())
-    const result = timePhase(timer, 'wasm-bindgen', () => spawnSync(bin, [wasm, '--out-dir', dir, '--target', 'bundler'], {
+    const result = timePhase(timer, 'wasm-bindgen', () => spawnSync(bin, [wasm, '--out-dir', dir, '--out-name', 'logic', '--target', 'bundler'], {
       cwd: path.join(root, LOGIC_DIR),
       env: cargoEnv(),
       encoding: 'utf8',

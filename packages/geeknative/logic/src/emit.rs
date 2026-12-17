@@ -27,8 +27,8 @@ pub struct SdkStamp<'a> {
     pub crate_paths: &'a [(&'a str, &'a str)],
 }
 
-/// Writes the platform and services crates, then `glue.rs` and `uniffi.toml` in the app crate.
-/// `logic_dir` is `core/crates/app`.
+/// Writes platform, services, and the UniFFI and wasm binding crates.
+/// `logic_dir` is `core/crates/app`. The cdylib stays named `logic`.
 pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
     let workspace = logic_dir
         .parent()
@@ -36,21 +36,32 @@ pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Re
         .ok_or_else(|| anyhow::anyhow!("logic crate must live at core/crates/app"))?;
     let platform_dir = workspace.join("crates").join("platform");
     let services_dir = workspace.join("crates").join("services");
+    let ffi_dir = workspace.join("bindings").join("ffi");
+    let wasm_dir = workspace.join("bindings").join("wasm");
     fs::create_dir_all(platform_dir.join("src"))?;
     fs::create_dir_all(services_dir.join("src"))?;
+    fs::create_dir_all(ffi_dir.join("src"))?;
+    fs::create_dir_all(wasm_dir.join("src"))?;
     fs::write(platform_dir.join("src").join("lib.rs"), platform_rs(sdk.version))?;
     fs::write(
         services_dir.join("src").join("lib.rs"),
         sdk_rs(sdk.version, sdk.sdk_core.is_some()),
     )?;
     let _ = fs::remove_file(logic_dir.join("src").join("sdk.rs"));
+    let _ = fs::remove_file(logic_dir.join("src").join("glue.rs"));
+    let _ = fs::remove_file(logic_dir.join("uniffi.toml"));
+    fs::write(ffi_dir.join("src").join("glue.rs"), ffi_glue(abi, sdk.version))?;
+    fs::write(ffi_dir.join("src").join("lib.rs"), "uniffi::setup_scaffolding!();\nmod glue;\n")?;
+    fs::write(ffi_dir.join("uniffi.toml"), uniffi_toml())?;
+    fs::write(wasm_dir.join("src").join("glue.rs"), wasm_glue(abi, sdk.version))?;
     fs::write(
-        logic_dir.join("src").join("glue.rs"),
-        glue_rs(abi, sdk.version),
+        wasm_dir.join("src").join("lib.rs"),
+        "#[cfg(target_arch = \"wasm32\")]\nmod glue;\n",
     )?;
-    fs::write(logic_dir.join("uniffi.toml"), uniffi_toml())?;
     stamp_cargo(logic_dir, sdk)?;
     ensure_runtime_manifests(&platform_dir, &services_dir, sdk)?;
+    stamp_binding_manifests(&ffi_dir, &wasm_dir, sdk)?;
+    ensure_workspace_members(workspace)?;
     ensure_bridge(
         &fs::read_to_string(logic_dir.join("src").join("lib.rs"))?,
         logic_dir,
@@ -146,7 +157,7 @@ fn stamp_cargo(logic_dir: &Path, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
 }
 
 fn stamp_manifest(source: &str, sdk: &SdkStamp<'_>) -> anyhow::Result<String> {
-    let source = prune_managed_sdks(source);
+    let source = strip_binding_deps(&prune_managed_sdks(source));
     let mut next = upsert_dep(
         &source,
         "[dependencies]",
@@ -183,36 +194,6 @@ fn stamp_manifest(source: &str, sdk: &SdkStamp<'_>) -> anyhow::Result<String> {
             );
         }
     }
-    next = upsert_dep(
-        &next,
-        "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]",
-        "uniffi",
-        &format!("uniffi = \"{}\"", sdk.uniffi),
-    );
-    next = upsert_dep(
-        &next,
-        "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]",
-        "async-trait",
-        &format!("async-trait = \"{}\"", sdk.async_trait),
-    );
-    next = upsert_dep(
-        &next,
-        "[target.'cfg(target_arch = \"wasm32\")'.dependencies]",
-        "wasm-bindgen",
-        &format!("wasm-bindgen = \"{}\"", sdk.wasm_bindgen),
-    );
-    next = upsert_dep(
-        &next,
-        "[target.'cfg(target_arch = \"wasm32\")'.dependencies]",
-        "wasm-bindgen-futures",
-        &format!("wasm-bindgen-futures = \"{}\"", sdk.wasm_bindgen_futures),
-    );
-    next = upsert_dep(
-        &next,
-        "[target.'cfg(target_arch = \"wasm32\")'.dependencies]",
-        "js-sys",
-        &format!("js-sys = \"{}\"", sdk.js_sys),
-    );
     next = stamp_logic_sdk(&next, sdk.version);
     if !next.ends_with('\n') {
         next.push('\n');
@@ -351,45 +332,155 @@ fn stamp_logic_sdk(source: &str, version: &str) -> String {
 
 const SDK_FACADE: &str = "pub mod sdk {\n    pub use services::*;\n}\n";
 
-fn ensure_bridge(source: &str, logic_dir: &Path) -> anyhow::Result<()> {
-    let has_scaffolding = source.contains("uniffi::setup_scaffolding!(");
-    let has_facade = source.contains("pub mod sdk {");
-    let has_sdk = has_facade || source.contains("pub mod sdk;") || source.contains("mod sdk;");
-    let has_glue = source.contains("mod glue;") || source.contains("pub mod glue;");
-    if has_scaffolding && has_facade && has_glue {
+const BINDING_DEPS: &[&str] = &[
+    "uniffi",
+    "async-trait",
+    "wasm-bindgen",
+    "wasm-bindgen-futures",
+    "js-sys",
+];
+
+fn strip_binding_deps(source: &str) -> String {
+    let mut out = String::new();
+    for line in source.split_inclusive('\n') {
+        if BINDING_DEPS.iter().any(|name| is_dep_key(line.trim(), name)) {
+            continue;
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+fn stamp_binding_manifests(ffi_dir: &Path, wasm_dir: &Path, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
+    let ffi_cargo = ffi_dir.join("Cargo.toml");
+    if !ffi_cargo.exists() {
+        fs::write(
+            &ffi_cargo,
+            "[package]\nname = \"logic-ffi\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n[lib]\nname = \"logic\"\ncrate-type = [\"lib\", \"cdylib\", \"staticlib\"]\n\n[dependencies]\napp = { path = \"../../crates/app\" }\n",
+        )?;
+    }
+    let wasm_cargo = wasm_dir.join("Cargo.toml");
+    if !wasm_cargo.exists() {
+        fs::write(
+            &wasm_cargo,
+            "[package]\nname = \"logic-wasm\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n[lib]\nname = \"logic_wasm\"\ncrate-type = [\"cdylib\", \"rlib\"]\n\n[dependencies]\napp = { path = \"../../crates/app\" }\n",
+        )?;
+    }
+    write_if_changed(&ffi_cargo, &stamp_ffi_manifest(&fs::read_to_string(&ffi_cargo)?, sdk))?;
+    write_if_changed(&wasm_cargo, &stamp_wasm_manifest(&fs::read_to_string(&wasm_cargo)?, sdk))?;
+    Ok(())
+}
+
+fn write_if_changed(path: &Path, next: &str) -> anyhow::Result<()> {
+    let current = fs::read_to_string(path).unwrap_or_default();
+    if current != next {
+        fs::write(path, next)?;
+    }
+    Ok(())
+}
+
+fn stamp_ffi_manifest(source: &str, sdk: &SdkStamp<'_>) -> String {
+    let mut next = upsert_dep(source, "[dependencies]", "app", "app = { path = \"../../crates/app\" }");
+    next = upsert_dep(
+        &next,
+        "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]",
+        "uniffi",
+        &format!("uniffi = \"{}\"", sdk.uniffi),
+    );
+    next = upsert_dep(
+        &next,
+        "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]",
+        "async-trait",
+        &format!("async-trait = \"{}\"", sdk.async_trait),
+    );
+    if !next.ends_with('\n') {
+        next.push('\n');
+    }
+    next
+}
+
+fn stamp_wasm_manifest(source: &str, sdk: &SdkStamp<'_>) -> String {
+    let mut next = upsert_dep(source, "[dependencies]", "app", "app = { path = \"../../crates/app\" }");
+    next = upsert_dep(
+        &next,
+        "[dependencies]",
+        "serde_json",
+        &format!("serde_json = \"{}\"", sdk.serde_json),
+    );
+    next = upsert_dep(
+        &next,
+        "[target.'cfg(target_arch = \"wasm32\")'.dependencies]",
+        "wasm-bindgen",
+        &format!("wasm-bindgen = \"{}\"", sdk.wasm_bindgen),
+    );
+    next = upsert_dep(
+        &next,
+        "[target.'cfg(target_arch = \"wasm32\")'.dependencies]",
+        "wasm-bindgen-futures",
+        &format!("wasm-bindgen-futures = \"{}\"", sdk.wasm_bindgen_futures),
+    );
+    next = upsert_dep(
+        &next,
+        "[target.'cfg(target_arch = \"wasm32\")'.dependencies]",
+        "js-sys",
+        &format!("js-sys = \"{}\"", sdk.js_sys),
+    );
+    if !next.ends_with('\n') {
+        next.push('\n');
+    }
+    next
+}
+
+fn ensure_workspace_members(workspace: &Path) -> anyhow::Result<()> {
+    let path = workspace.join("Cargo.toml");
+    if !path.exists() {
         return Ok(());
     }
-    let mut updated = if source.ends_with('\n') {
-        source.to_string()
-    } else {
-        format!("{source}\n")
-    };
-    if !has_scaffolding {
-        let scaffolding = "#[cfg(not(target_arch = \"wasm32\"))]\nuniffi::setup_scaffolding!();\n";
-        if has_sdk {
-            updated = updated.replacen("pub mod sdk;", &format!("{scaffolding}pub mod sdk;"), 1);
-        } else if has_glue {
-            updated = updated.replacen("mod glue;", &format!("{scaffolding}mod glue;"), 1);
-        } else {
-            updated.push('\n');
-            updated.push_str(scaffolding);
-        }
+    let text = fs::read_to_string(&path)?;
+    if text.contains("\"bindings/ffi\"") && text.contains("\"bindings/wasm\"") {
+        return Ok(());
     }
+    let Some(members) = text.find("members") else {
+        return Ok(());
+    };
+    let Some(open) = text[members..].find('[') else {
+        return Ok(());
+    };
+    let insert_at = members + open + 1;
+    let mut next = String::new();
+    next.push_str(&text[..insert_at]);
+    if !text.contains("\"bindings/ffi\"") {
+        next.push_str("\n    \"bindings/ffi\",");
+    }
+    if !text.contains("\"bindings/wasm\"") {
+        next.push_str("\n    \"bindings/wasm\",");
+    }
+    next.push_str(&text[insert_at..]);
+    fs::write(path, next)?;
+    Ok(())
+}
+
+fn ensure_bridge(source: &str, logic_dir: &Path) -> anyhow::Result<()> {
+    let mut updated = source
+        .replace("#[cfg(not(target_arch = \"wasm32\"))]\nuniffi::setup_scaffolding!();\n", "")
+        .replace("uniffi::setup_scaffolding!();\n", "")
+        .replace("pub mod glue;\n", "")
+        .replace("mod glue;\n", "");
+    if !updated.ends_with('\n') {
+        updated.push('\n');
+    }
+    let has_facade = updated.contains("pub mod sdk {");
+    let has_sdk = has_facade || updated.contains("pub mod sdk;") || updated.contains("mod sdk;");
     if has_sdk && !has_facade {
         updated = updated
             .replace("pub mod sdk;\n", SDK_FACADE)
             .replace("mod sdk;\n", SDK_FACADE);
     } else if !has_sdk {
-        if has_glue {
-            updated = updated.replacen("mod glue;", &format!("{SDK_FACADE}mod glue;"), 1);
-        } else {
-            updated.push_str(SDK_FACADE);
-        }
+        updated.push_str(SDK_FACADE);
     }
-    if !has_glue {
-        updated.push_str("mod glue;\n");
+    if updated != source {
+        fs::write(logic_dir.join("src").join("lib.rs"), updated)?;
     }
-    fs::write(logic_dir.join("src").join("lib.rs"), updated)?;
     Ok(())
 }
 
@@ -407,19 +498,25 @@ ffi_module_filename = "LogicFFI"
 "#
 }
 
-fn glue_rs(abi: &Abi, version: &str) -> String {
+fn ffi_glue(abi: &Abi, version: &str) -> String {
     format!(
-        "//! GENERATED by geeknative from logic/src/. SDK {version}. Do not edit: change Rust in logic/src/, then run `make gen`.\n#![allow(dead_code)]\n\n#[cfg(not(target_arch = \"wasm32\"))]\nmod native {{\n{native}}}\n\n#[cfg(target_arch = \"wasm32\")]\nmod web {{\n{web}}}\n",
+        "//! GENERATED by geeknative from core/crates/app/src/lib.rs. SDK {version}. Do not edit: change Rust in core/, then run `make gen`.\n#![allow(dead_code)]\n\n{native}",
         native = native_rs(abi),
+    )
+}
+
+fn wasm_glue(abi: &Abi, version: &str) -> String {
+    format!(
+        "//! GENERATED by geeknative from core/crates/app/src/lib.rs. SDK {version}. Do not edit: change Rust in core/, then run `make gen`.\n#![allow(dead_code)]\n\n{web}",
         web = web_rs(abi),
     )
 }
 
 fn item_path(module_path: &[String], name: &str) -> String {
     if module_path.is_empty() {
-        format!("crate::{name}")
+        format!("app::{name}")
     } else {
-        format!("crate::{}::{name}", module_path.join("::"))
+        format!("app::{}::{name}", module_path.join("::"))
     }
 }
 
@@ -670,7 +767,7 @@ fn native_object(object: &Object) -> String {
     format!(
         r#"#[derive(uniffi::Object)]
 pub struct {name} {{
-    inner: std::sync::Mutex<crate::{name}>,
+    inner: std::sync::Mutex<app::{name}>,
 }}
 
 #[uniffi::export]
@@ -698,7 +795,7 @@ fn native_method(object: &Object, method: &Method) -> String {
     if method.kind == MethodKind::Constructor {
         let params = if args.is_empty() { String::new() } else { args };
         return format!(
-            "    #[uniffi::constructor]\n    pub fn new({params}) -> Self {{\n        Self {{ inner: std::sync::Mutex::new(crate::{name}::new({call_args})) }}\n    }}\n\n",
+            "    #[uniffi::constructor]\n    pub fn new({params}) -> Self {{\n        Self {{ inner: std::sync::Mutex::new(app::{name}::new({call_args})) }}\n    }}\n\n",
             name = object.name
         );
     }
@@ -728,7 +825,7 @@ fn web_object(object: &Object) -> String {
     format!(
         r#"#[wasm_bindgen]
 pub struct {name} {{
-    inner: crate::{name},
+    inner: app::{name},
 }}
 
 #[wasm_bindgen]
@@ -755,7 +852,7 @@ fn web_method(object: &Object, method: &Method) -> String {
         .join(", ");
     if method.kind == MethodKind::Constructor {
         return format!(
-            "    #[wasm_bindgen(constructor)]\n    pub fn new({args}) -> {name} {{\n        Self {{ inner: crate::{name}::new({call_args}) }}\n    }}\n\n",
+            "    #[wasm_bindgen(constructor)]\n    pub fn new({args}) -> {name} {{\n        Self {{ inner: app::{name}::new({call_args}) }}\n    }}\n\n",
             name = object.name
         );
     }
@@ -1262,10 +1359,11 @@ mod tests {
         assert!(once.contains("logic-sdk = \"0.1.0\"\n"));
         assert!(once.contains("serde = { version = \"1\", features = [\"derive\"] }"));
         assert!(once.contains("serde_json = \"1\""));
-        assert!(once.contains("async-trait = \"0.1\""));
-        assert!(once.contains("wasm-bindgen-futures = \"=0.4.80\""));
-        assert!(once.contains("js-sys = \"=0.3.107\""));
+        assert!(!once.contains("uniffi ="));
+        assert!(!once.contains("wasm-bindgen ="));
         assert_eq!(stamp_manifest(&once, &sdk()).unwrap(), once);
+        let ffi = "[package]\nname = \"logic-ffi\"\nversion = \"0.1.0\"\n\n[dependencies]\napp = { path = \"../../crates/app\" }\n\n[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]\nuniffi = \"=0.33.0\"\nasync-trait = \"0.1\"\n";
+        let wasm = "[package]\nname = \"logic-wasm\"\nversion = \"0.1.0\"\n\n[dependencies]\napp = { path = \"../../crates/app\" }\n\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\nwasm-bindgen = \"=0.2.130\"\nwasm-bindgen-futures = \"=0.4.80\"\njs-sys = \"=0.3.107\"\n";
         let newer = SdkStamp {
             version: "0.2.0",
             uniffi: "=0.34.0",
@@ -1282,12 +1380,14 @@ mod tests {
             crate_paths: &[],
         };
         let next = stamp_manifest(&once, &newer).unwrap();
-        assert!(next.contains("uniffi = \"=0.34.0\""));
-        assert!(next.contains("wasm-bindgen = \"=0.2.131\""));
-        assert!(next.contains("wasm-bindgen-futures = \"=0.4.81\""));
-        assert!(next.contains("js-sys = \"=0.3.108\""));
         assert!(next.contains("logic-sdk = \"0.2.0\""));
         assert_eq!(next.matches("logic-sdk").count(), 1);
+        let ffi_next = stamp_ffi_manifest(ffi, &newer);
+        let wasm_next = stamp_wasm_manifest(wasm, &newer);
+        assert!(ffi_next.contains("uniffi = \"=0.34.0\""));
+        assert!(wasm_next.contains("wasm-bindgen = \"=0.2.131\""));
+        assert!(wasm_next.contains("wasm-bindgen-futures = \"=0.4.81\""));
+        assert!(wasm_next.contains("js-sys = \"=0.3.108\""));
     }
 
     #[test]

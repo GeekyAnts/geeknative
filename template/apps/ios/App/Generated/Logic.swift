@@ -2771,64 +2771,64 @@ nonisolated private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_logic_checksum_func_appearance_id() != 39241) {
+    if (uniffi_logic_checksum_func_appearance_id() != 43129) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_appearance_is_dark() != 24596) {
+    if (uniffi_logic_checksum_func_appearance_is_dark() != 36691) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_appearance_options() != 58631) {
+    if (uniffi_logic_checksum_func_appearance_options() != 64563) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_configure_logic_plugins() != 28151) {
+    if (uniffi_logic_checksum_func_configure_logic_plugins() != 52093) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_configure_logic_sdk() != 55884) {
+    if (uniffi_logic_checksum_func_configure_logic_sdk() != 2429) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_realtime_handle() != 56873) {
+    if (uniffi_logic_checksum_func_realtime_handle() != 6448) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_realtime_take_events() != 24304) {
+    if (uniffi_logic_checksum_func_realtime_take_events() != 3859) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_select_appearance() != 46674) {
+    if (uniffi_logic_checksum_func_select_appearance() != 59973) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_set_logic_auth_token() != 13084) {
+    if (uniffi_logic_checksum_func_set_logic_auth_token() != 2713) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_settings_load() != 17218) {
+    if (uniffi_logic_checksum_func_settings_load() != 5896) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_settings_reduce() != 28788) {
+    if (uniffi_logic_checksum_func_settings_reduce() != 18361) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_method_platformhttp_send() != 939) {
+    if (uniffi_logic_checksum_method_platformhttp_send() != 7397) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_method_platformplugin_invoke() != 18367) {
+    if (uniffi_logic_checksum_method_platformplugin_invoke() != 58397) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_method_platformstorage_get() != 1851) {
+    if (uniffi_logic_checksum_method_platformstorage_get() != 38182) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_method_platformstorage_set() != 49984) {
+    if (uniffi_logic_checksum_method_platformstorage_set() != 21522) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_method_platformstorage_remove() != 41828) {
+    if (uniffi_logic_checksum_method_platformstorage_remove() != 31253) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_method_platformstorage_clear() != 37751) {
+    if (uniffi_logic_checksum_method_platformstorage_clear() != 22862) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_method_settingsstore_dispatch() != 38966) {
+    if (uniffi_logic_checksum_method_settingsstore_dispatch() != 40364) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_method_settingsstore_state() != 10277) {
+    if (uniffi_logic_checksum_method_settingsstore_state() != 34003) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_constructor_settingsstore_new() != 24203) {
+    if (uniffi_logic_checksum_constructor_settingsstore_new() != 32648) {
         return InitializationResult.apiChecksumMismatch
     }
 

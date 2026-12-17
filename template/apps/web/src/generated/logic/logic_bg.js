@@ -563,7 +563,7 @@ export function __wbg_get_2080c49015e35254() { return handleError(function (arg0
     const ret = Reflect.get(arg0, arg1);
     return ret;
 }, arguments); }
-export function __wbg_hostHttpSend_def86c38f5d9f5d7() { return handleError(function (arg0, arg1) {
+export function __wbg_hostHttpSend_25f3b1ce84ed28af() { return handleError(function (arg0, arg1) {
     let deferred0_0;
     let deferred0_1;
     try {
@@ -575,7 +575,7 @@ export function __wbg_hostHttpSend_def86c38f5d9f5d7() { return handleError(funct
         wasm.__wbindgen_free(deferred0_0, deferred0_1, 1);
     }
 }, arguments); }
-export function __wbg_hostPluginInvoke_f2d929a6882a67de() { return handleError(function (arg0, arg1, arg2, arg3, arg4, arg5) {
+export function __wbg_hostPluginInvoke_4ce1e8b38696c78f() { return handleError(function (arg0, arg1, arg2, arg3, arg4, arg5) {
     let deferred0_0;
     let deferred0_1;
     let deferred1_0;
@@ -597,11 +597,11 @@ export function __wbg_hostPluginInvoke_f2d929a6882a67de() { return handleError(f
         wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
 }, arguments); }
-export function __wbg_hostStorageClear_880d94d6c1944e95() { return handleError(function () {
+export function __wbg_hostStorageClear_9c438ae43634442a() { return handleError(function () {
     const ret = hostStorageClear();
     return ret;
 }, arguments); }
-export function __wbg_hostStorageGet_a24041622bca25e2() { return handleError(function (arg0, arg1) {
+export function __wbg_hostStorageGet_d7983a39b4d4b7ed() { return handleError(function (arg0, arg1) {
     let deferred0_0;
     let deferred0_1;
     try {
@@ -613,7 +613,7 @@ export function __wbg_hostStorageGet_a24041622bca25e2() { return handleError(fun
         wasm.__wbindgen_free(deferred0_0, deferred0_1, 1);
     }
 }, arguments); }
-export function __wbg_hostStorageRemove_3850b4acea61db5c() { return handleError(function (arg0, arg1) {
+export function __wbg_hostStorageRemove_193b024f1e1e7801() { return handleError(function (arg0, arg1) {
     let deferred0_0;
     let deferred0_1;
     try {
@@ -625,7 +625,7 @@ export function __wbg_hostStorageRemove_3850b4acea61db5c() { return handleError(
         wasm.__wbindgen_free(deferred0_0, deferred0_1, 1);
     }
 }, arguments); }
-export function __wbg_hostStorageSet_7352fdc379b03235() { return handleError(function (arg0, arg1, arg2, arg3) {
+export function __wbg_hostStorageSet_684a5e3383edc3f4() { return handleError(function (arg0, arg1, arg2, arg3) {
     let deferred0_0;
     let deferred0_1;
     let deferred1_0;
