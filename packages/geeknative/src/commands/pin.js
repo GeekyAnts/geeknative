@@ -40,6 +40,15 @@ export async function pin(root, { install = true } = {}) {
 
   if (previous === next) {
     log.ok('pin', `already pinned to ${snapshot.file} (${where})`)
+    // A dirty checkout keeps the same filename while the tarball contents change.
+    // npm will not replace node_modules until that package is installed again.
+    if (!install) return
+    log.step('install', 'npm install…')
+    rmSync(path.join(root, 'node_modules', 'geeknative'), { recursive: true, force: true })
+    if ((await runInherit('npm', ['install', next, '--save-dev', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: root })) !== 0) {
+      throw new CliError('npm install failed after pinning; run it again.')
+    }
+    log.ok('install', 'the project now uses the new snapshot. Run `make gen` and `make check`.')
     return
   }
   pkg.devDependencies = { ...pkg.devDependencies, geeknative: next }

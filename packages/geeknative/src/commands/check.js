@@ -27,9 +27,11 @@ export async function check(root, targets) {
     }
   }
 
+  const platforms = /** @type {import('./lint.js').Platform[]} */ (wanted.filter((t) => PLATFORMS.includes(t)))
+
   let failed = false
   try {
-    gen(root, { check: true })
+    gen(root, { check: true, platforms })
   } catch (error) {
     log.fail('contracts', /** @type {Error} */ (error).message)
     failed = true
@@ -39,7 +41,6 @@ export async function check(root, targets) {
   // run here so they hold even when the agent's hooks aren't loaded. A full check also checks the
   // specs; a single platform's check only checks that app's code, so a platform agent isn't
   // blocked by bookkeeping the lead does at the end.
-  const platforms = /** @type {import('./lint.js').Platform[]} */ (wanted.filter((t) => PLATFORMS.includes(t)))
   if (platforms.length && !lint(root, { platforms, specs: everything })) failed = true
 
   // GEEKNATIVE_ENV picks which environment from contracts/config.json the apps are built for.

@@ -13,6 +13,7 @@ junit = "4.13.2"
 robolectric = "4.17"
 desugarJdkLibs = "2.1.5"
 hotreload = "0.1.9"
+jna = "5.17.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

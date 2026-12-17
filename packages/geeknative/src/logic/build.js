@@ -1,0 +1,184 @@
+// @ts-check
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { CliError } from '../lib/log.js'
+import { IOS_LIBS, LOGIC_DIR, abs, androidLib } from './layout.js'
+
+/** @typedef {'ios' | 'android' | 'web'} Platform */
+
+export const PLATFORMS = /** @type {const} */ (['ios', 'android', 'web'])
+
+const ANDROID_TARGETS = [
+  ['aarch64-linux-android', 'arm64-v8a'],
+  ['armv7-linux-androideabi', 'armeabi-v7a'],
+  ['x86_64-linux-android', 'x86_64'],
+]
+
+const IOS_TARGETS = [
+  ['aarch64-apple-ios', 'device'],
+  ['aarch64-apple-ios-sim', 'simulator'],
+]
+
+/**
+ * PATH plus ~/.cargo/bin, so gen works when the shell was not restarted after rustup.
+ * @param {NodeJS.ProcessEnv} [base]
+ */
+export function cargoEnv(base = process.env) {
+  const cargoBin = path.join(os.homedir(), '.cargo', 'bin')
+  const key = process.platform === 'win32' ? 'Path' : 'PATH'
+  const current = base[key] ?? ''
+  return { ...base, [key]: current.split(path.delimiter).includes(cargoBin) ? current : `${cargoBin}${path.delimiter}${current}` }
+}
+
+/**
+ * @param {string} root
+ * @param {string[]} args
+ */
+export function runCargo(root, args, extraEnv = {}) {
+  const result = spawnSync('cargo', args, {
+    cwd: path.join(root, LOGIC_DIR),
+    env: { ...cargoEnv(), CARGO_TARGET_DIR: targetDir(root), ...extraEnv },
+    encoding: 'utf8',
+  })
+  if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === 'ENOENT') {
+    throw new CliError('logic: cargo was not found. Install Rust from https://rustup.rs, then run `make gen` again.')
+  }
+  if (result.status !== 0) {
+    const detail = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim().split('\n').slice(-30).join('\n')
+    throw new CliError(`logic: \`cargo ${args.join(' ')}\` failed.\n${detail}`)
+  }
+}
+
+/**
+ * Cargo output for the logic crate. An explicit CARGO_TARGET_DIR wins. Otherwise the
+ * cache lives outside the project, so `make gen` does not leave `logic/target` behind.
+ * @param {string} root
+ */
+export function targetDir(root) {
+  return process.env.CARGO_TARGET_DIR || cacheTargetDir(root)
+}
+
+/** @param {string} root */
+export function cacheTargetDir(root) {
+  const id = createHash('sha256').update(path.resolve(root)).digest('hex').slice(0, 16)
+  return path.join(cargoCacheRoot(), id)
+}
+
+/** Removes a Cargo target left in the project by an earlier gen. The live cache is kept. @param {string} root */
+export function removeProjectTarget(root) {
+  const dir = path.join(root, LOGIC_DIR, 'target')
+  if (path.resolve(dir) === path.resolve(targetDir(root))) return
+  rmSync(dir, { recursive: true, force: true })
+}
+
+function cargoCacheRoot() {
+  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Caches', 'geeknative', 'logic')
+  if (process.platform === 'win32') {
+    return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'geeknative', 'logic')
+  }
+  return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'geeknative', 'logic')
+}
+
+/** Host cdylib that UniFFI reads metadata from. @param {string} root */
+export function hostLibrary(root) {
+  const file = process.platform === 'darwin' ? 'liblogic.dylib' : process.platform === 'win32' ? 'logic.dll' : 'liblogic.so'
+  return path.join(targetDir(root), 'debug', file)
+}
+
+/**
+ * Compiles gitignored binaries for the named platforms.
+ * @param {string} root
+ * @param {Platform} platform
+ * @returns {string[]} relative paths written
+ */
+export function buildPlatform(root, platform) {
+  if (platform === 'android') return buildAndroid(root)
+  if (platform === 'ios') return buildIos(root)
+  throw new CliError(`logic: ${platform} is not a native library target.`)
+}
+
+/** @param {string} root */
+function buildAndroid(root) {
+  /** @type {string[]} */
+  const written = []
+  const link = androidLinkEnv()
+  for (const [triple, abi] of ANDROID_TARGETS) {
+    runCargo(root, ['build', '--lib', '--target', triple], link)
+    const from = path.join(targetDir(root), triple, 'debug', 'liblogic.so')
+    const rel = androidLib(abi)
+    mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
+    copyFileSync(from, abs(root, rel))
+    written.push(rel)
+  }
+  return written
+}
+
+/** @param {string} root */
+function buildIos(root) {
+  if (process.platform !== 'darwin') {
+    throw new CliError('logic: iOS libraries need macOS with Xcode.')
+  }
+  /** @type {string[]} */
+  const written = []
+  for (const [triple, dest] of IOS_TARGETS) {
+    runCargo(root, ['build', '--lib', '--target', triple])
+    const from = path.join(targetDir(root), triple, 'debug', 'liblogic.a')
+    const rel = IOS_LIBS[/** @type {'device' | 'simulator'} */ (dest)]
+    mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
+    copyFileSync(from, abs(root, rel))
+    written.push(rel)
+  }
+  return written
+}
+
+/**
+ * wasm32 compile only. wasm-bindgen glue is produced by bindings.js, which needs this artifact.
+ * @param {string} root
+ */
+/** Linker and compiler for the Android NDK, keyed the way Cargo expects. */
+function androidLinkEnv() {
+  const ndk = findNdk()
+  const hosts = readdirSync(path.join(ndk, 'toolchains', 'llvm', 'prebuilt'))
+  const host = hosts[0]
+  if (!host) throw new CliError(`logic: the Android NDK at ${ndk} has no LLVM toolchain.`)
+  const bin = path.join(ndk, 'toolchains', 'llvm', 'prebuilt', host, 'bin')
+  const api = '24'
+  // Cargo's target triple and the NDK's clang prefix differ for 32-bit ARM.
+  const clangPrefix = {
+    'aarch64-linux-android': 'aarch64-linux-android',
+    'armv7-linux-androideabi': 'armv7a-linux-androideabi',
+    'x86_64-linux-android': 'x86_64-linux-android',
+  }
+  /** @type {NodeJS.ProcessEnv} */
+  const env = { ANDROID_NDK_HOME: ndk }
+  for (const [triple] of ANDROID_TARGETS) {
+    const clang = path.join(bin, `${clangPrefix[triple]}${api}-clang`)
+    const key = `CARGO_TARGET_${triple.toUpperCase().replaceAll('-', '_')}_LINKER`
+    env[key] = clang
+    env[`CC_${triple.replaceAll('-', '_')}`] = clang
+  }
+  return env
+}
+
+/** Highest installed NDK, from ANDROID_NDK_HOME or the Android SDK's ndk/ directory. */
+function findNdk() {
+  const explicit = process.env.ANDROID_NDK_HOME || process.env.ANDROID_NDK_ROOT
+  if (explicit && existsSync(explicit)) return explicit
+  const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(os.homedir(), 'Library', 'Android', 'sdk')
+  const root = path.join(sdk, 'ndk')
+  if (!existsSync(root)) {
+    throw new CliError('logic: Android NDK not found. Install it with the Android SDK, or set ANDROID_NDK_HOME.')
+  }
+  const versions = readdirSync(root).filter((name) => existsSync(path.join(root, name, 'toolchains'))).sort()
+  const latest = versions.at(-1)
+  if (!latest) throw new CliError('logic: Android NDK not found. Install it with the Android SDK, or set ANDROID_NDK_HOME.')
+  return path.join(root, latest)
+}
+
+export function wasmLibrary(root) {
+  runCargo(root, ['build', '--lib', '--target', 'wasm32-unknown-unknown'])
+  return path.join(targetDir(root), 'wasm32-unknown-unknown', 'debug', 'logic.wasm')
+}

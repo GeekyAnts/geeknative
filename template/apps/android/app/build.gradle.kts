@@ -82,9 +82,13 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.kotlinx.serialization.json)
+    // UniFFI's Kotlin bindings call into the Rust cdylib through JNA. The AAR, not the JAR, is the Android build.
+    implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
     debugImplementation(libs.androidx.compose.ui.tooling)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
+    // The JVM unit test loads the host cdylib. The AAR above is what the Android app packages.
+    testImplementation("net.java.dev.jna:jna:${libs.versions.jna.get()}")
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
