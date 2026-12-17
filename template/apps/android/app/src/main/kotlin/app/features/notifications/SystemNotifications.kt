@@ -95,7 +95,7 @@ class SystemNotificationScheduler(private val context: Context) : NotificationSc
                 Notification.Builder(context)
             }
             val built = builder
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(notification.title)
                 .setContentText(notification.body)
                 .setAutoCancel(true)
