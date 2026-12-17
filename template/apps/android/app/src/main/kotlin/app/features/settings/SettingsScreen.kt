@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -34,31 +35,45 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.annotation.StringRes
 import app.R
 import app.core.designsystem.AppCard
+import app.generated.Appearance
 import app.core.designsystem.AppTheme
 import app.generated.AppIconSize
 import app.generated.AppIcons
+import app.generated.AppIdentity
 import app.generated.AppSize
 import app.generated.AppSpacing
 import app.features.notifications.InstallRegistry
+import app.features.notifications.NotificationsRepository
 import app.features.notifications.canPostNotifications
 import app.generated.AppTypography
+import app.generated.appearanceOptions
+import app.generated.settingsLoad
+import app.generated.viewmodels.SettingsViewModel
+import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
+fun SettingsScreen(viewModel: SettingsViewModel, notifications: NotificationsRepository, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val notificationsEnabled by notifications.enabled.collectAsStateWithLifecycle(false)
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    fun setNotificationsEnabled(enabled: Boolean) {
+        scope.launch { notifications.setEnabled(enabled) }
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        viewModel.setNotificationsEnabled(granted)
+        setNotificationsEnabled(granted)
         InstallRegistry.sync(context, granted)
     }
     SettingsContent(
-        state = state,
+        appearance = state.appearance,
+        notificationsEnabled = notificationsEnabled,
         onSelectAppearance = viewModel::selectAppearance,
         onNotificationsEnabled = { enabled ->
             if (!enabled || canPostNotifications(context)) {
-                viewModel.setNotificationsEnabled(enabled)
+                setNotificationsEnabled(enabled)
                 InstallRegistry.sync(context, enabled)
             } else if (Build.VERSION.SDK_INT >= 33) {
                 val activity = context as? android.app.Activity
@@ -80,7 +95,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsContent(
-    state: SettingsUiState,
+    appearance: Appearance,
+    notificationsEnabled: Boolean,
     onSelectAppearance: (Appearance) -> Unit,
     onNotificationsEnabled: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -108,21 +124,21 @@ private fun SettingsContent(
             AppCard {
                 SectionTitle(stringResource(R.string.settings_appearance_title))
                 Column(Modifier.selectableGroup().testTag("settings.appearance")) {
-                    state.appearanceOptions.forEach { option ->
+                    appearanceOptions().forEach { option ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = AppSize.touchTarget)
                                 .selectable(
-                                    selected = option == state.appearance,
+                                    selected = option == appearance,
                                     onClick = { onSelectAppearance(option) },
                                     role = Role.RadioButton,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
                         ) {
-                            RadioButton(selected = option == state.appearance, onClick = null)
-                            Text(stringResource(option.label), style = AppTypography.body)
+                            RadioButton(selected = option == appearance, onClick = null)
+                            Text(stringResource(appearanceLabel(option)), style = AppTypography.body)
                         }
                     }
                 }
@@ -139,7 +155,7 @@ private fun SettingsContent(
                         Text(stringResource(R.string.settings_notifications_body), style = AppTypography.body)
                     }
                     Switch(
-                        checked = state.notificationsEnabled,
+                        checked = notificationsEnabled,
                         onCheckedChange = onNotificationsEnabled,
                         modifier = Modifier.testTag("settings.notifications"),
                     )
@@ -149,7 +165,7 @@ private fun SettingsContent(
             AppCard {
                 SectionTitle(stringResource(R.string.settings_about_title))
                 Text(
-                    stringResource(R.string.settings_about_version, state.version, state.build),
+                    stringResource(R.string.settings_about_version, AppIdentity.VERSION, AppIdentity.BUILD),
                     style = AppTypography.body,
                     modifier = Modifier.testTag("settings.version"),
                 )
@@ -163,10 +179,18 @@ private fun SectionTitle(text: String) {
     Text(text, style = AppTypography.label, color = AppTheme.colors.onSurfaceVariant)
 }
 
+/** Contract copy for an appearance id. The choice itself comes from Rust. */
+@StringRes
+fun appearanceLabel(appearance: Appearance): Int = when (appearance) {
+    Appearance.SYSTEM -> R.string.settings_appearance_system
+    Appearance.LIGHT -> R.string.settings_appearance_light
+    Appearance.DARK -> R.string.settings_appearance_dark
+}
+
 @Preview
 @Composable
 private fun SettingsScreenPreview() {
     AppTheme(darkTheme = false) {
-        SettingsContent(state = SettingsUiState(), onSelectAppearance = {}, onNotificationsEnabled = {}, onBack = {})
+        SettingsContent(appearance = settingsLoad(null).appearance, notificationsEnabled = false, onSelectAppearance = {}, onNotificationsEnabled = {}, onBack = {})
     }
 }

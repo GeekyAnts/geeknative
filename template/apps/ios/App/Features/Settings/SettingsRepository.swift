@@ -1,40 +1,38 @@
 import Foundation
 import Observation
 
-/// Stores the user's preferences. Screens use whichever implementation AppContainer provides.
-protocol SettingsRepository: AnyObject {
-    var appearance: Appearance { get }
-    func setAppearance(_ appearance: Appearance)
+/// Storage key for the appearance id, shared with the Android and web apps.
+enum SettingsStorage {
+    static let appearanceKey = "settings.appearance"
 }
 
-/// Keeps settings in UserDefaults.
+/// Keeps settings in UserDefaults. The stored appearance is the raw id.
 @Observable
 final class UserDefaultsSettingsRepository: SettingsRepository {
-    private(set) var appearance: Appearance
+    private(set) var stored: String?
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
-        // A missing or unknown stored value counts as .system.
-        appearance = defaults.string(forKey: Appearance.storageKey).flatMap(Appearance.init(rawValue:)) ?? .system
+        stored = defaults.string(forKey: SettingsStorage.appearanceKey)
     }
 
-    func setAppearance(_ appearance: Appearance) {
-        self.appearance = appearance
-        defaults.set(appearance.rawValue, forKey: Appearance.storageKey)
+    func persistAppearance(id: String) {
+        stored = id
+        defaults.set(id, forKey: SettingsStorage.appearanceKey)
     }
 }
 
 /// Keeps settings in memory, for previews and tests.
 @Observable
 final class InMemorySettingsRepository: SettingsRepository {
-    private(set) var appearance: Appearance
+    private(set) var stored: String?
 
-    init(appearance: Appearance = .system) {
-        self.appearance = appearance
+    init(stored: String? = nil) {
+        self.stored = stored
     }
 
-    func setAppearance(_ appearance: Appearance) {
-        self.appearance = appearance
+    func persistAppearance(id: String) {
+        self.stored = id
     }
 }

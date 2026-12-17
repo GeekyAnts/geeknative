@@ -5,9 +5,13 @@ import UserNotifications
 struct SettingsScreen: View {
     @ObserveInjection private var injection
     @State private var viewModel: SettingsViewModel
+    private let notificationsRepository: any NotificationsRepository
+    @State private var notificationsEnabled: Bool
 
-    init(viewModel: SettingsViewModel) {
+    init(viewModel: SettingsViewModel, notificationsRepository: any NotificationsRepository) {
         _viewModel = State(initialValue: viewModel)
+        self.notificationsRepository = notificationsRepository
+        _notificationsEnabled = State(initialValue: notificationsRepository.enabled)
     }
 
     var body: some View {
@@ -15,10 +19,10 @@ struct SettingsScreen: View {
             Section(Strings.settingsAppearanceTitle) {
                 Picker(Strings.settingsAppearanceTitle, selection: Binding(
                     get: { viewModel.appearance },
-                    set: { viewModel.selectAppearance($0) }
+                    set: { viewModel.selectAppearance(appearance: $0) }
                 )) {
-                    ForEach(viewModel.appearanceOptions) { option in
-                        Text(option.label).tag(option)
+                    ForEach(appearanceOptions(), id: \.self) { option in
+                        Text(appearanceLabel(option)).tag(option)
                     }
                 }
                 .pickerStyle(.inline)
@@ -29,10 +33,10 @@ struct SettingsScreen: View {
 
             Section(Strings.settingsNotificationsTitle) {
                 Toggle(Strings.settingsNotificationsBody, isOn: Binding(
-                    get: { viewModel.notificationsEnabled },
+                    get: { notificationsEnabled },
                     set: { enabled in
                         guard enabled else {
-                            viewModel.setNotificationsEnabled(false)
+                            setNotificationsEnabled(false)
                             InstallRegistry.sync(enabled: false)
                             return
                         }
@@ -41,14 +45,14 @@ struct SettingsScreen: View {
                             switch status {
                             case .notDetermined:
                                 let granted = await SystemNotificationScheduler.shared.askPermission()
-                                viewModel.setNotificationsEnabled(granted)
+                                setNotificationsEnabled(granted)
                                 InstallRegistry.sync(enabled: granted)
                             case .denied:
                                 if let url = URL(string: UIApplication.openSettingsURLString) {
                                     await UIApplication.shared.open(url)
                                 }
                             default:
-                                viewModel.setNotificationsEnabled(true)
+                                setNotificationsEnabled(true)
                                 InstallRegistry.sync(enabled: true)
                             }
                         }
@@ -59,7 +63,7 @@ struct SettingsScreen: View {
             }
 
             Section(Strings.settingsAboutTitle) {
-                Text(viewModel.versionText)
+                Text(Strings.settingsAboutVersion(version: AppIdentity.version, build: AppIdentity.build))
                     .foregroundStyle(AppColors.onSurfaceVariant)
                     .accessibilityIdentifier("settings.version")
                     .listRowBackground(AppColors.surface)
@@ -71,13 +75,27 @@ struct SettingsScreen: View {
         .navigationTitle(Strings.settingsTitle)
         .enableInjection()
     }
+
+    private func setNotificationsEnabled(_ enabled: Bool) {
+        notificationsEnabled = enabled
+        notificationsRepository.setEnabled(enabled)
+    }
+}
+
+/// Contract copy for an appearance id. The choice itself comes from Rust.
+func appearanceLabel(_ appearance: Appearance) -> String {
+    switch appearance {
+    case .system: Strings.settingsAppearanceSystem
+    case .light: Strings.settingsAppearanceLight
+    case .dark: Strings.settingsAppearanceDark
+    }
 }
 
 #Preview {
     NavigationStack {
-        SettingsScreen(viewModel: SettingsViewModel(
-            repository: InMemorySettingsRepository(),
+        SettingsScreen(
+            viewModel: SettingsViewModel(repository: InMemorySettingsRepository()),
             notificationsRepository: InMemoryNotificationsRepository()
-        ))
+        )
     }
 }

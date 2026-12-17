@@ -5,6 +5,164 @@
 mod native {
 //! UniFFI wrappers. Synchronous: the caller waits for the return.
 
+#[derive(uniffi::Record)]
+pub struct SettingsState {
+    pub appearance: Appearance,
+}
+
+impl SettingsState {
+    fn into_logic(self) -> crate::SettingsState {
+        crate::SettingsState {
+            appearance: Appearance::into_logic(self.appearance),
+        }
+    }
+
+    fn from_logic(value: crate::SettingsState) -> Self {
+        Self {
+            appearance: Appearance::from_logic(value.appearance),
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct SettingsStep {
+    pub state: SettingsState,
+    pub effects: Vec<SettingsEffect>,
+}
+
+impl SettingsStep {
+    fn into_logic(self) -> crate::SettingsStep {
+        crate::SettingsStep {
+            state: SettingsState::into_logic(self.state),
+            effects: self.effects.into_iter().map(|value| SettingsEffect::into_logic(value)).collect(),
+        }
+    }
+
+    fn from_logic(value: crate::SettingsStep) -> Self {
+        Self {
+            state: SettingsState::from_logic(value.state),
+            effects: value.effects.into_iter().map(|value| SettingsEffect::from_logic(value)).collect(),
+        }
+    }
+}
+
+#[derive(uniffi::Enum)]
+pub enum Appearance {
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    fn into_logic(self) -> crate::Appearance {
+        match self {
+            Self::System => crate::Appearance::System,
+            Self::Light => crate::Appearance::Light,
+            Self::Dark => crate::Appearance::Dark,
+        }
+    }
+
+    fn from_logic(value: crate::Appearance) -> Self {
+        match value {
+            crate::Appearance::System => Self::System,
+            crate::Appearance::Light => Self::Light,
+            crate::Appearance::Dark => Self::Dark,
+        }
+    }
+}
+
+#[derive(uniffi::Enum)]
+pub enum SettingsAction {
+    SelectAppearance { appearance: Appearance },
+}
+
+impl SettingsAction {
+    fn into_logic(self) -> crate::SettingsAction {
+        match self {
+            Self::SelectAppearance { appearance } => crate::SettingsAction::SelectAppearance { appearance: Appearance::into_logic(appearance) },
+        }
+    }
+
+    fn from_logic(value: crate::SettingsAction) -> Self {
+        match value {
+            crate::SettingsAction::SelectAppearance { appearance } => Self::SelectAppearance { appearance: Appearance::from_logic(appearance) },
+        }
+    }
+}
+
+#[derive(uniffi::Enum)]
+pub enum SettingsEffect {
+    PersistAppearance { id: String },
+}
+
+impl SettingsEffect {
+    fn into_logic(self) -> crate::SettingsEffect {
+        match self {
+            Self::PersistAppearance { id } => crate::SettingsEffect::PersistAppearance { id: id },
+        }
+    }
+
+    fn from_logic(value: crate::SettingsEffect) -> Self {
+        match value {
+            crate::SettingsEffect::PersistAppearance { id } => Self::PersistAppearance { id: id },
+        }
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct SettingsStore {
+    inner: std::sync::Mutex<crate::SettingsStore>,
+}
+
+#[uniffi::export]
+impl SettingsStore {
+    #[uniffi::constructor]
+    pub fn new(stored: Option<String>) -> Self {
+        Self { inner: std::sync::Mutex::new(crate::SettingsStore::new(stored.map(|value| value))) }
+    }
+
+    pub fn state(&self) -> SettingsState {
+        let guard = self.inner.lock().expect("logic store");
+        SettingsState::from_logic(guard.state())
+    }
+
+    pub fn dispatch(&self, action: SettingsAction) -> Vec<SettingsEffect> {
+        let mut guard = self.inner.lock().expect("logic store");
+        guard.dispatch(SettingsAction::into_logic(action)).into_iter().map(|value| SettingsEffect::from_logic(value)).collect()
+    }
+
+}
+
+#[uniffi::export]
+pub fn settings_load(stored: Option<String>) -> SettingsState {
+    SettingsState::from_logic(crate::settings_load(stored.map(|value| value)))
+}
+
+#[uniffi::export]
+pub fn settings_reduce(state: SettingsState, action: SettingsAction) -> SettingsStep {
+    SettingsStep::from_logic(crate::settings_reduce(SettingsState::into_logic(state), SettingsAction::into_logic(action)))
+}
+
+#[uniffi::export]
+pub fn select_appearance(appearance: Appearance) -> SettingsAction {
+    SettingsAction::from_logic(crate::select_appearance(Appearance::into_logic(appearance)))
+}
+
+#[uniffi::export]
+pub fn appearance_options() -> Vec<Appearance> {
+    crate::appearance_options().into_iter().map(|value| Appearance::from_logic(value)).collect()
+}
+
+#[uniffi::export]
+pub fn appearance_id(appearance: Appearance) -> String {
+    crate::appearance_id(Appearance::into_logic(appearance))
+}
+
+#[uniffi::export]
+pub fn appearance_is_dark(appearance: Appearance, system_is_dark: bool) -> bool {
+    crate::appearance_is_dark(Appearance::into_logic(appearance), system_is_dark)
+}
+
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -12,5 +170,238 @@ mod web {
 //! wasm-bindgen wrappers. Synchronous: the caller waits for the return.
 
 use wasm_bindgen::prelude::*;
+
+#[derive(Clone)]
+#[wasm_bindgen]
+pub struct SettingsState {
+    appearance: Appearance,
+}
+
+#[wasm_bindgen]
+impl SettingsState {
+    #[wasm_bindgen(constructor)]
+    pub fn new(appearance: Appearance) -> SettingsState {
+        Self {
+            appearance: appearance,
+        }
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn appearance(&self) -> Appearance {
+        self.appearance.clone()
+    }
+
+}
+
+impl SettingsState {
+    fn into_logic(self) -> crate::SettingsState {
+        crate::SettingsState {
+            appearance: Appearance::into_logic(self.appearance),
+        }
+    }
+
+    fn from_logic(value: crate::SettingsState) -> Self {
+        Self {
+            appearance: Appearance::from_logic(value.appearance),
+        }
+    }
+}
+
+#[derive(Clone)]
+#[wasm_bindgen]
+pub struct SettingsStep {
+    state: SettingsState,
+    effects: Vec<SettingsEffect>,
+}
+
+#[wasm_bindgen]
+impl SettingsStep {
+    #[wasm_bindgen(constructor)]
+    pub fn new(state: SettingsState, effects: Vec<SettingsEffect>) -> SettingsStep {
+        Self {
+            state: state,
+            effects: effects,
+        }
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn state(&self) -> SettingsState {
+        self.state.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn effects(&self) -> Vec<SettingsEffect> {
+        self.effects.clone()
+    }
+
+}
+
+impl SettingsStep {
+    fn into_logic(self) -> crate::SettingsStep {
+        crate::SettingsStep {
+            state: SettingsState::into_logic(self.state),
+            effects: self.effects.into_iter().map(|value| SettingsEffect::into_logic(value)).collect(),
+        }
+    }
+
+    fn from_logic(value: crate::SettingsStep) -> Self {
+        Self {
+            state: SettingsState::from_logic(value.state),
+            effects: value.effects.into_iter().map(|value| SettingsEffect::from_logic(value)).collect(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+#[wasm_bindgen]
+pub enum Appearance {
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    fn into_logic(self) -> crate::Appearance {
+        match self {
+            Self::System => crate::Appearance::System,
+            Self::Light => crate::Appearance::Light,
+            Self::Dark => crate::Appearance::Dark,
+        }
+    }
+
+    fn from_logic(value: crate::Appearance) -> Self {
+        match value {
+            crate::Appearance::System => Self::System,
+            crate::Appearance::Light => Self::Light,
+            crate::Appearance::Dark => Self::Dark,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+#[wasm_bindgen]
+pub struct SettingsAction {
+    tag: String,
+    appearance: Option<Appearance>,
+}
+
+#[wasm_bindgen]
+impl SettingsAction {
+    #[wasm_bindgen(getter)]
+    pub fn tag(&self) -> String {
+        self.tag.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn appearance(&self) -> Option<Appearance> {
+        self.appearance.clone()
+    }
+
+}
+
+impl SettingsAction {
+    fn into_logic(self) -> crate::SettingsAction {
+        match self.tag.as_str() {
+            "SelectAppearance" => crate::SettingsAction::SelectAppearance { appearance: Appearance::into_logic(self.appearance.clone().expect("appearance")) },
+            other => panic!("unknown SettingsAction variant {other}"),
+        }
+    }
+
+    fn from_logic(value: crate::SettingsAction) -> Self {
+        match value {
+            crate::SettingsAction::SelectAppearance { appearance } => Self { tag: "SelectAppearance".into(), appearance: Some(Appearance::from_logic(appearance)) },
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+#[wasm_bindgen]
+pub struct SettingsEffect {
+    tag: String,
+    id: Option<String>,
+}
+
+#[wasm_bindgen]
+impl SettingsEffect {
+    #[wasm_bindgen(getter)]
+    pub fn tag(&self) -> String {
+        self.tag.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn id(&self) -> Option<String> {
+        self.id.clone()
+    }
+
+}
+
+impl SettingsEffect {
+    fn into_logic(self) -> crate::SettingsEffect {
+        match self.tag.as_str() {
+            "PersistAppearance" => crate::SettingsEffect::PersistAppearance { id: self.id.clone().expect("id") },
+            other => panic!("unknown SettingsEffect variant {other}"),
+        }
+    }
+
+    fn from_logic(value: crate::SettingsEffect) -> Self {
+        match value {
+            crate::SettingsEffect::PersistAppearance { id } => Self { tag: "PersistAppearance".into(), id: Some(id) },
+        }
+    }
+}
+
+#[wasm_bindgen]
+pub struct SettingsStore {
+    inner: crate::SettingsStore,
+}
+
+#[wasm_bindgen]
+impl SettingsStore {
+    #[wasm_bindgen(constructor)]
+    pub fn new(stored: Option<String>) -> SettingsStore {
+        Self { inner: crate::SettingsStore::new(stored.map(|value| value)) }
+    }
+
+    #[wasm_bindgen(js_name = state)]
+    pub fn state(&self) -> SettingsState {
+        SettingsState::from_logic(self.inner.state())
+    }
+
+    #[wasm_bindgen(js_name = dispatch)]
+    pub fn dispatch(&mut self, action: SettingsAction) -> Vec<SettingsEffect> {
+        self.inner.dispatch(SettingsAction::into_logic(action)).into_iter().map(|value| SettingsEffect::from_logic(value)).collect()
+    }
+
+}
+
+#[wasm_bindgen(js_name = settingsLoad)]
+pub fn settings_load(stored: Option<String>) -> SettingsState {
+    SettingsState::from_logic(crate::settings_load(stored.map(|value| value)))
+}
+
+#[wasm_bindgen(js_name = settingsReduce)]
+pub fn settings_reduce(state: SettingsState, action: SettingsAction) -> SettingsStep {
+    SettingsStep::from_logic(crate::settings_reduce(SettingsState::into_logic(state), SettingsAction::into_logic(action)))
+}
+
+#[wasm_bindgen(js_name = selectAppearance)]
+pub fn select_appearance(appearance: Appearance) -> SettingsAction {
+    SettingsAction::from_logic(crate::select_appearance(Appearance::into_logic(appearance)))
+}
+
+#[wasm_bindgen(js_name = appearanceOptions)]
+pub fn appearance_options() -> Vec<Appearance> {
+    crate::appearance_options().into_iter().map(|value| Appearance::from_logic(value)).collect()
+}
+
+#[wasm_bindgen(js_name = appearanceId)]
+pub fn appearance_id(appearance: Appearance) -> String {
+    crate::appearance_id(Appearance::into_logic(appearance))
+}
+
+#[wasm_bindgen(js_name = appearanceIsDark)]
+pub fn appearance_is_dark(appearance: Appearance, system_is_dark: bool) -> bool {
+    crate::appearance_is_dark(Appearance::into_logic(appearance), system_is_dark)
+}
 
 }

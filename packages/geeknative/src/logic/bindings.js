@@ -120,7 +120,37 @@ function source(rel, file) {
   let text = readFileSync(file, 'utf8')
   // The app target isolates every function to the main actor. UniFFI marks the
   // lowering functions @Sendable, which Swift 6 rejects on a main-actor function.
-  if (rel.endsWith('.swift')) text = text.replaceAll('@Sendable ', '')
+  // deinit stays nonisolated, so freeing an object hops back with assumeIsolated.
+  // The store is created on the main actor and dropped with the view model.
+  if (rel.endsWith('.swift')) {
+    text = text.replaceAll('@Sendable ', '')
+    text = text.replaceAll(
+      /try! rustCall \{ (uniffi_logic_fn_free_\w+\(handle, \$0\)) \}/g,
+      'MainActor.assumeIsolated {\n            try! rustCall { $1 }\n        }',
+    )
+  }
+  // Robolectric reports API 34+ but does not expose android.system.SystemCleaner.
+  // A real device still uses it. Construction throws, and the JNA cleaner takes over.
+  if (rel.endsWith('.kt')) {
+    text = text.replace(
+      `private fun UniffiCleaner.Companion.create(): UniffiCleaner =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        AndroidSystemCleaner()
+    } else {
+        UniffiJnaCleaner()
+    }`,
+      `private fun UniffiCleaner.Companion.create(): UniffiCleaner =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        try {
+            AndroidSystemCleaner()
+        } catch (_: Throwable) {
+            UniffiJnaCleaner()
+        }
+    } else {
+        UniffiJnaCleaner()
+    }`,
+    )
+  }
   return { path: rel.split(path.sep).join('/'), content: withBanner(text) }
 }
 

@@ -14,7 +14,7 @@ import app.core.LocalAppContainer
 import app.features.notifications.NotificationRoutes
 import app.features.home.HomeScreen
 import app.features.settings.SettingsScreen
-import app.features.settings.SettingsViewModel
+import app.generated.viewmodels.SettingsViewModel
 
 /** The navigation root: one back stack, starting at Home. */
 @Composable
@@ -46,8 +46,9 @@ fun AppNavigation() {
             entry<Route.Settings> {
                 SettingsScreen(
                     viewModel = viewModel {
-                        SettingsViewModel(container.settingsRepository, container.notificationsRepository)
+                        SettingsViewModel(container.settingsRepository)
                     },
+                    notifications = container.notificationsRepository,
                     onBack = { backStack.removeLastOrNull() },
                 )
             }

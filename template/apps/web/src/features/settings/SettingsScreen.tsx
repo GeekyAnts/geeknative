@@ -1,11 +1,34 @@
 import { AppCard } from '#/core/designsystem/AppCard'
 import { Page } from '#/core/designsystem/Page'
 import { syncInstall } from '#/features/notifications/installs'
+import { useNotificationPreference } from '#/features/settings/notificationPreference'
+import { AppIdentity } from '#/generated/app'
+import { Appearance, appearanceId, appearanceOptions } from '#/generated/logic/logic'
 import { strings } from '#/generated/strings'
-import { useSettingsViewModel } from './useSettingsViewModel'
+import { useSettingsViewModel } from '#/generated/viewmodels/settings'
+
+/** Contract copy for an appearance id. The choice itself comes from Rust. */
+function appearanceLabel(appearance: Appearance) {
+  switch (appearance) {
+    case Appearance.System:
+      return strings.settingsAppearanceSystem
+    case Appearance.Light:
+      return strings.settingsAppearanceLight
+    case Appearance.Dark:
+      return strings.settingsAppearanceDark
+    default:
+      return strings.settingsAppearanceSystem
+  }
+}
 
 export function SettingsScreen() {
   const viewModel = useSettingsViewModel()
+  const notifications = useNotificationPreference()
+  const options = appearanceOptions().map((choice) => ({
+    appearance: choice,
+    id: appearanceId(choice),
+    label: appearanceLabel(choice),
+  }))
 
   return (
     <Page>
@@ -15,7 +38,7 @@ export function SettingsScreen() {
         <fieldset data-testid="settings.appearance">
           <legend className="text-label text-on-surface-variant">{strings.settingsAppearanceTitle}</legend>
           <div className="mt-md flex flex-col gap-xs">
-            {viewModel.appearanceOptions.map((option) => (
+            {options.map((option) => (
               <label
                 key={option.id}
                 className="flex min-h-touch-target cursor-pointer items-center gap-md rounded-md px-md hover:bg-surface-variant"
@@ -24,8 +47,8 @@ export function SettingsScreen() {
                   type="radio"
                   name="appearance"
                   value={option.id}
-                  checked={viewModel.appearance === option.id}
-                  onChange={() => void viewModel.selectAppearance(option.id)}
+                  checked={viewModel.appearance === option.appearance}
+                  onChange={() => void viewModel.selectAppearance(option.appearance)}
                   className="size-4 accent-primary"
                 />
                 <span className="text-body">{option.label}</span>
@@ -46,17 +69,17 @@ export function SettingsScreen() {
             role="switch"
             data-testid="settings.notifications"
             aria-label={strings.settingsNotificationsTitle}
-            checked={viewModel.notificationsEnabled}
+            checked={notifications.enabled}
             onChange={(event) => {
               const enabled = event.target.checked
               if (!enabled || typeof Notification === 'undefined') {
-                void viewModel.selectNotifications(enabled).then(() => syncInstall(enabled))
+                void notifications.select(enabled).then(() => syncInstall(enabled))
                 return
               }
               if (Notification.permission === 'denied') return
               const apply = (permission: NotificationPermission) => {
                 const allowed = permission === 'granted'
-                void viewModel.selectNotifications(allowed).then(() => syncInstall(allowed))
+                void notifications.select(allowed).then(() => syncInstall(allowed))
               }
               if (Notification.permission === 'granted') apply('granted')
               else void Notification.requestPermission().then(apply)
@@ -69,7 +92,7 @@ export function SettingsScreen() {
       <AppCard>
         <h2 className="text-label text-on-surface-variant">{strings.settingsAboutTitle}</h2>
         <p data-testid="settings.version" className="mt-sm text-body">
-          {viewModel.versionText}
+          {strings.settingsAboutVersion({ version: AppIdentity.version, build: AppIdentity.build })}
         </p>
       </AppCard>
     </Page>

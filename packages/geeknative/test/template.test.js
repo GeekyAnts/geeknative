@@ -65,15 +65,17 @@ test('each app tests every Settings criterion', () => {
 })
 
 test('the same storage key and values are used on every platform', () => {
-  const sources = [
-    'apps/ios/App/Features/Settings/Appearance.swift',
-    'apps/android/app/src/main/kotlin/app/features/settings/Appearance.kt',
-    'apps/web/src/features/settings/Appearance.ts',
+  const repositories = [
+    'apps/ios/App/Features/Settings/SettingsRepository.swift',
+    'apps/android/app/src/main/kotlin/app/features/settings/SettingsRepository.kt',
+    'apps/web/src/features/settings/LocalStorageSettingsRepository.ts',
   ].map((file) => readFileSync(path.join(TEMPLATE, file), 'utf8'))
-  for (const source of sources) {
+  for (const source of repositories) {
     assert.ok(source.includes('"settings.appearance"') || source.includes("'settings.appearance'"))
-    for (const value of ['system', 'light', 'dark']) assert.match(source, new RegExp(`\\b${value}\\b`))
   }
+  // The stored ids are decided once, in Rust. The apps persist whatever settings_reduce returns.
+  const logic = readFileSync(path.join(TEMPLATE, 'logic/src/lib.rs'), 'utf8')
+  for (const value of ['system', 'light', 'dark']) assert.match(logic, new RegExp(`"${value}"`))
 })
 
 test('build defaults name environments that contracts/config.json declares', () => {
