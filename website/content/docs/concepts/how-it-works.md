@@ -3,7 +3,7 @@ title: How it works
 description: The three layers that keep three codebases consistent, the loop every change follows, and what "done" means.
 ---
 
-Screens, navigation chrome, and storage stay in each app. Product state for a feature lives in `logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs`, as a pure `load` and `reduce`, plus a store that keeps the current snapshot. `make gen` writes the view model beside that feature's screen. The view model owns the store, copies `state()` after `dispatch`, and performs the effects. It does not decide the transitions. That crate also owns HTTP (`sdk::http`), key-value storage (`sdk::storage`), and the realtime socket protocol (`sdk::ws`). Each app only supplies the pipe. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into one Swift, Kotlin, and WebAssembly library. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
+Screens, navigation chrome, and storage stay in each app. When `logic` is `shared`, product state for a feature lives in `logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs`, as a pure `load` and `reduce`, plus a store that keeps the current snapshot. `make gen` writes the view model beside that feature's screen. The view model owns the store, copies `state()` after `dispatch`, and performs the effects. It does not decide the transitions. That crate also owns HTTP (`sdk::http`), key-value storage (`sdk::storage`), and the realtime socket protocol (`sdk::ws`). Each app only supplies the pipe. The geeknative-logic SDK owns the bridge, and `make gen` compiles that public API into one Swift, Kotlin, and WebAssembly library. When `logic` is `native`, each app writes the view model itself and there is no crate. The rules an agent follows for either mode are in `.geeknative/playbooks/logic.md`. The apps stay in step because every change goes through shared docs and contracts first, and the agent keeps all three in step.
 
 {{architecture}}
 
@@ -47,9 +47,10 @@ Every change follows the same steps, from AGENTS.md:
 1. **Update the source of truth**: the spec, DESIGN.md, PRODUCT.md or a contract.
 2. **Regenerate** with `make gen` if contracts or `logic/src/` changed.
 3. **Implement on each platform**, reading `apps/<platform>/AGENTS.md` first. Agents with sub-agents give each platform its own; only the lead edits `spec/`, `contracts/`, PRODUCT.md and DESIGN.md.
-4. **Verify** with `make check-ios`, `make check-android` and `make check-web`, or `make check` for everything, and fix until they pass.
-5. **Record** each platform's status in the feature's front matter, then run `make parity`.
-6. **Report** one line per platform, the checks run, and the assumptions made.
+4. **Compile while editing** with `make build-<platform>` or `make run-<platform>`. `make build` compiles every app at the same time and skips tests.
+5. **Finish with `make check` once**, after the last edit. That runs the tests and the lint.
+6. **Record** each platform's status in the feature's front matter, then run `make parity`.
+7. **Report** one line per platform, the checks run, and the assumptions made.
 
 ## Keeping the apps aligned
 
@@ -64,6 +65,6 @@ Every change follows the same steps, from AGENTS.md:
 
 - The docs and contracts describe the new behavior.
 - `make gen` leaves no changes.
-- Checks pass for every platform touched.
+- Checks pass for every platform touched. One agent uses `make check`. A lead whose platform checks already passed uses `make lint` for spec status and parity.
 - Each platform's status is recorded and `spec/parity.md` is current.
 - Anything left undone is in the report, with the reason.

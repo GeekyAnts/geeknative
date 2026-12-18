@@ -99,7 +99,9 @@ Validates every contract and `assets/`, writes the generated files that changed,
 
 A missing `icon.png` does not fail the build. If `assets/` exists without it, `make gen` warns and leaves the current app icon in place. Adaptive layers without the master icon fail. A file that is not a square PNG of the required size fails.
 
-When `logic` is `shared` and the project has `logic/src/lib.rs`, `make gen` publishes that public API to each app in `contracts/app.json` `platforms`: Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). A `native` project skips the crate even if `logic/` is still on disk. A `shared` project with no `logic/Cargo.toml` is told to restore it. `make gen ios` or `make gen android` also compiles that platform's native library, and still refreshes bindings for every app the project includes. A gen that names only iOS or Android leaves the previous web glue in place when web is one of those apps. Naming an app that `platforms` leaves out fails before anything is written.
+Commands that run `gen` quietly (`create`, `add`, `run`, and the others) still print one line when it starts and one line when it finishes. They do not list every file. The slow steps are named as they run: preparing the logic bridge, `cargo test`, `cargo build` (and `cargo build (<target>)` for a native library), generating Swift or Kotlin bindings, installing wasm-bindgen the first time it is missing, and `npm install` after adding a package. The first cargo build, the first npm install, and the first wasm-bindgen install say how long to allow.
+
+When `logic` is `shared` and the project has `logic/src/lib.rs`, `make gen` publishes that public API to each app in `contracts/app.json` `platforms`: Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). It prints how long each Rust step took (prepare, tests, the host library, Kotlin and Swift bindings, WebAssembly, and each native library). When those sources and the generated bindings are unchanged, it prints `up to date` and skips the compile. `make gen` does not run the Rust tests. `make check` runs them when this Rust input hash has not passed yet, and skips them once it has. A native library that has not been built yet still compiles. When the Rust inputs and the generated sources still match, only that missing slice is compiled. The wasm-bindgen CLI is installed once, in a cache shared by every project, and reused while its version matches. Compiled dependencies are cached by `logic/Cargo.lock` and the Rust compiler, outside the project, and one build uses that cache at a time. A `native` project skips the crate even if `logic/` is still on disk. A `shared` project with no `logic/Cargo.toml` is told to restore it. `make gen ios`, `make gen android`, or `make gen web` refreshes bindings for that app only and leaves the other apps' bindings in place. `make gen ios` or `make gen android` also compiles every native slice for that platform (both iOS libraries, or all three Android ABIs). `make check` and `make run-ios` compile the simulator library only. `make check` and `make run-android` compile the ABI of the connected device, or the first emulator, or arm64 on Apple Silicon and x86_64 elsewhere. Naming an app that `platforms` leaves out fails before anything is written.
 
 ## import-api
 
@@ -176,17 +178,24 @@ Switches the typeface of all three apps. For a Google Fonts family it downloads 
 
 Any family on [Google Fonts](https://fonts.google.com) works; a name it doesn't have fails with a message. For a font that isn't there, copy its `.ttf` or `.otf` files into `contracts/fonts/` and list them under `font.files` yourself. See [Contracts](/docs/reference/contracts/#tokensjson).
 
+## build
+
+```sh
+npx geeknative build [all | ios | android | web ...]   # or: make build, make build-ios, ...
+```
+
+Compiles the apps you are editing. It does not run tests. `ios` is `xcodebuild build` for the simulator, with previews and the index store off. `android` is `./gradlew :app:assembleDebug`, so Robolectric does not run. `web` is the type-check (`tsr generate` and `tsc`) and skips Vitest and `vite build`. With shared logic, iOS compiles the simulator library and Android compiles the one ABI `run` would install. `make check` is still the finish line: it tests, lints, and compiles those same slices.
+
 ## check
 
 ```sh
 npx geeknative check [all | contracts | ios | android | web ...]   # or: make check, make check-ios, ...
 ```
 
-Always validates the contracts first and fails if generated files are out of date. `all` means every app in `contracts/app.json` `platforms`. Naming an app that list leaves out fails before a build starts. Then it runs [`lint`](#lint): for every selected app with a full `check`, with the spec rules too, or only for the app you name (`check ios`). Then it builds and tests each requested app. While iOS and Android build, it prints each phase as it starts (compiling, linking, running tests) and a line every 30 seconds with the time so far, then one result line per app. Full output goes to `.geeknative/logs/<platform>.log`; on failure, the most relevant lines are printed (up to 25). The exit code is 1 if anything failed.
-
+Always validates the contracts first and fails if generated files are out of date. A shared-logic project prints the Rust step timings before the app builds. `all` means every app in `contracts/app.json` `platforms`. Naming an app that list leaves out fails before a build starts. Then it runs [`lint`](#lint): for every selected app with a full `check`, with the spec rules too, or only for the app you name (`check ios`). Then it builds and tests the requested apps at the same time. While iOS, Android, and web build, each progress line names its app (compiling, linking, running tests, type-checking) and a line every 8 seconds names the app and the time so far. That line starts before the tool has printed a phase, so the wait before the first compile line is visible. On a terminal the heartbeat stays on one line. A check of several apps appends a line per app instead, so they do not overwrite each other. `run` rewrites one line while a simulator or emulator boots and while it builds. Piped output and `NO_COLOR` always append. If a tool prints nothing for 24 seconds, the line says so and points at the log. Output that is not a build phase, such as Gradle configuration, is not treated as silence. When they finish, it prints one result line per app, in platform order. Full output goes to `.geeknative/logs/<platform>.log`, and that path is printed when the build starts, not only when it fails. On failure, the most relevant lines are printed (up to 25). Cargo output from `gen` is appended to `.geeknative/logs/logic.log`, and that path is printed on the cargo line. The exit code is 1 if anything failed.
 | Target | What runs |
 |---|---|
-| `ios` | `xcodebuild test` for the `App` scheme on an iPhone simulator, with derived data in `apps/ios/.build/` and parallel testing off, so it runs on the simulator itself instead of booting a copy. macOS only. |
+| `ios` | `xcodebuild test` for the `App` scheme on an iPhone simulator, with derived data in `apps/ios/.build/` and parallel testing off, so it runs on the simulator itself instead of booting a copy. That build sets `ENABLE_PREVIEWS=NO` and `COMPILER_INDEX_STORE_ENABLE=NO`. Opening the project in Xcode still previews and indexes. macOS only. |
 | `android` | `./gradlew :app:testDebugUnitTest :app:assembleDebug` in `apps/android`. Writes `local.properties` if it's missing. |
 | `web` | `npm run check` in `apps/web`: route generation and `tsc`, then Vitest, then a production build. Needs `npm install` first. |
 | `contracts` | Only the contract validation. |
@@ -204,7 +213,7 @@ npx geeknative doctor [--fix]   # or: make doctor, make doctor FIX=1
 | Check | Passes when | `--fix` |
 |---|---|---|
 | node | Node 22 or later | |
-| deps | `node_modules/` exists | Runs `npm install` |
+| deps | `node_modules/` exists | Runs `npm ci` when `package-lock.json` matches `package.json`, otherwise `npm install` |
 | geeknative | Says where the CLI comes from: npm, a pinned snapshot, or a checkout. A live link to a checkout is a warning, naming the branch and commit it's on now. If `.geeknative/lock.json` is from an older version, it warns to run `npx geeknative@latest upgrade`. | Pins the project to a snapshot of that checkout and runs `npm install` |
 | contracts | Contracts are valid and generated files are current | |
 | xcode | Xcode 26 or later (macOS only). Skipped when iOS is not in `platforms`. | |
@@ -214,6 +223,10 @@ npx geeknative doctor [--fix]   # or: make doctor, make doctor FIX=1
 | secrets | Every secret in `contracts/config.json` has a value in `.env`. This is a warning, not a failure, and is skipped when none are declared. | Copies `.env.example` to `.env` if there is no `.env` |
 | firebase | `.firebase/service-account.json`, `apps/android/app/google-services.json` and `apps/web/.env.local` exist. A warning only: the apps still build and run without Firebase, and `npm run admin` connects it when ready. See [Notifications](/docs/concepts/notifications/#connecting-firebase). | |
 | platform | The Android API level the app compiles against (37) is installed | Accepts the SDK licenses and installs it with `sdkmanager` |
+| rust | `cargo` is on `PATH` when `logic` is `shared`. A `native` project skips this | |
+| rust-targets | The Rust targets for this project's apps are installed (iOS slices on macOS, the Android ABIs, and `wasm32-unknown-unknown` for web) | Runs `rustup target add` for the missing ones |
+| wasm-bindgen | The wasm-bindgen CLI matching this GeekNative version is installed, when the project includes web. Missing is a warning | Installs that CLI into the shared cache |
+| gradle | Not checked. Skipped when Android is not in `platforms` | Downloads the Gradle distribution. When JDK 21 is not cached yet, also runs a Gradle help task so Gradle downloads it |
 
 It ends with the number of problems found and exits with 1 if there were any.
 
@@ -348,7 +361,7 @@ npx geeknative dev --hot                       # same as run all --hot
 | `web` | Starts the TanStack Start dev server at `http://localhost:3000`, with the values in `.env` available to server code. |
 | `all` | Starts that same web server and stays open. Keys launch the other apps. `dev` is the same command. With `--hot`, `i` and `a` start the native hot-reload sessions in the background, and `q` stops them with the web server. |
 
-`run` runs `gen` first, so a launch never uses stale generated code or an old `.env`. It takes `GEEKNATIVE_ENV` the same way `check` does.
+`run` runs `gen` first, so a launch never uses stale generated code or an old `.env`. For shared logic, iOS compiles the simulator library only and Android compiles the one ABI it will install. `make check` compiles those same slices. `make gen ios` and `make gen android` still compile every slice. It takes `GEEKNATIVE_ENV` the same way `check` does. The iOS build sets `ENABLE_PREVIEWS=NO` and `COMPILER_INDEX_STORE_ENABLE=NO`, as `check` and `build` do.
 
 `--hot` works for `ios`, `android`, and `all`. `run web --hot` is an error because the web dev server already hot-reloads. On iOS, edits inside SwiftUI `body` methods marked with `@ObserveInjection` and `.enableInjection()` reload in place. `InjectionLite` watches `apps/ios/App` only, so test sources stay out of the session. New Swift files, `.xcstrings`, `.xcassets`, and `Info.plist` trigger an incremental rebuild, reinstall, and relaunch. On Android, composable body edits reload in place and keep `remember` state. When an edit adds methods or classes (`JVMTI` cannot redefine those), or when `res/` or `AndroidManifest.xml` changes, the session installs the debug app again and reattaches the agent. Gradle dependency changes still need a full `run android`. `run all --hot` keeps the web server in the foreground. `i` and `a` start those same native sessions in the background, and `r` restarts a session that is already running. `q` stops the web server and the native watchers.
 
@@ -379,6 +392,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make native-module NAME=vibrate` | `geeknative native-module vibrate` |
 | `make add-package CRATE=geeknative-location` | `geeknative add-package geeknative-location` |
 | `make font FAMILY="Open Sans"` | `geeknative font "Open Sans"` |
+| `make build`, `build-ios`, `build-android`, `build-web` | `geeknative build` (compile only, no tests) |
 | `make check` | `geeknative check all` (every app in `contracts/app.json` `platforms`) |
 | `make check-contracts` | `geeknative check contracts` |
 | `make check-ios`, `check-android`, `check-web` | `geeknative check <platform>` |
@@ -392,7 +406,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 
 Make treats `--hot` as its own option and exits before it reads the Makefile. Use `make run-android HOT=1` or `make run-android hot`. The same forms work for `run-ios` and `run-all`.
 
-Add `ENV=<name>` to a `check` or `run` target to set `GEEKNATIVE_ENV` for it, for example `make check-ios ENV=staging`.
+Add `ENV=<name>` to a `build`, `check` or `run` target to set `GEEKNATIVE_ENV` for it, for example `make check-ios ENV=staging`.
 
 Add your own targets to the root Makefile, below the `include` line.
 

@@ -5,14 +5,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { capture, runInherit } from '../lib/exec.js'
 import { CliError, log } from '../lib/log.js'
-import { hashContent, managedContents, readLock, replaceBlock, writeLock } from '../lib/managed.js'
+import { extractBlock, hashContent, managedContents, readLock, replaceBlock, writeLock } from '../lib/managed.js'
 import { MIGRATIONS, pending } from '../migrations/registry.js'
 import { isLocalCheckout, packageVersion, snapshotFileName, templateDir } from '../lib/project.js'
 import { readApp } from '../codegen/app.js'
 import { geeknativeSource } from './doctor.js'
 import { gen } from './gen.js'
 import { pin } from './pin.js'
-import { rewriteProjectDocs } from './create.js'
+import { rewriteProjectDocs, rewriteRootDoc } from './create.js'
 
 /**
  * @typedef {'skip' | 'add' | 'replace' | 'remove' | 'keep' | 'merge'} Action
@@ -65,7 +65,7 @@ export async function upgrade(
 
   const version = packageVersion()
   const kept = (/** @type {string} */ file) => keepForProject(root, file)
-  const next = filterContents(managedContents(incoming), kept)
+  const next = filterContents(contentsForProject(root, incoming), kept)
   const current = filterContents(managedContents(root), kept)
   const steps = [
     ...planKind('file', filterRecord(lock.files ?? {}, kept), current.files, next.files),
@@ -112,7 +112,7 @@ export async function upgrade(
   }
 
   try {
-    const base = previousRoot ? managedContents(previousRoot) : { files: {}, blocks: {} }
+    const base = previousRoot ? contentsForProject(root, previousRoot) : { files: {}, blocks: {} }
     /** @type {string[]} */
     const changed = []
     /** @type {string[]} */
@@ -212,6 +212,29 @@ function platformOfManaged(file) {
   return file.match(/^apps\/(ios|android|web)\//)?.[1]
     ?? file.match(/^\.claude\/agents\/(ios|android|web)-engineer\.md$/)?.[1]
     ?? null
+}
+
+/**
+ * Incoming framework bytes, with the root AGENTS.md block rewritten the way create installs it.
+ * A native project, or one that omits an app, does not match the shared three-app template literally.
+ * @param {string} projectRoot
+ * @param {string} templateRoot
+ */
+function contentsForProject(projectRoot, templateRoot) {
+  const contents = managedContents(templateRoot)
+  /** @type {import('../codegen/app.js').AppIdentity | null} */
+  let app = null
+  try {
+    app = readApp(projectRoot)
+  } catch {
+    return contents
+  }
+  const agentsFile = path.join(templateRoot, 'AGENTS.md')
+  if (!existsSync(agentsFile)) return contents
+  const rewritten = rewriteRootDoc('AGENTS.md', readFileSync(agentsFile, 'utf8'), app.platforms, app.logic)
+  const block = extractBlock(rewritten)
+  if (block) contents.blocks['AGENTS.md'] = block
+  return contents
 }
 
 /** @param {string} root @param {string} file */

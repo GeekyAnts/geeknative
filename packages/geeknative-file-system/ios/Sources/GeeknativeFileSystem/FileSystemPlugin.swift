@@ -109,10 +109,18 @@ private func paths() throws -> [String: Any] {
 
 private func diskSpace() throws -> [String: Any] {
     let url = try roots().document
-    let values = try url.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeTotalCapacityKey])
+    // URL resource values throw in some simulator test hosts. The file-system attributes do not.
+    if let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeTotalCapacityKey]),
+       values.volumeAvailableCapacity != nil || values.volumeTotalCapacity != nil {
+        return [
+            "available": values.volumeAvailableCapacity.map { NSNumber(value: $0) } ?? NSNull(),
+            "total": values.volumeTotalCapacity.map { NSNumber(value: $0) } ?? NSNull(),
+        ]
+    }
+    let attrs = try FileManager.default.attributesOfFileSystem(forPath: url.path)
     return [
-        "available": values.volumeAvailableCapacity.map { NSNumber(value: $0) } ?? NSNull(),
-        "total": values.volumeTotalCapacity.map { NSNumber(value: $0) } ?? NSNull(),
+        "available": attrs[.systemFreeSize] as? NSNumber ?? NSNull(),
+        "total": attrs[.systemSize] as? NSNumber ?? NSNull(),
     ]
 }
 
