@@ -419,8 +419,17 @@ function findNdk() {
   return path.join(root, latest)
 }
 
-/** wasm32 compile only. wasm-bindgen glue is produced by bindings.js, which needs this artifact. @param {string} root */
+/**
+ * wasm32 compile only. wasm-bindgen glue is produced by bindings.js, which needs this artifact.
+ * The logic crate's dev profile strips debuginfo for native app links. That profile also
+ * changes the wasm artifact on Linux (`split-debuginfo = "unpacked"`), so the committed
+ * glue would not match `make check`. The wasm build keeps Cargo's default debuginfo.
+ * @param {string} root
+ */
 export function wasmLibrary(root) {
-  runCargo(root, ['build', '--lib', '--target', 'wasm32-unknown-unknown'])
+  runCargo(root, ['build', '--lib', '--target', 'wasm32-unknown-unknown'], {
+    CARGO_PROFILE_DEV_DEBUG: '2',
+    CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: 'off',
+  })
   return path.join(targetDir(root), 'wasm32-unknown-unknown', 'debug', 'logic.wasm')
 }
