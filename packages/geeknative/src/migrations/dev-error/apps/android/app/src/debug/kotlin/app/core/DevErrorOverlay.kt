@@ -3,6 +3,8 @@ package app.core
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +70,31 @@ fun DevErrorOverlay() {
     val report = DevErrorState.report ?: return
     val shape = RoundedCornerShape(AppRadius.lg)
     val onError = AppTheme.colors.onError
+    var minimized by remember(report) { mutableStateOf(false) }
+    val outside = remember { MutableInteractionSource() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (minimized) {
+            Text(
+                if (report.kind == "build") "Build error" else "Logic error",
+                color = onError,
+                style = AppTypography.title,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(AppSpacing.lg)
+                    .clip(shape)
+                    .background(AppTheme.colors.error)
+                    .clickable { minimized = false }
+                    .padding(AppSpacing.md),
+            )
+            return@BoxWithConstraints
+        }
+        Box(
+            Modifier
+                .matchParentSize()
+                .clickable(interactionSource = outside, indication = null) { minimized = true },
+        )
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)

@@ -33,41 +33,72 @@ struct DevErrorOverlay: View {
     @ObservedObject private var center = DevErrorCenter.shared
     @State private var headerHeight: CGFloat = 0
     @State private var logHeight: CGFloat = 0
+    @State private var minimized = false
 
     var body: some View {
         if let report = center.report {
-            let maxCard = windowHeight * 0.5
-            let logLimit = max(0, maxCard - headerHeight - AppSpacing.sm - AppSpacing.md * 2)
-            VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                HStack(alignment: .center, spacing: AppSpacing.md) {
-                    Text(report.kind == "build" ? "Build error" : "Logic error")
-                        .font(AppTypography.title)
-                        .foregroundStyle(AppColors.onError)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(Strings.devErrorDismiss) { center.dismiss() }
-                        .buttonStyle(DevErrorDismissButtonStyle())
-                }
-                .background {
-                    GeometryReader { proxy in
-                        Color.clear.preference(key: DevErrorHeaderHeightKey.self, value: proxy.size.height)
+            Group {
+                if minimized {
+                    Button { minimized = false } label: { minimizedBar(report) }
+                        .buttonStyle(.plain)
+                } else {
+                    ZStack(alignment: .bottom) {
+                        Color.black.opacity(0.001)
+                            .ignoresSafeArea()
+                            .contentShape(Rectangle())
+                            .onTapGesture { minimized = true }
+                        expandedCard(report)
                     }
-                }
-                Group {
-                    if logHeight > logLimit, logLimit > 0 {
-                        ScrollView { measuredLog(report) }
-                            .frame(height: logLimit)
-                    } else {
-                        measuredLog(report)
-                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea()
                 }
             }
-            .padding(AppSpacing.md)
+            .onChange(of: center.report) { _, _ in minimized = false }
+        }
+    }
+
+    private func minimizedBar(_ report: DevErrorReport) -> some View {
+        Text(report.kind == "build" ? "Build error" : "Logic error")
+            .font(AppTypography.title)
+            .foregroundStyle(AppColors.onError)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(AppSpacing.md)
             .background(AppColors.error, in: RoundedRectangle(cornerRadius: AppRadius.lg))
             .padding(AppSpacing.lg)
-            .onPreferenceChange(DevErrorHeaderHeightKey.self) { headerHeight = $0 }
-            .onPreferenceChange(DevErrorLogHeightKey.self) { logHeight = $0 }
+    }
+
+    private func expandedCard(_ report: DevErrorReport) -> some View {
+        let maxCard = windowHeight * 0.5
+        let logLimit = max(0, maxCard - headerHeight - AppSpacing.sm - AppSpacing.md * 2)
+        return VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(alignment: .center, spacing: AppSpacing.md) {
+                Text(report.kind == "build" ? "Build error" : "Logic error")
+                    .font(AppTypography.title)
+                    .foregroundStyle(AppColors.onError)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(Strings.devErrorDismiss) { center.dismiss() }
+                    .buttonStyle(DevErrorDismissButtonStyle())
+            }
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: DevErrorHeaderHeightKey.self, value: proxy.size.height)
+                }
+            }
+            Group {
+                if logHeight > logLimit, logLimit > 0 {
+                    ScrollView { measuredLog(report) }
+                        .frame(height: logLimit)
+                } else {
+                    measuredLog(report)
+                }
+            }
         }
+        .padding(AppSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppColors.error, in: RoundedRectangle(cornerRadius: AppRadius.lg))
+        .padding(AppSpacing.lg)
+        .onPreferenceChange(DevErrorHeaderHeightKey.self) { headerHeight = $0 }
+        .onPreferenceChange(DevErrorLogHeightKey.self) { logHeight = $0 }
     }
 
     private var windowHeight: CGFloat {
