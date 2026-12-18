@@ -256,7 +256,7 @@
 			packageReferences = (
 				A1B2C3D4E5F6000000000080 /* XCRemoteSwiftPackageReference "InjectionLite" */,
 				A1B2C3D4E5F6000000000090 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
-				A1B2C3D4E5F60000000000A0 /* GeeknativePackages */,
+				A1B2C3D4E5F60000000000B0 /* XCLocalSwiftPackageReference "GeeknativePackages" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1B2C3D4E5F6000000000003 /* Products */;
@@ -449,7 +449,7 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		A1B2C3D4E5F60000000000A0 /* GeeknativePackages */ = {
+		A1B2C3D4E5F60000000000B0 /* XCLocalSwiftPackageReference "GeeknativePackages" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = GeeknativePackages;
 		};
@@ -458,7 +458,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		A1B2C3D4E5F60000000000A1 /* GeeknativePackages */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A1B2C3D4E5F60000000000A0 /* GeeknativePackages */;
+			package = A1B2C3D4E5F60000000000B0 /* XCLocalSwiftPackageReference "GeeknativePackages" */;
 			productName = GeeknativePackages;
 		};
 

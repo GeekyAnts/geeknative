@@ -823,7 +823,7 @@ export function ensureIosWidgetExtensionTarget(pbx) {
     '/* End XCSwiftPackageProductDependency section */',
     `\t\tA1B2C3D4E5F6000000000118 /* GeeknativeWidgetsKit */ = {
 \t\t\tisa = XCSwiftPackageProductDependency;
-\t\t\tpackage = A1B2C3D4E5F6000000000090 /* GeeknativePackages */;
+\t\t\tpackage = A1B2C3D4E5F60000000000B0 /* XCLocalSwiftPackageReference "GeeknativePackages" */;
 \t\t\tproductName = GeeknativeWidgetsKit;
 \t\t};
 /* End XCSwiftPackageProductDependency section */`,
