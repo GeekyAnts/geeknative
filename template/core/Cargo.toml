@@ -1,10 +1,11 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/app",
+    "crates/shared",
     "crates/platform",
     "crates/services",
     "crates/modules/settings",
+    "crates/app",
     "bindings/ffi",
     "bindings/wasm",
 ]

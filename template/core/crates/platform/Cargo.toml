@@ -6,4 +6,5 @@ publish = false
 description = "Host traits the native apps implement."
 
 [dependencies]
+shared = { path = "../shared" }
 serde = { version = "1", features = ["derive"] }

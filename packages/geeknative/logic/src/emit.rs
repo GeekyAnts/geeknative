@@ -97,19 +97,25 @@ fn ensure_runtime_manifests(
     if !platform_cargo.exists() {
         fs::write(
             &platform_cargo,
-            "[package]\nname = \"platform\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n",
+            "[package]\nname = \"platform\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\nshared = { path = \"../shared\" }\n",
         )?;
     }
     let services_cargo = services_dir.join("Cargo.toml");
     if !services_cargo.exists() {
         fs::write(
             &services_cargo,
-            "[package]\nname = \"services\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\nplatform = { path = \"../platform\" }\n",
+            "[package]\nname = \"services\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\nshared = { path = \"../shared\" }\nplatform = { path = \"../platform\" }\n",
         )?;
     }
     let platform_text = fs::read_to_string(&platform_cargo)?;
     let platform_next = upsert_dep(
         &platform_text,
+        "[dependencies]",
+        "shared",
+        "shared = { path = \"../shared\" }",
+    );
+    let platform_next = upsert_dep(
+        &platform_next,
         "[dependencies]",
         "serde",
         &format!(
@@ -123,6 +129,12 @@ fn ensure_runtime_manifests(
     let services_text = fs::read_to_string(&services_cargo)?;
     let mut services_next = upsert_dep(
         &services_text,
+        "[dependencies]",
+        "shared",
+        "shared = { path = \"../shared\" }",
+    );
+    services_next = upsert_dep(
+        &services_next,
         "[dependencies]",
         "platform",
         "platform = { path = \"../platform\" }",
@@ -164,6 +176,12 @@ fn stamp_cargo(logic_dir: &Path, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
     let source = fs::read_to_string(&path)?;
     let next = upsert_dep(
         &stamp_manifest(&source, sdk)?,
+        "[dependencies]",
+        "shared",
+        "shared = { path = \"../shared\" }",
+    );
+    let next = upsert_dep(
+        &next,
         "[dependencies]",
         "services",
         "services = { path = \"../services\" }",
