@@ -6,6 +6,7 @@ publish = false
 description = "Composition root for the shared iOS, Android, and web logic."
 
 [dependencies]
+shared = { path = "../shared" }
 services = { path = "../services" }
 settings = { path = "../modules/settings" }
 serde = { version = "1", features = ["derive"] }

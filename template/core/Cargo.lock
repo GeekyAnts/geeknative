@@ -16,6 +16,7 @@ dependencies = [
  "serde_json",
  "services",
  "settings",
+ "shared",
 ]
 
 [[package]]
@@ -378,6 +379,7 @@ name = "platform"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "shared",
 ]
 
 [[package]]
@@ -518,10 +520,15 @@ dependencies = [
  "platform",
  "serde",
  "serde_json",
+ "shared",
 ]
 
 [[package]]
 name = "settings"
+version = "0.1.0"
+
+[[package]]
+name = "shared"
 version = "0.1.0"
 
 [[package]]
