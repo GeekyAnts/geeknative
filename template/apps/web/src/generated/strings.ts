@@ -9,6 +9,8 @@ type Plural = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }
 const messages: Record<Locale, Record<string, string | Plural>> = {
   "en": {
     "common.back": "Back",
+    "devError.dismiss": "Dismiss",
+    "devError.inLocation": "in {at}",
     "home.openSettings": "Settings",
     "home.welcomeBody": "This app is built natively for iOS, Android and the web from one shared spec. Describe what you want to build to your coding agent, and it will build it for all three.",
     "home.welcomeTitle": "You're all set",
@@ -52,6 +54,12 @@ export const strings = {
   get commonBack() {
     return text("common.back")
   },
+  /** Dismiss */
+  get devErrorDismiss() {
+    return text("devError.dismiss")
+  },
+  /** in {at} */
+  devErrorInLocation: (args: { at: string }) => text("devError.inLocation", args),
   /** Settings */
   get homeOpenSettings() {
     return text("home.openSettings")

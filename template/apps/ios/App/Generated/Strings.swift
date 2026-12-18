@@ -6,6 +6,14 @@ nonisolated enum Strings {
     /// Back
     static var commonBack: String { NSLocalizedString("common.back", comment: "") }
 
+    /// Dismiss
+    static var devErrorDismiss: String { NSLocalizedString("devError.dismiss", comment: "") }
+
+    /// in {at}
+    static func devErrorInLocation(at: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("devError.inLocation", comment: ""), at)
+    }
+
     /// Settings
     static var homeOpenSettings: String { NSLocalizedString("home.openSettings", comment: "") }
 

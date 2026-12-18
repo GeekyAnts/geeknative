@@ -3,21 +3,38 @@ package app.core
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
+import app.R
+import app.core.designsystem.AppTheme
+import app.core.designsystem.ControlContentPadding
+import app.generated.AppRadius
+import app.generated.AppSize
+import app.generated.AppSpacing
+import app.generated.AppTypography
 import app.generated.LogicErrorObserver
 import app.generated.setLogicErrorObserver
 import java.net.InetSocketAddress
@@ -48,22 +65,65 @@ private object DevErrorState {
 @Composable
 fun DevErrorOverlay() {
     val report = DevErrorState.report ?: return
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp)
-            .background(Color(0xEB, 0x3A, 0x2F))
-            .padding(12.dp)
-            .verticalScroll(rememberScrollState()),
-    ) {
-        TextButton(onClick = { DevErrorState.dismiss() }) {
-            Text("Dismiss", color = Color.White)
+    val shape = RoundedCornerShape(AppRadius.lg)
+    val onError = AppTheme.colors.onError
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(AppSpacing.lg)
+                .heightIn(max = maxHeight * 0.5f)
+                .clip(shape)
+                .background(AppTheme.colors.error)
+                .padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (report.kind == "build") "Build error" else "Logic error",
+                    color = onError,
+                    style = AppTypography.title,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = { DevErrorState.dismiss() },
+                    modifier = Modifier.height(AppSize.touchTarget),
+                    shape = RoundedCornerShape(AppRadius.full),
+                    contentPadding = ControlContentPadding,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = onError,
+                        contentColor = AppTheme.colors.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.dev_error_dismiss), style = AppTypography.label)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+            ) {
+                Text(report.message, color = onError, style = AppTypography.body)
+                report.location?.let { Text(it, color = onError, fontFamily = FontFamily.Monospace, style = AppTypography.body) }
+                report.at?.let {
+                    Text(
+                        stringResource(R.string.dev_error_in_location, it),
+                        color = onError,
+                        fontFamily = FontFamily.Monospace,
+                        style = AppTypography.body,
+                    )
+                }
+                report.trace?.let { Text(it, color = onError, fontFamily = FontFamily.Monospace, style = AppTypography.caption) }
+            }
         }
-        Text(if (report.kind == "build") "Build error" else "Logic error", color = Color.White)
-        Text(report.message, color = Color.White)
-        report.location?.let { Text(it, color = Color.White, fontFamily = FontFamily.Monospace) }
-        report.at?.let { Text("in $it", color = Color.White, fontFamily = FontFamily.Monospace) }
-        report.trace?.let { Text(it, color = Color.White, fontFamily = FontFamily.Monospace) }
     }
 }
 

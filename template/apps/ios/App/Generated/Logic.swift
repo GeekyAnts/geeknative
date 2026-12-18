@@ -3031,7 +3031,7 @@ nonisolated private let initializationResult: InitializationResult = {
     if (uniffi_logic_checksum_func_set_logic_auth_token() != 2713) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_func_set_logic_error_observer() != 28903) {
+    if (uniffi_logic_checksum_func_set_logic_error_observer() != 56247) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_logic_checksum_func_settings_load() != 5896) {
@@ -3040,7 +3040,7 @@ nonisolated private let initializationResult: InitializationResult = {
     if (uniffi_logic_checksum_func_settings_reduce() != 18361) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_method_logicerrorobserver_on_error() != 40506) {
+    if (uniffi_logic_checksum_method_logicerrorobserver_on_error() != 64610) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_logic_checksum_method_platformhttp_send() != 7397) {

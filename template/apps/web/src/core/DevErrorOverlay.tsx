@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { strings } from '#/generated/strings'
 
 type DevReport = {
   kind?: string
@@ -34,17 +35,25 @@ function DevErrorOverlayLive() {
     ? `${report.location.file}:${report.location.line}:${report.location.column ?? 1}`
     : null
   return (
-    <div className="fixed inset-x-4 bottom-4 z-50 max-h-[50vh] overflow-auto rounded-lg border border-red-800 bg-red-950 p-4 text-red-50 shadow-lg">
-      <div className="flex items-start justify-between gap-4">
-        <p className="font-semibold">{report.kind === 'build' ? 'Build error' : 'Logic error'}</p>
-        <button type="button" className="text-sm underline" onClick={() => setReport(null)}>
-          Dismiss
-        </button>
+    <div className="fixed inset-x-0 bottom-0 z-50 p-lg">
+      <div className="flex max-h-[50vh] flex-col gap-sm overflow-hidden rounded-lg bg-error p-md text-on-error">
+        <div className="flex shrink-0 items-center gap-md">
+          <p className="min-w-0 flex-1 text-title">{report.kind === 'build' ? 'Build error' : 'Logic error'}</p>
+          <button
+            type="button"
+            className="inline-flex min-h-touch-target shrink-0 items-center rounded-full bg-on-error px-lg py-xs text-label text-error"
+            onClick={() => setReport(null)}
+          >
+            {strings.devErrorDismiss}
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-col gap-sm overflow-auto">
+          <p className="text-body whitespace-pre-wrap">{report.message}</p>
+          {location ? <p className="font-mono text-body">{location}</p> : null}
+          {report.at ? <p className="font-mono text-body">{strings.devErrorInLocation({ at: report.at })}</p> : null}
+          {report.trace ? <pre className="font-mono text-caption whitespace-pre-wrap">{report.trace}</pre> : null}
+        </div>
       </div>
-      <p className="mt-2 whitespace-pre-wrap">{report.message}</p>
-      {location ? <p className="mt-2 font-mono text-sm">{location}</p> : null}
-      {report.at ? <p className="mt-1 font-mono text-sm">in {report.at}</p> : null}
-      {report.trace ? <pre className="mt-2 overflow-auto font-mono text-xs whitespace-pre-wrap">{report.trace}</pre> : null}
     </div>
   )
 }

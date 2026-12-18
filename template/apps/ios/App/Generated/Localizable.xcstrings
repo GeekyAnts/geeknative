@@ -12,6 +12,28 @@
         }
       }
     },
+    "devError.dismiss" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss"
+          }
+        }
+      }
+    },
+    "devError.inLocation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in %1$@"
+          }
+        }
+      }
+    },
     "home.openSettings" : {
       "extractionState" : "manual",
       "localizations" : {

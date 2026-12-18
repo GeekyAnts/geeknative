@@ -1136,7 +1136,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_logic_checksum_func_set_logic_auth_token() and 0xFFFF) != 2713) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_logic_checksum_func_set_logic_error_observer() and 0xFFFF) != 28903) {
+    if ((lib.uniffi_logic_checksum_func_set_logic_error_observer() and 0xFFFF) != 56247) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_logic_checksum_func_settings_load() and 0xFFFF) != 5896) {
@@ -1145,7 +1145,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_logic_checksum_func_settings_reduce() and 0xFFFF) != 18361) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_logic_checksum_method_logicerrorobserver_on_error() and 0xFFFF) != 40506) {
+    if ((lib.uniffi_logic_checksum_method_logicerrorobserver_on_error() and 0xFFFF) != 64610) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_logic_checksum_method_platformhttp_send() and 0xFFFF) != 7397) {

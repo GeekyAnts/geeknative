@@ -1,5 +1,7 @@
+import Combine
 import Foundation
 import SwiftUI
+import UIKit
 
 #if DEBUG
 import Darwin
@@ -29,40 +31,116 @@ final class DevErrorCenter: ObservableObject {
 /// Debug panel for a shared-logic failure or a rebuild failure pushed by `make run`.
 struct DevErrorOverlay: View {
     @ObservedObject private var center = DevErrorCenter.shared
+    @State private var headerHeight: CGFloat = 0
+    @State private var logHeight: CGFloat = 0
 
     var body: some View {
         if let report = center.report {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
+            let maxCard = windowHeight * 0.5
+            let logLimit = max(0, maxCard - headerHeight - AppSpacing.sm - AppSpacing.md * 2)
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                HStack(alignment: .center, spacing: AppSpacing.md) {
                     Text(report.kind == "build" ? "Build error" : "Logic error")
-                        .font(.headline)
-                    Spacer()
-                    Button("Dismiss") { center.dismiss() }
+                        .font(AppTypography.title)
+                        .foregroundStyle(AppColors.onError)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(Strings.devErrorDismiss) { center.dismiss() }
+                        .buttonStyle(DevErrorDismissButtonStyle())
                 }
-                Text(report.message)
-                if let location = report.location {
-                    Text(location).font(.footnote.monospaced())
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: DevErrorHeaderHeightKey.self, value: proxy.size.height)
+                    }
                 }
-                if let at = report.at {
-                    Text("in \(at)").font(.footnote.monospaced())
-                }
-                if let trace = report.trace {
-                    Text(trace)
-                        .font(.caption.monospaced())
-                        .lineLimit(12)
+                Group {
+                    if logHeight > logLimit, logLimit > 0 {
+                        ScrollView { measuredLog(report) }
+                            .frame(height: logLimit)
+                    } else {
+                        measuredLog(report)
+                    }
                 }
             }
-            .padding()
+            .padding(AppSpacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.red.opacity(0.92))
-            .foregroundStyle(.white)
+            .background(AppColors.error, in: RoundedRectangle(cornerRadius: AppRadius.lg))
+            .padding(AppSpacing.lg)
+            .onPreferenceChange(DevErrorHeaderHeightKey.self) { headerHeight = $0 }
+            .onPreferenceChange(DevErrorLogHeightKey.self) { logHeight = $0 }
         }
+    }
+
+    private var windowHeight: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }
+            .first ?? 0
+    }
+
+    private func measuredLog(_ report: DevErrorReport) -> some View {
+        DevErrorLog(report: report)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: DevErrorLogHeightKey.self, value: proxy.size.height)
+                }
+            }
     }
 }
 
-enum DevErrorSupport {
-    private static let observer = DevErrorObserver()
-    private static var started = false
+/// Pill dismiss control: `error` label on an `onError` fill.
+private struct DevErrorDismissButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(AppTypography.label)
+            .foregroundStyle(AppColors.error)
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.vertical, AppSpacing.xs)
+            .frame(minHeight: AppSize.touchTarget)
+            .background(AppColors.onError, in: Capsule())
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+private struct DevErrorLog: View {
+    let report: DevErrorReport
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text(report.message)
+                .font(AppTypography.body)
+            if let location = report.location {
+                Text(location)
+                    .font(AppTypography.body)
+                    .monospaced()
+            }
+            if let at = report.at {
+                Text(Strings.devErrorInLocation(at: at))
+                    .font(AppTypography.body)
+                    .monospaced()
+            }
+            if let trace = report.trace {
+                Text(trace)
+                    .font(AppTypography.caption)
+                    .monospaced()
+            }
+        }
+        .foregroundStyle(AppColors.onError)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct DevErrorHeaderHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+private struct DevErrorLogHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+nonisolated enum DevErrorSupport {
+    private nonisolated(unsafe) static let observer = DevErrorObserver()
+    private nonisolated(unsafe) static var started = false
 
     static func start() {
         guard !started else { return }
@@ -72,7 +150,7 @@ enum DevErrorSupport {
     }
 }
 
-private final class DevErrorObserver: LogicErrorObserver, @unchecked Sendable {
+private nonisolated final class DevErrorObserver: LogicErrorObserver, @unchecked Sendable {
     func onError(reportJson: String) {
         let json = reportJson
         DispatchQueue.main.async {
@@ -81,7 +159,7 @@ private final class DevErrorObserver: LogicErrorObserver, @unchecked Sendable {
     }
 }
 
-private func startDevErrorListener() {
+private nonisolated func startDevErrorListener() {
     Thread.detachNewThread {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { return }
@@ -145,7 +223,7 @@ struct DevErrorOverlay: View {
     var body: some View { EmptyView() }
 }
 
-enum DevErrorSupport {
+nonisolated enum DevErrorSupport {
     static func start() {}
 }
 #endif
