@@ -282,6 +282,43 @@ fn scans_a_path_dependency_reexported_from_the_app_crate() {
 }
 
 #[test]
+fn follows_pub_use_into_a_feature_module() {
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let root = std::env::temp_dir().join(format!("geeknative-scan-reexport-{stamp}"));
+    let app = root.join("crates").join("app");
+    let feature = root.join("crates").join("modules").join("settings");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::create_dir_all(feature.join("src").join("view_models")).unwrap();
+    fs::write(
+        app.join("Cargo.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nsettings = { path = \"../modules/settings\" }\n",
+    )
+    .unwrap();
+    fs::write(app.join("src").join("lib.rs"), "pub use settings::*;\n").unwrap();
+    fs::write(
+        feature.join("Cargo.toml"),
+        "[package]\nname = \"settings\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        feature.join("src").join("lib.rs"),
+        "mod view_models;\npub use view_models::screen::{ScreenStore, screen_load};\n",
+    )
+    .unwrap();
+    fs::write(feature.join("src").join("view_models").join("mod.rs"), "pub mod screen;\n").unwrap();
+    fs::write(
+        feature.join("src").join("view_models").join("screen.rs"),
+        "pub struct ScreenStore { value: String }\nimpl ScreenStore {\n    pub fn new(value: Option<String>) -> Self { Self { value: value.unwrap_or_default() } }\n    pub fn state(&self) -> String { self.value.clone() }\n    pub fn dispatch(&mut self, action: String) -> Vec<String> { let _ = action; Vec::new() }\n}\npub fn screen_load(value: Option<String>) -> String { value.unwrap_or_default() }\n",
+    )
+    .unwrap();
+    let abi = scan_crate(&app.join("src")).unwrap();
+    let store = abi.objects.iter().find(|item| item.name == "ScreenStore").unwrap();
+    assert!(store.methods.iter().any(|method| method.name == "state"));
+    assert!(abi.functions.iter().any(|func| func.name == "screen_load"));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn scans_an_api_module_reexported_from_services() {
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
