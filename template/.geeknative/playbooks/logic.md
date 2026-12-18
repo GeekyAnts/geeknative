@@ -33,13 +33,47 @@ For a feature `<name>`, export these as `pub` items from `core/crates/modules/<n
 
 Screens render `State` and send `Action`. Repositories stay the storage boundary and store raw values. Rust never touches UserDefaults, DataStore, or localStorage. Strings, tokens, and icons stay in `contracts/`. Rust returns ids.
 
-Types that can cross are `bool`, `i32`, `i64`, `f64`, `String`, `Option`, `Vec`, and structs or enums defined in the feature file or a `pub mod`. Enum variants are unit or named fields. `&str` is only a direct function argument. A `pub use` in `lib.rs` of a module declared there is exported at the crate root. A `pub mod` is exported under its module path. Helpers stay private or `pub(crate)`.
+Types that can cross are `bool`, `i32`, `i64`, `f64`, `String`, `Option`, `Vec`, and structs or enums defined in the feature crate. Enum variants are unit or named fields. `&str` is only a direct function argument. Put the public items in `model.rs` or `view_models/<screen>.rs` and `pub use` them from `lib.rs`. `make gen` sees that re-export at the crate root. A `pub mod` is exported under its module path. Helpers stay private or `pub(crate)`.
 
 Do not add a second reducer in Swift, Kotlin, or TypeScript. The store is the one object the SDK exports (`new`, `state`, `dispatch`). Do not add callbacks, async methods, or a process-global store. One screen owns the store. A second screen that needs the same snapshot receives that object. It does not call `new` again. If a rule cannot be expressed as `load`, `reduce`, and that store, change the spec.
 
 Shared HTTP and realtime calls can be `pub async fn` in a `pub mod`, including modules written by `geeknative import-api`. On web, build a data-carrying action with its generated factory (for example `selectAppearance`), because that bridge cannot construct one. The same function is available from Kotlin, Swift, and JavaScript, with a camelCase name (`settings_load` becomes `settingsLoad`).
 
 Platform tests name every `AC-*` and assert against the generated functions. The transition table is tested in the Rust crate. Native chrome stays native.
+
+## Where Rust goes
+
+This layout is for `logic: shared`. A `native` project does not add `core/`. Copy `crates/modules/settings`.
+
+| It is | It goes in |
+|---|---|
+| A pure function with no I/O, used by two or more modules | `core/crates/shared` |
+| A pure function used by one module | `core/crates/modules/<name>/src/utils.rs`. Move it to `shared` when a second module needs it |
+| A call to your backend | `core/crates/services/src/api/endpoints` and `core/crates/services/src/api/dto`, written by `geeknative import-api` |
+| Long-lived infrastructure | `core/crates/services/src/session`, `sync`, `cache`, or `events`. Add the module when a feature needs that job. `http` and `storage` are generated |
+| Something that needs the OS | A trait in `core/crates/platform`. `HostHttp` and `HostStorage` are the installed pipes. `SecureStore`, `FileSystem`, `Clock`, `Logger`, `Analytics`, and `DeviceInfo` are the other host traits. Do not hand-edit `platform/src/lib.rs`. A new OS capability is a capability package, or a change to the emitter, because the glue has to export it |
+| Business rules, domain types, and the state machine | `core/crates/modules/<name>` |
+| Wiring | `core/crates/app` |
+| The Swift, Kotlin, and TypeScript facade | `core/bindings`. It depends only on `app` |
+
+A module crate uses these files. Do not leave the ones you are not using empty.
+
+- `model.rs` holds domain types (`Appearance`, not a DTO).
+- `view_models/<screen>.rs` holds `<Name>State`, `<Name>Action`, `<Name>Effect`, `<Name>Step`, `<Name>Store`, `<name>_load`, and `<name>_reduce`. One screen owns one store. `make gen` still writes `<Name>ViewModel` beside that screen. This file is the state machine, not a second Swift, Kotlin, or React view model.
+- `repository.rs` is the in-crate port. The live repository is the one `make gen` writes beside the screen. Rust never touches UserDefaults, DataStore, or localStorage.
+- `service.rs` is a rule shared by more than one view model in this module.
+- `utils.rs` is a helper only this module needs.
+- `tests/` holds the transition tests.
+
+Dependency rules:
+
+- `shared` depends on nothing.
+- `platform` depends on `shared`.
+- `services` depends on `shared` and `platform`. Inside it, `api` uses `http`, and `api` returns DTOs, never domain types.
+- A module depends on `services`, `platform`, and `shared`. Modules never import each other. Anything they share comes through `services` (`session`, `events`) or is injected by `app`.
+- `app` depends on the other crates. `bindings` depends only on `app`.
+
+Do not create `crates/sdk` to tidy the tree. Move `services/src/api` there only when a second consumer needs that client without this app's services: a CLI, a server, external tests, or another developer. An `import-api` run does not by itself extract it. When you do extract it, put an `HttpTransport` trait in `shared` so the SDK crate depends on `shared`, not on `services`.
 
 ## Device APIs
 

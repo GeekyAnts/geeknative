@@ -29,7 +29,7 @@ These are written for agents and people alike. When an implementation reveals so
 | Colors, spacing, radii, icon sizes and type | `contracts/tokens.json` |
 | The typeface, with its font files | `contracts/tokens.json` `font` and `contracts/fonts/` |
 | Backend URLs and other per-environment settings | `.env` keys prefixed with `GEEKNATIVE_PUBLIC_` |
-| HTTP calls | `core/crates/services/src/api/<segment>.rs`, written by `geeknative import-api` from an OpenAPI document. Functions call `crate::http`. The server address is `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env` |
+| HTTP calls | `core/crates/services/src/api/endpoints/<segment>.rs` and `dto/`, written by `geeknative import-api` from an OpenAPI document. Functions call `crate::api::client`. The server address is `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env` |
 | All user-facing text | `contracts/strings/<locale>.json` |
 | Icons (Lucide names, or your own SVGs) | `contracts/icons.json` and `contracts/icons/` |
 | Product state (`<Name>State`, `<Name>Action`, `<Name>Effect`, `<name>_load`, `<name>_reduce`) and other shared rules | `core/crates/modules/<name>`, re-exported with `pub use <name>::*` from `core/crates/app/src/lib.rs` |

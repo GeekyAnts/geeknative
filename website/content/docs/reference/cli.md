@@ -11,7 +11,7 @@ geeknative <command>
   create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --logic native|shared --consistency <strict|adapted> --no-install --no-git
   add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
   logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
-  import-api [file]    Write core/crates/services/src/api Rust from a dropped OpenAPI 3.1 document
+  import-api [file]    Write core/crates/services/src/api Rust (client, endpoints, dto, error) from a dropped OpenAPI 3.1 document
   native-module <fn>   Scaffold a native function across iOS, Android, Web and core/crates/app/src/native/<fn>_native_module.rs
   gen                  Regenerate platform code from contracts/
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
@@ -111,7 +111,7 @@ npx geeknative import-api ./api-slices/         # a directory of task files
 npx geeknative import-api                       # reads openapi.json, then contracts/openapi.json
 ```
 
-Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `core/crates/services/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `stories.rs`). A schema used by more than one module goes in `common.rs`. Each operation becomes a `pub async fn` that calls `crate::http`. The command adds `pub mod api;` to the services crate and `pub use services::api;` to `core/crates/app/src/lib.rs` when they are missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env` before a repository calls the function. The project needs `"logic": "shared"` and a `core/` workspace. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
+Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `core/crates/services/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `endpoints/stories.rs`). A schema used by more than one module goes in `dto/common.rs`. Each operation becomes a `pub async fn` that calls `crate::api::client`. The command adds `pub mod api;` to the services crate and `pub use services::api;` to `core/crates/app/src/lib.rs` when they are missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env` before a repository calls the function. The project needs `"logic": "shared"` and a `core/` workspace. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
 
 Files built from `.env` (`AppSecrets.swift` and `AppSecrets.kt`) are always written, even by `check`, and are never compared, because they are not committed. If `.env` lacks a declared key, `gen` prints a warning.
 

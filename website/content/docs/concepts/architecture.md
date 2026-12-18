@@ -46,13 +46,13 @@ The same idea appears in all three apps, and Gradle builds stay free of annotati
 
 ## Data and the API contract
 
-Local repository implementations are the live backend: UserDefaults on iOS, DataStore on Android, localStorage on web (or in-memory / on-disk JSON). When a hosted backend is planned, drop its OpenAPI document and run `geeknative import-api`. That writes the models and HTTP functions in `core/crates/services/src/api`. They call `crate::http`. Add `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env`, run `make gen`, call the exported function from a repository, and swap that repository in `AppContainer`. Screens and view models don't change.
+Local repository implementations are the live backend: UserDefaults on iOS, DataStore on Android, localStorage on web (or in-memory / on-disk JSON). When a hosted backend is planned, drop its OpenAPI document and run `geeknative import-api`. That writes the models in `core/crates/services/src/api/dto` and the HTTP functions in `endpoints`. They call `crate::api::client`. Add `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env`, run `make gen`, call the exported function from a repository, and swap that repository in `AppContainer`. Screens and view models don't change.
 
 On the web, TanStack Start's server functions and API routes are only for web-only concerns (rendering, cookies, SEO). Logic the mobile apps need too goes through repositories, so a future backend can serve all three apps.
 
 ## Notifications
 
-The starter includes `NotificationsRepository` on all three platforms alongside Firebase Cloud Messaging install registration (`InstallRegistry` on iOS and Android, `registerWebPush` / `syncInstall` on web). The local repository stores the inbox (UserDefaults, DataStore, localStorage) and the device preference `notifications.enabled`. `RemoteNotificationsRepository` keeps that preference locally and stores the same rows through a gateway once `contracts/api/notifications.json` and `apiBaseUrl` exist. When Firebase is connected through `npm run admin`, devices register tokens into Firestore (`AppIdentity.installsCollection` / `INSTALLS_COLLECTION`) so `npm run admin` and `npm run notify` can send push notifications across iOS, Android and web. See [Notifications](/docs/concepts/notifications/).
+The starter includes `NotificationsRepository` on all three platforms alongside Firebase Cloud Messaging install registration (`InstallRegistry` on iOS and Android, `registerWebPush` / `syncInstall` on web). The local repository stores the inbox (UserDefaults, DataStore, localStorage) and the device preference `notifications.enabled`. `RemoteNotificationsRepository` keeps that preference locally and stores the same rows through a gateway once `geeknative import-api` has written the notification operations and `apiBaseUrl` exists. When Firebase is connected through `npm run admin`, devices register tokens into Firestore (`AppIdentity.installsCollection` / `INSTALLS_COLLECTION`) so `npm run admin` and `npm run notify` can send push notifications across iOS, Android and web. See [Notifications](/docs/concepts/notifications/).
 
 ## Native, not identical
 
