@@ -694,7 +694,71 @@ fn path_dependency_items(src_dir: &Path, name: &str) -> anyhow::Result<Option<Ve
     let source = fs::read_to_string(&lib)?;
     let file = syn::parse_file(&source)
         .map_err(|err| anyhow::anyhow!("{}: {err}", lib.display()))?;
-    Ok(Some(file.items))
+    // `pub use` of a module in this crate counts. The bridge still sees the items at the crate root.
+    collect_reexported(&dep_src, &file.items)
+}
+
+/// Structs, enums, functions, and impls that a `pub use` chain reaches from this module.
+fn collect_reexported(module_dir: &Path, items: &[Item]) -> anyhow::Result<Option<Vec<Item>>> {
+    let mut out = Vec::new();
+    for item in items {
+        match item {
+            Item::Fn(func) if is_pub(&func.vis) => out.push(item.clone()),
+            Item::Struct(item_struct) if is_pub(&item_struct.vis) => out.push(item.clone()),
+            Item::Enum(item_enum) if is_pub(&item_enum.vis) => out.push(item.clone()),
+            Item::Impl(_) => out.push(item.clone()),
+            Item::Use(use_item) if is_pub(&use_item.vis) && !is_cfg_test(&use_item.attrs) => {
+                out.extend(expand_use(module_dir, items, &use_item.tree)?);
+            }
+            _ => {}
+        }
+    }
+    Ok(Some(out))
+}
+
+fn expand_use(module_dir: &Path, items: &[Item], tree: &syn::UseTree) -> anyhow::Result<Vec<Item>> {
+    match tree {
+        syn::UseTree::Path(path) => {
+            let name = path.ident.to_string();
+            let (file, child_dir) = resolve_mod_file(module_dir, &name)?;
+            let source = fs::read_to_string(&file)?;
+            let parsed = syn::parse_file(&source)
+                .map_err(|err| anyhow::anyhow!("{}: {err}", file.display()))?;
+            expand_use(&child_dir, &parsed.items, &path.tree)
+        }
+        syn::UseTree::Group(group) => {
+            let mut exported = Vec::new();
+            for tree in &group.items {
+                exported.extend(expand_use(module_dir, items, tree)?);
+            }
+            Ok(exported)
+        }
+        syn::UseTree::Name(name) => {
+            let name = name.ident.to_string();
+            let mut exported = vec![take_pub_item(items, &name)?];
+            exported.extend(impls_for(items, &name));
+            Ok(exported)
+        }
+        syn::UseTree::Rename(rename) => {
+            anyhow::bail!("{}: renamed re-exports cannot cross the SDK boundary", rename.rename)
+        }
+        syn::UseTree::Glob(_) => {
+            let mut exported = Vec::new();
+            for item in items {
+                match item {
+                    Item::Fn(func) if is_pub(&func.vis) => exported.push(item.clone()),
+                    Item::Struct(item_struct) if is_pub(&item_struct.vis) => exported.push(item.clone()),
+                    Item::Enum(item_enum) if is_pub(&item_enum.vis) => exported.push(item.clone()),
+                    Item::Impl(_) => exported.push(item.clone()),
+                    Item::Use(use_item) if is_pub(&use_item.vis) && !is_cfg_test(&use_item.attrs) => {
+                        exported.extend(expand_use(module_dir, items, &use_item.tree)?);
+                    }
+                    _ => {}
+                }
+            }
+            Ok(exported)
+        }
+    }
 }
 
 fn dependency_path(manifest: &str, name: &str) -> Option<String> {
@@ -757,6 +821,22 @@ fn public_items(items: &[Item]) -> Vec<Item> {
     items
         .iter()
         .filter(|item| exported_name(item).is_some())
+        .cloned()
+        .collect()
+}
+
+fn impls_for(items: &[Item], name: &str) -> Vec<Item> {
+    items
+        .iter()
+        .filter(|item| {
+            let Item::Impl(item_impl) = item else {
+                return false;
+            };
+            let syn::Type::Path(path) = &*item_impl.self_ty else {
+                return false;
+            };
+            path.path.segments.last().is_some_and(|segment| segment.ident == name)
+        })
         .cloned()
         .collect()
 }
