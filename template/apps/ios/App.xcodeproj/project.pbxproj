@@ -12,6 +12,7 @@
 		A1B2C3D4E5F6000000000094 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6000000000092 /* FirebaseFirestore */; };
 		A1B2C3D4E5F6000000000096 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6000000000095 /* FirebaseCore */; };
 		A1B2C3D4E5F6000000000088 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6000000000087 /* FirebaseAppCheck */; };
+		A1B2C3D4E5F60000000000A2 /* GeeknativePackages in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F60000000000A1 /* GeeknativePackages */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -87,6 +88,7 @@
 				A1B2C3D4E5F6000000000094 /* FirebaseFirestore in Frameworks */,
 				A1B2C3D4E5F6000000000096 /* FirebaseCore in Frameworks */,
 				A1B2C3D4E5F6000000000088 /* FirebaseAppCheck in Frameworks */,
+				A1B2C3D4E5F60000000000A2 /* GeeknativePackages in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -167,6 +169,7 @@
 				A1B2C3D4E5F6000000000092 /* FirebaseFirestore */,
 				A1B2C3D4E5F6000000000095 /* FirebaseCore */,
 				A1B2C3D4E5F6000000000087 /* FirebaseAppCheck */,
+				A1B2C3D4E5F60000000000A1 /* GeeknativePackages */,
 			);
 			productName = App;
 			productReference = A1B2C3D4E5F6000000000007 /* App.app */;
@@ -253,6 +256,7 @@
 			packageReferences = (
 				A1B2C3D4E5F6000000000080 /* XCRemoteSwiftPackageReference "InjectionLite" */,
 				A1B2C3D4E5F6000000000090 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				A1B2C3D4E5F60000000000B0 /* XCLocalSwiftPackageReference "GeeknativePackages" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1B2C3D4E5F6000000000003 /* Products */;
@@ -444,7 +448,20 @@
 		};
 /* End XCRemoteSwiftPackageReference section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		A1B2C3D4E5F60000000000B0 /* XCLocalSwiftPackageReference "GeeknativePackages" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = GeeknativePackages;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		A1B2C3D4E5F60000000000A1 /* GeeknativePackages */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F60000000000B0 /* XCLocalSwiftPackageReference "GeeknativePackages" */;
+			productName = GeeknativePackages;
+		};
+
 		A1B2C3D4E5F6000000000081 /* InjectionLite */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A1B2C3D4E5F6000000000080 /* XCRemoteSwiftPackageReference "InjectionLite" */;

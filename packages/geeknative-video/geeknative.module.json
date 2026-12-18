@@ -1,0 +1,31 @@
+{
+  "id": "video",
+  "rust": { "crate": "geeknative-video", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/video", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-video",
+    "from": "0.1.0",
+    "product": "GeeknativeVideo",
+    "type": "VideoPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:video:0.1.0",
+    "type": "dev.geeknative.video.VideoPlugin"
+  },
+  "methods": [
+    "replace",
+    "play",
+    "pause",
+    "replay",
+    "seek_by",
+    "set_current_time",
+    "set_volume",
+    "set_muted",
+    "set_loop",
+    "set_playback_rate",
+    "get_status"
+  ],
+  "permissions": {
+    "android": ["android.permission.INTERNET"]
+  }
+}

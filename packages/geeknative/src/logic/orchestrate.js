@@ -1,18 +1,20 @@
 // @ts-check
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { readApp } from '../codegen/app.js'
+import { PLATFORM_IDS, readApp } from '../codegen/app.js'
+import { readInstalledPackages } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
 import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
-import { prepareGlue, readLogicSdk, sdkManifest } from './sdk.js'
+import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.js'
 
 /**
  * Builds the shared crate and returns binding sources for gen to write or compare.
  * No-ops when the project has no logic/Cargo.toml.
- * A plain gen writes Android, iOS, and web bindings. Android and iOS native libraries are compiled only when that platform is named.
+ * Bindings and view models are written for the apps in contracts/app.json `platforms`.
+ * A plain gen refreshes web glue when web is one of those apps. Naming iOS or Android compiles that library and still refreshes bindings for every app the project includes. Web glue from an earlier gen stays when this gen does not rebuild web.
  * @param {string} root
  * @param {{ platforms?: string[], quiet?: boolean, check?: boolean }} [options]
  * @returns {{ sources: { path: string, content: string }[], binaries: string[], kept: string[] }}
@@ -23,6 +25,17 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       throw new CliError(`Unknown gen platform "${platform}". Use: ${PLATFORMS.join(', ')}.`)
     }
   }
+  const appFile = path.join(root, 'contracts', 'app.json')
+  const projectPlatforms = existsSync(appFile) ? readApp(root).platforms : [...PLATFORM_IDS]
+  if (platforms.length && existsSync(appFile)) {
+    const missing = platforms.filter((platform) => !projectPlatforms.includes(/** @type {'ios' | 'android' | 'web'} */ (platform)))
+    if (missing.length) {
+      throw new CliError(`${missing.join(', ')} is not in this project. contracts/app.json platforms: ${projectPlatforms.join(', ')}.`)
+    }
+  }
+  const includeIos = projectPlatforms.includes('ios')
+  const includeAndroid = projectPlatforms.includes('android')
+  const includeWeb = projectPlatforms.includes('web') && (platforms.length === 0 || platforms.includes('web'))
   const mode = logicMode(root)
   if (mode === 'native') return { sources: [], binaries: [], kept: [] }
   if (!hasLogic(root)) {
@@ -31,7 +44,6 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     }
     return { sources: [], binaries: [], kept: [] }
   }
-  const includeWeb = platforms.length === 0 || platforms.includes('web')
   if (!quiet) {
     const named = [...platforms.filter((platform) => platform !== 'web'), ...(includeWeb ? ['web'] : [])]
     log.step('logic', named.length ? `host bindings, then ${named.join(', ')}` : 'host bindings')
@@ -43,6 +55,9 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   const cargoFile = path.join(root, 'logic', 'Cargo.toml')
   const lockFile = path.join(root, 'logic', 'Cargo.lock')
   const sdk = sdkManifest()
+  const enabled = existsSync(path.join(root, 'contracts', 'app.json')) ? readApp(root).sdks : []
+  const packages = readInstalledPackages(root).filter((pkg) => enabled.includes(pkg.id))
+  const vendoredSdks = sdkCrateSources(packages)
   const projectSdk = readLogicSdk(existsSync(cargoFile) ? readFileSync(cargoFile, 'utf8') : '')
   if (check && projectSdk !== sdk.version) {
     throw new CliError(
@@ -59,8 +74,13 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   ]) : null
   try {
     retireGeneratedApi(root)
-    const abi = prepareGlue(root)
-    const viewModels = viewModelOutputs(abi)
+    for (const item of vendoredSdks) {
+      const full = path.join(root, item.path)
+      mkdirSync(path.dirname(full), { recursive: true })
+      writeFileSync(full, item.content)
+    }
+    const abi = prepareGlue(root, packages)
+    const viewModels = viewModelOutputs(abi).filter((output) => forProjectPlatform(output.path, projectPlatforms))
     const bridge = [
       { path: 'logic/src/sdk.rs', content: readFileSync(sdkFile, 'utf8') },
       { path: 'logic/src/glue.rs', content: readFileSync(glueFile, 'utf8') },
@@ -75,7 +95,10 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       withTargetLock(targetDir(root), () => {
         runCargo(root, ['test'])
         runCargo(root, ['build', '--lib'])
-        sources = [...bridge, ...mobileBindings(root, hostLibrary(root)), ...viewModels]
+        const mobile = includeIos || includeAndroid
+          ? mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos })
+          : []
+        sources = [...bridge, ...mobile, ...viewModels]
         if (includeWeb) {
           const web = webBindings(root)
           sources.push(...web.sources)
@@ -94,8 +117,8 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       }
     }
     const kept = [
-      ...(includeWeb ? [] : existingWebGlue(root)),
-      ...existingNativeLibs(root),
+      ...(includeWeb || !projectPlatforms.includes('web') ? [] : existingWebGlue(root)),
+      ...existingNativeLibs(root, projectPlatforms),
     ]
     return { sources, binaries, kept }
   } finally {
@@ -104,17 +127,29 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
 }
 
 /**
- * wasm glue kept when this gen did not rebuild web. A later plain gen replaces it.
+ * Libraries from an earlier platform gen. A later plain gen must not delete them.
+ * Libs for an app the project does not include are left out so a following gen can remove them.
  * @param {string} root
- * @returns {string[]}
+ * @param {import('../codegen/app.js').PlatformId[]} projectPlatforms
  */
-/** Libraries from an earlier platform gen. A later plain gen must not delete them. @param {string} root */
-function existingNativeLibs(root) {
+function existingNativeLibs(root, projectPlatforms) {
   const rels = [
-    ...Object.values(IOS_LIBS),
-    ...['arm64-v8a', 'armeabi-v7a', 'x86_64'].map((abi) => androidLib(abi)),
+    ...(projectPlatforms.includes('ios') ? Object.values(IOS_LIBS) : []),
+    ...(projectPlatforms.includes('android')
+      ? ['arm64-v8a', 'armeabi-v7a', 'x86_64'].map((abi) => androidLib(abi))
+      : []),
   ]
   return rels.filter((rel) => existsSync(path.join(root, rel)))
+}
+
+/**
+ * Project-root files stay. Files under apps/ stay only for a platform this project includes.
+ * @param {string} file
+ * @param {import('../codegen/app.js').PlatformId[]} projectPlatforms
+ */
+function forProjectPlatform(file, projectPlatforms) {
+  const platform = file.match(/^apps\/(ios|android|web)\//)?.[1]
+  return !platform || projectPlatforms.includes(/** @type {import('../codegen/app.js').PlatformId} */ (platform))
 }
 
 /**

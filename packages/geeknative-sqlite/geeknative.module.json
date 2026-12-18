@@ -1,0 +1,30 @@
+{
+  "id": "sqlite",
+  "rust": { "crate": "geeknative-sqlite", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/sqlite", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-sqlite",
+    "from": "0.1.0",
+    "product": "GeeknativeSqlite",
+    "type": "SqlitePlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:sqlite:0.1.0",
+    "type": "dev.geeknative.sqlite.SqlitePlugin"
+  },
+  "methods": [
+    "open",
+    "close",
+    "delete_database",
+    "exec",
+    "run",
+    "get_first",
+    "get_all",
+    "prepare",
+    "execute",
+    "finalize",
+    "begin",
+    "commit",
+    "rollback"
+  ]
+}

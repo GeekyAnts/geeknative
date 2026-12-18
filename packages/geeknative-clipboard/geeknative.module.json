@@ -1,0 +1,27 @@
+{
+  "id": "clipboard",
+  "rust": { "crate": "geeknative-clipboard", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/clipboard", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-clipboard",
+    "from": "0.1.0",
+    "product": "GeeknativeClipboard",
+    "type": "ClipboardPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:clipboard:0.1.0",
+    "type": "dev.geeknative.clipboard.ClipboardPlugin"
+  },
+  "methods": [
+    "get_string",
+    "set_string",
+    "has_string",
+    "get_image",
+    "set_image",
+    "has_image",
+    "get_url",
+    "set_url",
+    "has_url",
+    "take_clipboard_events"
+  ]
+}

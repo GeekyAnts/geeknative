@@ -1,10 +1,10 @@
 // @ts-check
 import path from 'node:path'
 
-/** Where the per-task API contracts live, relative to the project root. */
+/** Directory of per-task API files (`posts.json`, `common.json` for shared schemas). Validation errors name this path when they have no finer location. */
 export const SOURCE = 'contracts/api'
 
-/** `contracts/api/stories.json` → `stories`. Direct validateApi calls have no owner and use `api`. @param {string} [file] */
+/** `stories.json` → `stories`. A call with no file uses `api`. @param {string} [file] */
 export function taskName(file) {
   return file ? path.basename(file, '.json') : 'api'
 }

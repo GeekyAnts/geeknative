@@ -1,9 +1,10 @@
 // @ts-check
-// Entry point for the API contract pipeline. The work lives in ./api/:
-//   names.js     SOURCE and task naming
-//   load.js      read contracts/api/*.json and merge the task files
+// Entry point for the API import. The work lives in ./api/:
+//   names.js     task file names (`stories.json` → `stories`)
+//   load.js      read an OpenAPI 3.1 document, or merge a directory of task files
 //   validate.js  check the OpenAPI subset and build the contract model
-//   rust.js      one Rust module per task, calling sdk::http
+//   rust.js      one Rust module per path segment, calling sdk::http
+// `import-api` reads the document here and writes logic/src/api. `make gen` exports the public functions in that crate.
 import { rustIdent, rustMod, rustTask } from './api/rust.js'
 
 export { mergeApiSlices, ownersFromDocument, readApi, readDroppedApi } from './api/load.js'

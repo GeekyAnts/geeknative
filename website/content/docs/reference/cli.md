@@ -68,7 +68,7 @@ npx geeknative add android
 npx geeknative add ios,web
 ```
 
-Copies an app that `create` left out back from this CLI's template, and adds it to `contracts/app.json` `platforms`. The copied app is the starter, Home and Settings. Features you added after create are marked `planned` on the new app until they are built there. `gen` and `parity` run so the new app gets generated code and a column in `spec/parity.md`.
+Copies an app that `create` left out back from this CLI's template, and adds it to `contracts/app.json` `platforms`. The copied app is the starter, Home and Settings. Features you added after create are marked `planned` on the new app until they are built there. Packages already listed in `contracts/packages.json` are linked into the new app, and web runs `npm install` when a package is already installed. `gen` and `parity` run so the new app gets generated code and a column in `spec/parity.md`.
 
 README, PRODUCT.md, and DESIGN.md are updated only when they still match what `create` wrote. An edited file is left as it is. The managed block of AGENTS.md is replaced from the template and then trimmed to the project's apps. Text under Project rules stays.
 
@@ -99,7 +99,7 @@ Validates every contract and `assets/`, writes the generated files that changed,
 
 A missing `icon.png` does not fail the build. If `assets/` exists without it, `make gen` warns and leaves the current app icon in place. Adaptive layers without the master icon fail. A file that is not a square PNG of the required size fails.
 
-When `logic` is `shared` and the project has `logic/src/lib.rs`, `make gen` also publishes that public API to Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). A `native` project skips the crate even if `logic/` is still on disk. A `shared` project with no `logic/Cargo.toml` is told to restore it. `make gen ios` or `make gen android` also compiles that platform's native library. A gen that names only iOS or Android leaves the previous web glue in place.
+When `logic` is `shared` and the project has `logic/src/lib.rs`, `make gen` publishes that public API to each app in `contracts/app.json` `platforms`: Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). A `native` project skips the crate even if `logic/` is still on disk. A `shared` project with no `logic/Cargo.toml` is told to restore it. `make gen ios` or `make gen android` also compiles that platform's native library, and still refreshes bindings for every app the project includes. A gen that names only iOS or Android leaves the previous web glue in place when web is one of those apps. Naming an app that `platforms` leaves out fails before anything is written.
 
 ## import-api
 
@@ -130,6 +130,40 @@ Scaffolds a custom native function across all platforms and registers it in `con
 3. runs `gen` so `AppSdks` (`AppSdks.swift`, `AppSdks.kt`, `generated/sdks.ts`) automatically registers and dispatches the function under the `"native"` plugin namespace.
 
 Other Rust modules in `logic/src/` can call `crate::native::<snake_name>(payload_json).await` directly, and `cargo test` can mock it with `sdk::plugin::install_mock_plugin("native", ...)`.
+
+## packages
+
+```sh
+npx geeknative packages
+make packages
+```
+
+Lists the capability packages this CLI can see: each module id, crate name, and the first sentence of that package's README. In a checkout of this repo that is the `packages/` directory. A project created from that checkout sees the same directory while the checkout path recorded in the snapshot is still on disk.
+
+When a feature needs a device API, install the matching row with `add-package` instead of writing the platform API in the app.
+
+## add-package
+
+```sh
+npx geeknative add-package geeknative-location
+make add-package CRATE=geeknative-location
+```
+
+Installs a capability package into a project whose `logic` is `shared`. The argument is a crate name from this checkout (`geeknative-location`, `geeknative-image-picker`, `geeknative-image-manipulator`), an npm name, or a path to a directory that contains `geeknative.module.json`.
+
+The command writes:
+
+- `contracts/packages.json` and `"sdks"` in `contracts/app.json`. A package found on disk also records `local.package` and `local.sdkCore`, paths relative to the app root.
+- `logic/Cargo.toml` dependencies on `geeknative-sdk-core` and the package crate. A local package uses `path`; a published package uses the crates.io version. `make gen` writes the same lines again.
+- the npm dependency in `apps/web/package.json` when `web` is in `platforms` (a `file:` link when the package was found on disk, otherwise the version)
+- `apps/android/geeknative.packages.gradle.kts` when `android` is in `platforms` (`implementation(project(...))` locally, the Maven coordinate when published) and, for a local package, an include in `settings.gradle.kts`
+- `apps/ios/GeeknativePackages/Package.swift` when `ios` is in `platforms` (a package path locally, the Git URL and version when published)
+
+`contracts/packages.json` still records every registry coordinate, including apps this project does not include yet. `geeknative add` links those coordinates into an app you add later.
+
+It then runs `gen`. `AppSdks` registers the package id and calls the linked host. App Rust calls the crate, for example `geeknative_location::get_current_location`. The crate and the app must depend on the same `geeknative-sdk-core` version. A mismatch is refused.
+
+`native-module` is for a function that lives in one app. `add-package` is for a package that ships on crates.io, npm, Swift Package Manager, and Maven.
 
 ## font
 
@@ -343,6 +377,7 @@ The project's Makefile includes `.geeknative/framework.mk`:
 | `make gen` | `geeknative gen` |
 | `make import-api SPEC=openapi.json` | `geeknative import-api openapi.json` |
 | `make native-module NAME=vibrate` | `geeknative native-module vibrate` |
+| `make add-package CRATE=geeknative-location` | `geeknative add-package geeknative-location` |
 | `make font FAMILY="Open Sans"` | `geeknative font "Open Sans"` |
 | `make check` | `geeknative check all` (every app in `contracts/app.json` `platforms`) |
 | `make check-contracts` | `geeknative check contracts` |

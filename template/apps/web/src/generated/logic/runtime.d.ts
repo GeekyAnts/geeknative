@@ -35,3 +35,8 @@ export function hostStorageGet(key: string): Promise<string | null>
 export function hostStorageSet(key: string, value: string): Promise<void>
 export function hostStorageRemove(key: string): Promise<void>
 export function hostStorageClear(): Promise<void>
+export function registerLogicPlugin(
+  sdk: string,
+  plugin: (method: string, payloadJson: string) => Promise<string> | string,
+): void
+export function hostPluginInvoke(sdk: string, method: string, payloadJson: string): Promise<string>

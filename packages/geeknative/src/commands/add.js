@@ -2,12 +2,14 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parsePlatformsFlag, PLATFORM_IDS, readApp } from '../codegen/app.js'
+import { readInstalledPackages } from '../codegen/packages.js'
 import { copyTemplate } from '../lib/fsutil.js'
 import { CliError, color, log } from '../lib/log.js'
 import { extractBlock, managedHashes, readLock, replaceBlock } from '../lib/managed.js'
 import { formatPlatformList } from '../lib/platform-prompt.js'
 import { templateDir } from '../lib/project.js'
 import { findAndroidSdk, writeLocalProperties } from '../lib/toolchains.js'
+import { linkPackages } from './add-package.js'
 import { doctorChecks, rewriteReadme, rewriteRootDoc } from './create.js'
 import { gen } from './gen.js'
 import { parity } from './parity.js'
@@ -46,6 +48,9 @@ export function add(root, args) {
   addFeatureStatus(root, template, requested)
   appendDecision(root, requested, next)
   restoreDocs(root, template, current, next)
+
+  const installed = readInstalledPackages(root)
+  if (installed.length) linkPackages(root, installed, requested, { install: true, quiet: true })
 
   gen(root, { quiet: true })
   parity(root)

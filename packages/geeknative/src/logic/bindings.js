@@ -17,24 +17,33 @@ const WASM_BINDGEN_VERSION = sdkManifest().wasmBindgen.replace(/^=/, '')
 /**
  * UniFFI Kotlin and Swift sources from the host cdylib.
  * File names stay whatever UniFFI emitted so the module map's header reference still matches.
+ * A language left out is not generated, so a project without that app does not run its bindgen.
  * @param {string} root
  * @param {string} library absolute path to the host cdylib
+ * @param {{ kotlin?: boolean, swift?: boolean }} [which]
  * @returns {SourceOutput[]}
  */
-export function mobileBindings(root, library) {
+export function mobileBindings(root, library, { kotlin = true, swift = true } = {}) {
+  if (!kotlin && !swift) return []
   const dir = mkdtempSync(path.join(os.tmpdir(), 'geeknative-uniffi-'))
   try {
-    const kotlinDir = path.join(dir, 'kotlin')
-    const swiftDir = path.join(dir, 'swift')
-    bindgen(root, library, 'kotlin', kotlinDir)
-    bindgen(root, library, 'swift', swiftDir)
-    const kotlin = findFile(kotlinDir, (name) => name.endsWith('.kt'))
-    return [
-      source(GLUE.kotlin, kotlin),
-      ...listFiles(swiftDir)
-        .filter((file) => /\.(swift|h|modulemap)$/.test(file))
-        .map((file) => source(`${path.dirname(GLUE.swift)}/${path.basename(file)}`, file)),
-    ]
+    /** @type {SourceOutput[]} */
+    const sources = []
+    if (kotlin) {
+      const kotlinDir = path.join(dir, 'kotlin')
+      bindgen(root, library, 'kotlin', kotlinDir)
+      sources.push(source(GLUE.kotlin, findFile(kotlinDir, (name) => name.endsWith('.kt'))))
+    }
+    if (swift) {
+      const swiftDir = path.join(dir, 'swift')
+      bindgen(root, library, 'swift', swiftDir)
+      sources.push(
+        ...listFiles(swiftDir)
+          .filter((file) => /\.(swift|h|modulemap)$/.test(file))
+          .map((file) => source(`${path.dirname(GLUE.swift)}/${path.basename(file)}`, file)),
+      )
+    }
+    return sources
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -158,6 +167,25 @@ export async function hostStorageClear() {
   const store = activeStorage()
   if (typeof store.clear === 'function') await store.clear()
 }
+
+const logicPlugins = new Map()
+
+export function registerLogicPlugin(sdk, plugin) {
+  logicPlugins.set(sdk, plugin)
+}
+
+export async function hostPluginInvoke(sdk, method, payloadJson) {
+  const plugin = logicPlugins.get(sdk)
+  if (!plugin) {
+    return JSON.stringify({
+      ok: false,
+      code: 'not_installed',
+      message: "SDK plugin '" + sdk + "' host is not configured",
+    })
+  }
+  const result = await plugin(method, payloadJson)
+  return typeof result === 'string' ? result : JSON.stringify(result)
+}
 `
 
 const WEB_RUNTIME_DTS = `export interface WebHttpHeader {
@@ -196,6 +224,11 @@ export function hostStorageGet(key: string): Promise<string | null>
 export function hostStorageSet(key: string, value: string): Promise<void>
 export function hostStorageRemove(key: string): Promise<void>
 export function hostStorageClear(): Promise<void>
+export function registerLogicPlugin(
+  sdk: string,
+  plugin: (method: string, payloadJson: string) => Promise<string> | string,
+): void
+export function hostPluginInvoke(sdk: string, method: string, payloadJson: string): Promise<string>
 `
 
 /**

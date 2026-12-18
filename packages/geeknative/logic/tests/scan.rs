@@ -109,6 +109,11 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
         serde: "1",
         serde_json: "1",
         async_trait: "0.1",
+        sdks: &[],
+        sdk_core: None,
+        sdk_core_path: None,
+        crates: &[],
+        crate_paths: &[],
     };
     write_glue(&root, &abi, &sdk).unwrap();
     let glue = fs::read_to_string(src.join("glue.rs")).unwrap();

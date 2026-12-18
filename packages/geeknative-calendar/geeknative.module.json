@@ -1,0 +1,79 @@
+{
+  "id": "calendar",
+  "rust": { "crate": "geeknative-calendar", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/calendar", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-calendar",
+    "from": "0.1.0",
+    "product": "GeeknativeCalendar",
+    "type": "CalendarPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:calendar:0.1.0",
+    "type": "dev.geeknative.calendar.CalendarPlugin"
+  },
+  "methods": [
+    "get_calendar_permissions",
+    "request_calendar_permissions",
+    "get_reminders_permissions",
+    "request_reminders_permissions",
+    "get_calendars",
+    "get_calendar",
+    "create_calendar",
+    "update_calendar",
+    "delete_calendar",
+    "get_default_calendar_sync",
+    "present_picker",
+    "get_sources_sync",
+    "list_events",
+    "list_calendar_events",
+    "get_event",
+    "create_event",
+    "update_event",
+    "delete_event",
+    "get_occurrence_sync",
+    "get_attendees",
+    "create_attendee",
+    "update_attendee",
+    "delete_attendee",
+    "add_event_with_form",
+    "edit_event_in_calendar",
+    "open_event_in_calendar",
+    "get_extended_properties",
+    "set_extended_property",
+    "delete_extended_property",
+    "list_reminders",
+    "get_reminder",
+    "create_reminder",
+    "update_reminder",
+    "delete_reminder"
+  ],
+  "permissions": {
+    "ios": [
+      {
+        "key": "INFOPLIST_KEY_NSCalendarsUsageDescription",
+        "reason": "Allow $(PRODUCT_NAME) to access your calendars"
+      },
+      {
+        "key": "INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription",
+        "reason": "Allow $(PRODUCT_NAME) to access your calendars"
+      },
+      {
+        "key": "INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription",
+        "reason": "Allow $(PRODUCT_NAME) to add events to your calendars"
+      },
+      {
+        "key": "INFOPLIST_KEY_NSRemindersUsageDescription",
+        "reason": "Allow $(PRODUCT_NAME) to access your reminders"
+      },
+      {
+        "key": "INFOPLIST_KEY_NSRemindersFullAccessUsageDescription",
+        "reason": "Allow $(PRODUCT_NAME) to access your reminders"
+      }
+    ],
+    "android": [
+      "android.permission.READ_CALENDAR",
+      "android.permission.WRITE_CALENDAR"
+    ]
+  }
+}

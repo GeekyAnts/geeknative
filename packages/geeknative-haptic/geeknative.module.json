@@ -1,0 +1,19 @@
+{
+  "id": "haptic",
+  "rust": { "crate": "geeknative-haptic", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/haptic", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-haptic",
+    "from": "0.1.0",
+    "product": "GeeknativeHaptic",
+    "type": "HapticPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:haptic:0.1.0",
+    "type": "dev.geeknative.haptic.HapticPlugin"
+  },
+  "methods": ["impact", "notification", "selection"],
+  "permissions": {
+    "android": ["android.permission.VIBRATE"]
+  }
+}

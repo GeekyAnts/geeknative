@@ -1,0 +1,16 @@
+{
+  "id": "document_picker",
+  "rust": { "crate": "geeknative-document-picker", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/document-picker", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-document-picker",
+    "from": "0.1.0",
+    "product": "GeeknativeDocumentPicker",
+    "type": "DocumentPickerPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:document-picker:0.1.0",
+    "type": "dev.geeknative.documentpicker.DocumentPickerPlugin"
+  },
+  "methods": ["pick"]
+}

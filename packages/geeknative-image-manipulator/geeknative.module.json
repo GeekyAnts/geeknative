@@ -1,0 +1,16 @@
+{
+  "id": "image_manipulator",
+  "rust": { "crate": "geeknative-image-manipulator", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/image-manipulator", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-image-manipulator",
+    "from": "0.1.0",
+    "product": "GeeknativeImageManipulator",
+    "type": "ImageManipulatorPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:image-manipulator:0.1.0",
+    "type": "dev.geeknative.imagemanipulator.ImageManipulatorPlugin"
+  },
+  "methods": ["manipulate"]
+}

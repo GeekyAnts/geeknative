@@ -1,0 +1,16 @@
+{
+  "id": "maps",
+  "rust": { "crate": "geeknative-maps", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/maps", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-maps",
+    "from": "0.1.0",
+    "product": "GeeknativeMaps",
+    "type": "MapsPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:maps:0.1.0",
+    "type": "dev.geeknative.maps.MapsPlugin"
+  },
+  "methods": ["set_camera", "get_camera", "set_markers", "get_markers", "take_events"]
+}

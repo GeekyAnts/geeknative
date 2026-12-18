@@ -14,11 +14,25 @@ pub struct SdkStamp<'a> {
     pub serde: &'a str,
     pub serde_json: &'a str,
     pub async_trait: &'a str,
+    pub sdks: &'a [String],
+    /// crates.io version of `geeknative-sdk-core` when a capability package is installed.
+    /// `None` keeps the plugin module inlined in `sdk.rs`.
+    pub sdk_core: Option<&'a str>,
+    /// Path of `geeknative-sdk-core` relative to the app's `logic/` directory.
+    /// `None` stamps the crates.io version.
+    pub sdk_core_path: Option<&'a str>,
+    /// `(crate name, version)` pairs stamped as dependencies.
+    pub crates: &'a [(&'a str, &'a str)],
+    /// `(crate name, path)` pairs. A path is relative to the app's `logic/` directory.
+    pub crate_paths: &'a [(&'a str, &'a str)],
 }
 
 /// Writes `src/sdk.rs`, `src/glue.rs`, and `uniffi.toml` into the app's logic crate.
 pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
-    fs::write(logic_dir.join("src").join("sdk.rs"), sdk_rs(sdk.version))?;
+    fs::write(
+        logic_dir.join("src").join("sdk.rs"),
+        sdk_rs(sdk.version, sdk.sdk_core.is_some()),
+    )?;
     fs::write(
         logic_dir.join("src").join("glue.rs"),
         glue_rs(abi, sdk.version),
@@ -44,8 +58,9 @@ fn stamp_cargo(logic_dir: &Path, sdk: &SdkStamp<'_>) -> anyhow::Result<()> {
 }
 
 fn stamp_manifest(source: &str, sdk: &SdkStamp<'_>) -> anyhow::Result<String> {
+    let source = prune_managed_sdks(source);
     let mut next = upsert_dep(
-        source,
+        &source,
         "[dependencies]",
         "serde",
         &format!(
@@ -59,6 +74,27 @@ fn stamp_manifest(source: &str, sdk: &SdkStamp<'_>) -> anyhow::Result<String> {
         "serde_json",
         &format!("serde_json = \"{}\"", sdk.serde_json),
     );
+    if let Some(version) = sdk.sdk_core {
+        next = upsert_dep(
+            &next,
+            "[dependencies]",
+            "geeknative-sdk-core",
+            &cargo_dep("geeknative-sdk-core", version, sdk.sdk_core_path),
+        );
+        for (name, crate_version) in sdk.crates {
+            let path = sdk
+                .crate_paths
+                .iter()
+                .find(|(crate_name, _)| *crate_name == *name)
+                .map(|(_, path)| *path);
+            next = upsert_dep(
+                &next,
+                "[dependencies]",
+                name,
+                &cargo_dep(name, crate_version, path),
+            );
+        }
+    }
     next = upsert_dep(
         &next,
         "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]",
@@ -159,12 +195,42 @@ fn upsert_dep(source: &str, section: &str, name: &str, line: &str) -> String {
     out
 }
 
+fn cargo_dep(name: &str, version: &str, path: Option<&str>) -> String {
+    match path {
+        Some(path) => format!("{name} = {{ version = \"{version}\", path = \"{path}\" }}"),
+        None => format!("{name} = \"{version}\""),
+    }
+}
+
 fn is_dep_key(trimmed_line: &str, name: &str) -> bool {
     let Some(rest) = trimmed_line.strip_prefix(name) else {
         return false;
     };
     let rest = rest.trim_start();
     rest.starts_with('=')
+}
+
+fn prune_managed_sdks(source: &str) -> String {
+    let mut out = String::new();
+    for line in source.split_inclusive('\n') {
+        if is_managed_sdk_dep(line) {
+            continue;
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+fn is_managed_sdk_dep(line: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.contains("../.geeknative/sdks/") {
+        return true;
+    }
+    let Some(name) = trimmed.split('=').next() else {
+        return false;
+    };
+    let name = name.trim();
+    name.starts_with("geeknative-") && !name.contains(' ') && !name.contains('/')
 }
 
 fn stamp_logic_sdk(source: &str, version: &str) -> String {
@@ -1087,6 +1153,11 @@ mod tests {
             serde: "1",
             serde_json: "1",
             async_trait: "0.1",
+            sdks: &[],
+            sdk_core: None,
+            sdk_core_path: None,
+            crates: &[],
+            crate_paths: &[],
         }
     }
 
@@ -1109,6 +1180,11 @@ mod tests {
             serde: "1",
             serde_json: "1",
             async_trait: "0.1",
+            sdks: &[],
+            sdk_core: None,
+            sdk_core_path: None,
+            crates: &[],
+            crate_paths: &[],
         };
         let next = stamp_manifest(&once, &newer).unwrap();
         assert!(next.contains("uniffi = \"=0.34.0\""));
@@ -1117,5 +1193,36 @@ mod tests {
         assert!(next.contains("js-sys = \"=0.3.108\""));
         assert!(next.contains("logic-sdk = \"0.2.0\""));
         assert_eq!(next.matches("logic-sdk").count(), 1);
+    }
+
+    #[test]
+    fn stamps_and_prunes_declared_sdks() {
+        let sdks = vec!["location".to_string()];
+        let crates = [("geeknative-location", "0.1.0")];
+        let mut with_sdk = sdk();
+        with_sdk.sdks = &sdks;
+        with_sdk.sdk_core = Some("0.1.0");
+        with_sdk.crates = &crates;
+        let stamped = stamp_manifest(APP, &with_sdk).unwrap();
+        assert!(stamped.contains("geeknative-sdk-core = \"0.1.0\""));
+        assert!(stamped.contains("geeknative-location = \"0.1.0\""));
+        assert!(!stamped.contains(".geeknative/sdks/"));
+        assert_eq!(stamp_manifest(&stamped, &with_sdk).unwrap(), stamped);
+
+        let pruned = stamp_manifest(&stamped, &sdk()).unwrap();
+        assert!(!pruned.contains("geeknative-sdk-core"));
+        assert!(!pruned.contains("geeknative-location"));
+
+        let paths = [("geeknative-location", "../geeknative-location")];
+        with_sdk.sdk_core_path = Some("../geeknative/logic/sdk-core");
+        with_sdk.crate_paths = &paths;
+        let linked = stamp_manifest(APP, &with_sdk).unwrap();
+        assert!(linked.contains(
+            "geeknative-sdk-core = { version = \"0.1.0\", path = \"../geeknative/logic/sdk-core\" }"
+        ));
+        assert!(linked.contains(
+            "geeknative-location = { version = \"0.1.0\", path = \"../geeknative-location\" }"
+        ));
+        assert!(!stamp_manifest(&linked, &sdk()).unwrap().contains("geeknative-location"));
     }
 }

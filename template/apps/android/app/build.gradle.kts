@@ -94,7 +94,15 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+// Capability packages. `geeknative add-package` rewrites geeknative.packages.gradle.kts.
+// The app reads Maven coordinates and local project dependencies from that file.
+val geeknativePackageLines = rootProject.file("geeknative.packages.gradle.kts").readLines().map { it.trim() }
+
 dependencies {
+    geeknativePackageLines.forEach { line ->
+        Regex("""implementation\("([^"]+)"\)""").find(line)?.let { implementation(it.groupValues[1]) }
+        Regex("""implementation\(project\("([^"]+)"\)\)""").find(line)?.let { implementation(project(it.groupValues[1])) }
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))

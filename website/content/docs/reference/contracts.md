@@ -61,6 +61,7 @@ description: The format of every file in contracts/, its validation rules, and t
 | `userInterfaceStyle` | `"automatic"`, `"light"`, or `"dark"`. Defaults to `"automatic"` | iOS `UIUserInterfaceStyle` when it is not automatic |
 | `splash` | Optional `{ "image": "splash.png", "resizeMode": "contain" }` | `image` is a PNG under `assets/`. iOS launch image and the Android 12 splash icon. `resizeMode` is `"contain"` or `"cover"` |
 | `icon` | Optional object naming PNGs under `assets/` | Which files `make gen` draws into the launcher icons. Omitted, it uses `icon.png` |
+| `sdks` | Package ids installed with `geeknative add-package`. Each id must appear in `contracts/packages.json`. | `AppSdks` registers that package's host. `make gen` adds the crates.io dependency. |
 
 `icon` names source files. The pixels stay in `assets/`.
 
@@ -108,6 +109,27 @@ Platform objects override the shared fields. Each key is optional.
 `web.shortName`, `web.description`, `web.display`, `web.startUrl`, `web.scope`, or `web.dir` writes `apps/web/public/manifest.webmanifest`. The page links it only then.
 
 In code: `AppIdentity.name` and `AppIdentity.version` (iOS), `AppIdentity.NAME` and `AppIdentity.VERSION` (Android), `AppIdentity.name` and `AppIdentity.version` (web). On each platform, `id` and `build` are that platform's resolved values. Web also has `lang`. Each platform also has `installsCollection` (`INSTALLS_COLLECTION` on Android): `<slug>_data` derived from `id` (for example `"com.example.bottle"` becomes `"com_example_bottle_data"`), used for [Firebase push installs](/docs/concepts/notifications/#device-registration).
+
+## packages.json
+
+Written by `geeknative add-package`. A missing file means no capability packages.
+
+```json
+{
+  "packages": [
+    {
+      "id": "location",
+      "rust": { "crate": "geeknative-location", "version": "0.1.0", "sdkCore": "0.1.0" },
+      "npm": { "name": "@geeknative/location", "version": "0.1.0" },
+      "ios": { "url": "https://github.com/GeekyAnts/geeknative-location", "from": "0.1.0", "product": "GeeknativeLocation", "type": "LocationPlugin" },
+      "android": { "coordinate": "dev.geeknative:location:0.1.0", "type": "dev.geeknative.location.LocationPlugin" },
+      "methods": ["request_permission", "get_current_location", "get_permission", "get_last_known_location"]
+    }
+  ]
+}
+```
+
+`rust.sdkCore` must match the `geeknative-sdk-core` version shipped with the CLI. `make gen` does not copy plugin source into the app. It imports the types named here.
 
 ## tokens.json
 

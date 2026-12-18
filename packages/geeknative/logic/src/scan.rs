@@ -167,8 +167,10 @@ const RESERVED_BRIDGE_NAMES: &[&str] = &[
     "LogicTransportError",
     "PlatformHttp",
     "PlatformStorage",
+    "PlatformPlugin",
     "SdkError",
     "configure_logic_sdk",
+    "configure_logic_plugins",
     "set_logic_auth_token",
     "realtime_handle",
     "realtime_take_events",
@@ -400,7 +402,13 @@ fn lower_method(method: &syn::ImplItemFn, object: &str, known: Known) -> anyhow:
             }
             MethodKind::Constructor
         }
-        None => anyhow::bail!("{}: a store method needs self or arguments", method.sig.ident),
+        None => {
+            if method.sig.ident == "new" {
+                MethodKind::Constructor
+            } else {
+                anyhow::bail!("{}: a store method needs self or arguments", method.sig.ident)
+            }
+        }
     };
     let typed_inputs: Vec<&syn::FnArg> = if kind == MethodKind::Constructor {
         method.sig.inputs.iter().collect()

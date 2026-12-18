@@ -1,0 +1,31 @@
+{
+  "id": "brightness",
+  "rust": { "crate": "geeknative-brightness", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/brightness", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-brightness",
+    "from": "0.1.0",
+    "product": "GeeknativeBrightness",
+    "type": "BrightnessPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:brightness:0.1.0",
+    "type": "dev.geeknative.brightness.BrightnessPlugin"
+  },
+  "methods": [
+    "request_permission",
+    "get_permission",
+    "is_available",
+    "get_brightness",
+    "set_brightness",
+    "get_system_brightness",
+    "set_system_brightness",
+    "get_system_brightness_mode",
+    "set_system_brightness_mode",
+    "is_using_system_brightness",
+    "restore_system_brightness"
+  ],
+  "permissions": {
+    "android": ["android.permission.WRITE_SETTINGS"]
+  }
+}

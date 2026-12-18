@@ -34,6 +34,12 @@ jobs:
         run: npm test
       - name: Run the publish and showcase script tests
         run: node --test scripts/publish-demo-app.test.mjs website/scripts/sync-showcase.test.mjs website/scripts/create-command.test.mjs
+      - name: Test capability packages
+        run: |
+          for package in geeknative-camera geeknative-battery geeknative-blob geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-hinge geeknative-image-manipulator geeknative-image-picker geeknative-keep-awake geeknative-location geeknative-maps geeknative-screen-capture geeknative-screen-orientation geeknative-sqlite geeknative-secure-store geeknative-speech geeknative-sms geeknative-video geeknative-widgets geeknative-calendar geeknative-clipboard geeknative-sharing geeknative-crypto geeknative-document-picker geeknative-media-library geeknative-audio; do
+            cargo test --manifest-path packages/$package/Cargo.toml
+            npm test --workspace packages/$package
+          done
 
   smoke:
     name: Create a project
@@ -128,6 +134,12 @@ jobs:
         run: npm ci
       - name: Build and run unit tests
         run: node ../packages/geeknative/bin/geeknative.js check contracts android
+      - name: Test capability packages
+        working-directory: ${{ github.workspace }}
+        run: |
+          for package in geeknative-camera geeknative-battery geeknative-blob geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-hinge geeknative-image-manipulator geeknative-image-picker geeknative-keep-awake geeknative-location geeknative-maps geeknative-screen-capture geeknative-screen-orientation geeknative-sqlite geeknative-secure-store geeknative-speech geeknative-sms geeknative-video geeknative-widgets geeknative-calendar geeknative-clipboard geeknative-sharing geeknative-crypto geeknative-document-picker geeknative-media-library geeknative-audio; do
+            template/apps/android/gradlew -p packages/$package/android testDebugUnitTest
+          done
       - name: Compile the shared API
         run: |
           node ../scripts/apply-api-fixture.js .
@@ -167,6 +179,15 @@ jobs:
         run: npm ci
       - name: Build and run tests on a simulator
         run: node ../packages/geeknative/bin/geeknative.js check contracts ios
+      - name: Test capability packages
+        working-directory: ${{ github.workspace }}
+        run: |
+          for package in geeknative-camera geeknative-battery geeknative-blob geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-hinge geeknative-image-manipulator geeknative-image-picker geeknative-keep-awake geeknative-location geeknative-maps geeknative-screen-capture geeknative-screen-orientation geeknative-sqlite geeknative-secure-store geeknative-speech geeknative-sms geeknative-video geeknative-widgets geeknative-calendar geeknative-clipboard geeknative-sharing geeknative-crypto geeknative-document-picker geeknative-media-library geeknative-audio; do
+            (
+              cd "packages/$package/ios"
+              xcodebuild test -scheme "$package" -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+            )
+          done
       - name: Compile the shared API
         run: |
           node ../scripts/apply-api-fixture.js .

@@ -1,0 +1,36 @@
+{
+  "id": "image_picker",
+  "rust": { "crate": "geeknative-image-picker", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/image-picker", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-image-picker",
+    "from": "0.1.0",
+    "product": "GeeknativeImagePicker",
+    "type": "ImagePickerPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:image-picker:0.1.0",
+    "type": "dev.geeknative.imagepicker.ImagePickerPlugin"
+  },
+  "methods": [
+    "request_camera_permission",
+    "get_camera_permission",
+    "request_media_library_permission",
+    "get_media_library_permission",
+    "launch_camera",
+    "launch_library"
+  ],
+  "permissions": {
+    "ios": [
+      {
+        "key": "INFOPLIST_KEY_NSCameraUsageDescription",
+        "reason": "Set this in apps/ios/Config/App.xcconfig so iOS can ask for the camera."
+      },
+      {
+        "key": "INFOPLIST_KEY_NSPhotoLibraryUsageDescription",
+        "reason": "Set this in apps/ios/Config/App.xcconfig so iOS can ask for the photo library when a pick edits one image."
+      }
+    ],
+    "android": ["android.permission.CAMERA"]
+  }
+}

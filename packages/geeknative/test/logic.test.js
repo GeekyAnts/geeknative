@@ -42,6 +42,15 @@ test('gen refuses shared logic when the crate is missing', () => {
   assert.throws(() => orchestrate(dir), /logic\/Cargo.toml is missing/)
 })
 
+test('gen refuses a platform the project leaves out', () => {
+  const dir = tempProject()
+  editJson(path.join(dir, 'contracts', 'app.json'), (app) => { app.platforms = ['ios'] })
+  assert.throws(
+    () => orchestrate(dir, { platforms: ['android'] }),
+    /android is not in this project\. contracts\/app\.json platforms: ios\./,
+  )
+})
+
 test('gen skips Rust when logic is native even if the crate is on disk', () => {
   const dir = tempProject()
   mkdirSync(path.join(dir, 'logic'), { recursive: true })
