@@ -79,11 +79,43 @@ export function registerLogicPlugin(sdk, plugin) {
   logicPlugins.set(sdk, plugin)
 }
 
+function parseDevReport(text) {
+  try {
+    const value = JSON.parse(text)
+    if (!value || typeof value.message !== 'string') return null
+    if (value.kind !== 'runtime' && value.kind !== 'build') return null
+    return value
+  } catch {
+    return null
+  }
+}
+
+function formatDevReport(report) {
+  const prefix = report.kind === 'build' ? 'build' : 'logic'
+  let out = prefix + ': ' + report.message
+  const location = report.location
+  if (location && location.file) {
+    out += '\n  at ' + location.file + ':' + location.line + ':' + (location.column || 1)
+  }
+  if (report.at) out += '\n  in ' + report.at
+  if (report.trace) {
+    out += '\n  trace:'
+    const lines = String(report.trace).split('\n')
+    for (const line of lines) out += '\n    ' + line
+  }
+  return out
+}
+
 export function hostLogicReport(line) {
   const text = String(line)
-  console.error(text)
+  const report = parseDevReport(text)
+  const readable = report ? formatDevReport(report) : text
+  console.error(readable)
   const hot = import.meta.hot
-  if (hot) hot.send('geeknative:logic-error', text)
+  if (hot) hot.send('geeknative:logic-error', readable)
+  if (report && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('geeknative-error', { detail: report }))
+  }
 }
 
 export async function hostPluginInvoke(sdk, method, payloadJson) {

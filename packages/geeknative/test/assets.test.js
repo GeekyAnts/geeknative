@@ -281,3 +281,28 @@ test('the logic log migration inserts the vite plugin once', () => {
   assert.equal(existsSync(path.join(dir, 'apps/web/logic-log-plugin.ts')), true)
   assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
 })
+
+test('the dev error migration mounts the overlay once', () => {
+  const migration = MIGRATIONS.find((item) => item.id === 'dev-error-overlay')
+  assert.ok(migration?.run)
+  const dir = tempDir()
+  const web = 'apps/web/src/routes/__root.tsx'
+  const rootView = 'apps/ios/App/Core/RootView.swift'
+  mkdirSync(path.join(dir, 'apps/web/src/routes'), { recursive: true })
+  mkdirSync(path.join(dir, 'apps/ios/App/Core'), { recursive: true })
+  writeFileSync(
+    path.join(dir, web),
+    "import { AppearanceEffect, appearanceScript } from '#/core/AppearanceEffect'\n      <AppearanceEffect />\n",
+  )
+  writeFileSync(
+    path.join(dir, rootView),
+    'path = (note.object as? String) == "settings" ? [.settings] : []\n        }\n    }\n',
+  )
+  const first = migration.run(dir, { dryRun: false }).changed
+  assert.ok(first.includes(web))
+  assert.ok(first.includes(rootView))
+  assert.ok(first.includes('apps/web/src/core/DevErrorOverlay.tsx'))
+  assert.match(readFileSync(path.join(dir, web), 'utf8'), /<DevErrorOverlay \/>/)
+  assert.match(readFileSync(path.join(dir, rootView), 'utf8'), /DevErrorOverlay\(\)/)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
+})
