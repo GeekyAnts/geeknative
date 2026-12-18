@@ -14,6 +14,8 @@ use std::pin::Pin;
 
 use serde::{{Deserialize, Serialize}};
 
+pub use shared::AppError;
+
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// One HTTP header key-value pair.
@@ -52,8 +54,34 @@ pub trait HostStorage: Send + Sync {{
     fn remove(&self, key: String) -> BoxFuture<'_, Result<(), String>>;
     fn clear(&self) -> BoxFuture<'_, Result<(), String>>;
 }}
+
+mod secure_store;
+mod file_system;
+mod clock;
+mod logger;
+mod analytics;
+mod device_info;
+
+pub use analytics::Analytics;
+pub use clock::Clock;
+pub use device_info::DeviceInfo;
+pub use file_system::FileSystem;
+pub use logger::Logger;
+pub use secure_store::SecureStore;
 "#,
     )
+}
+
+/// Host traits that are not the HTTP or storage pipes. `make gen` writes these beside `lib.rs`.
+pub fn platform_trait_files() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("secure_store.rs", include_str!("platform/secure_store.rs")),
+        ("file_system.rs", include_str!("platform/file_system.rs")),
+        ("clock.rs", include_str!("platform/clock.rs")),
+        ("logger.rs", include_str!("platform/logger.rs")),
+        ("analytics.rs", include_str!("platform/analytics.rs")),
+        ("device_info.rs", include_str!("platform/device_info.rs")),
+    ]
 }
 
 /// Full contents of the services crate. Re-exports the platform traits at the crate root
