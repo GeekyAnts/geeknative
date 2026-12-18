@@ -67,7 +67,7 @@ Follow features/settings as the reference implementation.
 
 - `make build-web`: type-check only. No Vitest and no production build. Use this while editing. Full log: .geeknative/logs/web-build.log.
 - `make check-web`: type-check, unit tests and a production build. Full log: .geeknative/logs/web.log. The lead runs this once at the end.
-- `make run-web`: dev server at http://localhost:3000. A shared-logic panic or `SdkError` in the browser is printed here.
+- `make run-web`: dev server at http://localhost:3000. A shared-logic panic or `SdkError` in the browser is printed here and shown in a panel on the page.
 - To look at a production build: `npx vite build`, then (re)start `npx vite preview` in apps/web. A running preview server keeps serving the previous build's files, so restart it after every build.
 <!-- geeknative:end -->
 

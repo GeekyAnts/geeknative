@@ -1,6 +1,7 @@
 // @ts-check
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /**
  * Project-owned migrations. `geeknative upgrade` never runs these; `geeknative migrate` does.
@@ -35,6 +36,13 @@ export const MIGRATIONS = [
     kind: 'scripted',
     title: 'Print shared-logic errors in the web dev server',
     run: addLogicLogPlugin,
+  },
+  {
+    id: 'dev-error-overlay',
+    since: '0.1.1',
+    kind: 'scripted',
+    title: 'Show shared-logic and rebuild errors on the debug screen',
+    run: addDevErrorOverlay,
   },
 ]
 
@@ -86,6 +94,129 @@ export function geeknativeLogicLog(): Plugin {
     writeFileSync(configPath, next)
   }
   return { changed: [configRel, pluginRel] }
+}
+
+const DEV_ERROR_FILES = [
+  'apps/ios/App/Core/DevErrorOverlay.swift',
+  'apps/android/app/src/debug/kotlin/app/core/DevErrorOverlay.kt',
+  'apps/android/app/src/release/kotlin/app/core/DevErrorOverlay.kt',
+  'apps/web/src/core/DevErrorOverlay.tsx',
+]
+
+const DEV_ERROR_BUNDLE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dev-error')
+
+/**
+ * Copies the debug overlay into a project that does not have it, and mounts it when the
+ * app roots still match the template. A root that has drifted is left alone.
+ * @param {string} root
+ * @param {{ dryRun: boolean }} options
+ * @returns {{ changed: string[] }}
+ */
+function addDevErrorOverlay(root, { dryRun }) {
+  /** @type {string[]} */
+  const changed = []
+  for (const relative of DEV_ERROR_FILES) {
+    const dest = path.join(root, relative)
+    if (existsSync(dest)) continue
+    changed.push(relative)
+    if (!dryRun) {
+      mkdirSync(path.dirname(dest), { recursive: true })
+      writeFileSync(dest, readFileSync(path.join(DEV_ERROR_BUNDLE, relative)))
+    }
+  }
+  changed.push(
+    ...patchDevError(root, 'apps/web/src/routes/__root.tsx', dryRun, (text) => {
+      if (text.includes('DevErrorOverlay')) return text
+      if (!text.includes("from '#/core/AppearanceEffect'") || !text.includes('<AppearanceEffect />')) {
+        console.error(
+          'dev-error-overlay: apps/web/src/routes/__root.tsx does not match the template. Mount <DevErrorOverlay /> once in the shell.',
+        )
+        return text
+      }
+      return text
+        .replace("from '#/core/AppearanceEffect'\n", "from '#/core/AppearanceEffect'\nimport { DevErrorOverlay } from '#/core/DevErrorOverlay'\n")
+        .replace('<AppearanceEffect />', '<DevErrorOverlay />\n      <AppearanceEffect />')
+    }),
+  )
+  changed.push(
+    ...patchDevError(root, 'apps/ios/App/Core/RootView.swift', dryRun, (text) => {
+      if (text.includes('DevErrorOverlay')) return text
+      const anchor = 'path = (note.object as? String) == "settings" ? [.settings] : []\n        }\n    }'
+      if (!text.includes(anchor)) {
+        console.error(
+          'dev-error-overlay: apps/ios/App/Core/RootView.swift does not match the template. Add .overlay { DevErrorOverlay() } on the root.',
+        )
+        return text
+      }
+      return text.replace(
+        anchor,
+        'path = (note.object as? String) == "settings" ? [.settings] : []\n        }\n        .overlay(alignment: .bottom) { DevErrorOverlay() }\n    }',
+      )
+    }),
+  )
+  changed.push(
+    ...patchDevError(root, 'apps/ios/App/Core/LogicSdk.swift', dryRun, (text) => {
+      if (text.includes('DevErrorSupport.start()')) return text
+      const anchor = 'storage: UserDefaultsPlatformStorage(defaults: defaults)\n        )\n    }'
+      if (!text.includes(anchor)) {
+        console.error(
+          'dev-error-overlay: apps/ios/App/Core/LogicSdk.swift does not match the template. Call DevErrorSupport.start() after configureLogicSdk in configureLive.',
+        )
+        return text
+      }
+      return text.replace(anchor, 'storage: UserDefaultsPlatformStorage(defaults: defaults)\n        )\n        DevErrorSupport.start()\n    }')
+    }),
+  )
+  changed.push(
+    ...patchDevError(root, 'apps/android/app/src/main/kotlin/app/MainActivity.kt', dryRun, (text) => {
+      if (text.includes('DevErrorOverlay()')) return text
+      if (!text.includes('AppNavigation()')) {
+        console.error(
+          'dev-error-overlay: MainActivity.kt does not match the template. Call DevErrorOverlay() beside AppNavigation().',
+        )
+        return text
+      }
+      let next = text.replace('AppNavigation()', 'AppNavigation()\n                        DevErrorOverlay()')
+      if (!next.includes('import app.core.DevErrorOverlay')) {
+        next = next.replace('import app.core.LocalAppContainer', 'import app.core.DevErrorOverlay\nimport app.core.LocalAppContainer')
+      }
+      return next
+    }),
+  )
+  changed.push(
+    ...patchDevError(root, 'apps/android/app/src/main/kotlin/app/core/LogicSdk.kt', dryRun, (text) => {
+      if (text.includes('DevErrorSupport.start()')) return text
+      const anchor = 'storage = DataStorePlatformStorage(context.applicationContext.logicDataStore),\n            )\n        } catch'
+      if (!text.includes(anchor)) {
+        console.error(
+          'dev-error-overlay: LogicSdk.kt does not match the template. Call DevErrorSupport.start() after configureLogicSdk in configureLive.',
+        )
+        return text
+      }
+      return text.replace(
+        anchor,
+        'storage = DataStorePlatformStorage(context.applicationContext.logicDataStore),\n            )\n            DevErrorSupport.start()\n        } catch',
+      )
+    }),
+  )
+  return { changed: changed.filter(Boolean) }
+}
+
+/**
+ * @param {string} root
+ * @param {string} relative
+ * @param {boolean} dryRun
+ * @param {(text: string) => string} edit
+ * @returns {string[]}
+ */
+function patchDevError(root, relative, dryRun, edit) {
+  const file = path.join(root, relative)
+  if (!existsSync(file)) return []
+  const text = readFileSync(file, 'utf8')
+  const next = edit(text)
+  if (next === text) return []
+  if (!dryRun) writeFileSync(file, next)
+  return [relative]
 }
 
 const OLD_FAVICON_LINK = `{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }`

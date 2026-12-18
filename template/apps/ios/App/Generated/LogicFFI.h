@@ -244,6 +244,13 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_LOGIC_ERROR_OBSERVER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_LOGIC_ERROR_OBSERVER_METHOD0
+typedef void (*UniffiCallbackInterfaceLogicErrorObserverMethod0)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_HTTP_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_HTTP_METHOD0
 typedef void (*UniffiCallbackInterfacePlatformHttpMethod0)(uint64_t, RustBuffer, UniffiForeignFutureCompleteRustBuffer _Nonnull, uint64_t, UniffiForeignFutureDroppedCallbackStruct* _Nonnull
@@ -280,6 +287,15 @@ typedef void (*UniffiCallbackInterfacePlatformStorageMethod3)(uint64_t, UniffiFo
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_LOGIC_ERROR_OBSERVER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_LOGIC_ERROR_OBSERVER
+typedef struct UniffiVTableCallbackInterfaceLogicErrorObserver {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceLogicErrorObserverMethod0 _Nonnull onError;
+} UniffiVTableCallbackInterfaceLogicErrorObserver;
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_HTTP
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_HTTP
 typedef struct UniffiVTableCallbackInterfacePlatformHttp {
@@ -309,6 +325,26 @@ typedef struct UniffiVTableCallbackInterfacePlatformStorage {
     UniffiCallbackInterfacePlatformStorageMethod3 _Nonnull clear;
 } UniffiVTableCallbackInterfacePlatformStorage;
 
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_LOGICERROROBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_LOGICERROROBSERVER
+uint64_t uniffi_logic_fn_clone_logicerrorobserver(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FREE_LOGICERROROBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FREE_LOGICERROROBSERVER
+void uniffi_logic_fn_free_logicerrorobserver(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_INIT_CALLBACK_VTABLE_LOGICERROROBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_INIT_CALLBACK_VTABLE_LOGICERROROBSERVER
+void uniffi_logic_fn_init_callback_vtable_logicerrorobserver(const UniffiVTableCallbackInterfaceLogicErrorObserver* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_LOGICERROROBSERVER_ON_ERROR
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_METHOD_LOGICERROROBSERVER_ON_ERROR
+void uniffi_logic_fn_method_logicerrorobserver_on_error(uint64_t ptr, RustBuffer report_json, RustCallStatus *_Nonnull out_status
+);
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_PLATFORMHTTP
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_CLONE_PLATFORMHTTP
@@ -455,6 +491,11 @@ RustBuffer uniffi_logic_fn_func_select_appearance(RustBuffer appearance, RustCal
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SET_LOGIC_AUTH_TOKEN
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SET_LOGIC_AUTH_TOKEN
 void uniffi_logic_fn_func_set_logic_auth_token(RustBuffer token, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SET_LOGIC_ERROR_OBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SET_LOGIC_ERROR_OBSERVER
+void uniffi_logic_fn_func_set_logic_error_observer(RustBuffer observer, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_FN_FUNC_SETTINGS_LOAD
@@ -781,6 +822,12 @@ uint16_t uniffi_logic_checksum_func_set_logic_auth_token(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SET_LOGIC_ERROR_OBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SET_LOGIC_ERROR_OBSERVER
+uint16_t uniffi_logic_checksum_func_set_logic_error_observer(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_LOAD
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_LOAD
 uint16_t uniffi_logic_checksum_func_settings_load(void
@@ -790,6 +837,12 @@ uint16_t uniffi_logic_checksum_func_settings_load(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_REDUCE
 #define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_FUNC_SETTINGS_REDUCE
 uint16_t uniffi_logic_checksum_func_settings_reduce(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_LOGICERROROBSERVER_ON_ERROR
+#define UNIFFI_FFIDEF_UNIFFI_LOGIC_CHECKSUM_METHOD_LOGICERROROBSERVER_ON_ERROR
+uint16_t uniffi_logic_checksum_method_logicerrorobserver_on_error(void
     
 );
 #endif

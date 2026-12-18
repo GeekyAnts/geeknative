@@ -22,6 +22,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.core.DevErrorOverlay
 import app.core.LocalAppContainer
 import app.core.designsystem.AppTheme
 import app.core.navigation.AppNavigation
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalAppContainer provides container) {
                     AppTheme(darkTheme = dark) {
                         AppNavigation()
+                        DevErrorOverlay()
                     }
                 }
             }
