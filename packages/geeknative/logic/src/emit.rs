@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::abi::{Abi, Enum, Function, Method, MethodKind, Object, Struct, Type};
-use crate::runtime::{native_sdk_bridge, platform_rs, sdk_rs, web_sdk_bridge};
+use crate::runtime::{native_sdk_bridge, platform_rs, platform_trait_files, sdk_rs, web_sdk_bridge};
 
 /// Version and dependency pins `make gen` stamps onto an app's logic crate.
 pub struct SdkStamp<'a> {
@@ -42,12 +42,29 @@ pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Re
     fs::create_dir_all(services_dir.join("src"))?;
     fs::create_dir_all(ffi_dir.join("src"))?;
     fs::create_dir_all(wasm_dir.join("src"))?;
-    fs::write(platform_dir.join("src").join("lib.rs"), platform_rs(sdk.version))?;
-    fs::write(
-        services_dir.join("src").join("lib.rs"),
-        sdk_rs(sdk.version, sdk.sdk_core.is_some()),
-    )?;
-    append_api_module(&services_dir)?;
+    let platform_src = platform_dir.join("src");
+    for (name, content) in platform_trait_files() {
+        fs::write(platform_src.join(name), content)?;
+    }
+    fs::write(platform_src.join("lib.rs"), platform_rs(sdk.version))?;
+    let services_src = services_dir.join("src");
+    let mut services_source = sdk_rs(sdk.version, sdk.sdk_core.is_some());
+    // Directory modules match the core layout. The others stay single files the emitter owns.
+    for (name, as_directory) in [
+        ("plugin", false),
+        ("config", false),
+        ("http", true),
+        ("storage", true),
+        ("testing", false),
+        ("ws", false),
+    ] {
+        if let Some((next, body)) = take_inline_module(&services_source, name) {
+            services_source = next;
+            write_generated_module(&services_src, name, as_directory, &body)?;
+        }
+    }
+    append_hand_modules(&services_src, &mut services_source);
+    fs::write(services_src.join("lib.rs"), services_source)?;
     let _ = fs::remove_file(logic_dir.join("src").join("sdk.rs"));
     let _ = fs::remove_file(logic_dir.join("src").join("glue.rs"));
     let _ = fs::remove_file(logic_dir.join("uniffi.toml"));
@@ -70,22 +87,196 @@ pub fn write_glue(logic_dir: &Path, abi: &Abi, sdk: &SdkStamp<'_>) -> anyhow::Re
     Ok(())
 }
 
-fn append_api_module(services_dir: &Path) -> anyhow::Result<()> {
-    let api = services_dir.join("src").join("api").join("mod.rs");
-    if !api.exists() {
-        return Ok(());
+/// Modules an app owns. `make gen` rewrites `lib.rs`, then declares whichever of these exist.
+const HAND_MODULES: &[&str] = &["api", "session", "sync", "cache", "events"];
+
+fn write_generated_module(src: &Path, name: &str, as_directory: bool, body: &str) -> anyhow::Result<()> {
+    let body = format!("{}\n", dedent_module_body(body).trim_end());
+    if as_directory {
+        let dir = src.join(name);
+        fs::create_dir_all(&dir)?;
+        fs::write(dir.join("mod.rs"), body)?;
+        let _ = fs::remove_file(src.join(format!("{name}.rs")));
+    } else {
+        fs::write(src.join(format!("{name}.rs")), body)?;
     }
-    let lib = services_dir.join("src").join("lib.rs");
-    let mut text = fs::read_to_string(&lib)?;
-    if text.contains("pub mod api;") {
-        return Ok(());
-    }
-    if !text.ends_with('\n') {
-        text.push('\n');
-    }
-    text.push_str("pub mod api;\n");
-    fs::write(lib, text)?;
     Ok(())
+}
+
+fn dedent_module_body(body: &str) -> String {
+    let lines: Vec<&str> = body.lines().collect();
+    let uniform = lines.iter().all(|line| line.is_empty() || line.starts_with("    "));
+    if !uniform {
+        return if body.ends_with('\n') { body.to_string() } else { format!("{body}\n") };
+    }
+    let mut out = String::new();
+    for line in lines {
+        out.push_str(line.strip_prefix("    ").unwrap_or(line));
+        out.push('\n');
+    }
+    out
+}
+
+/// Pulls `pub mod name { ... }` out of the generated runtime so the folder layout survives `make gen`.
+fn take_inline_module(source: &str, name: &str) -> Option<(String, String)> {
+    let needle = format!("pub mod {name} {{");
+    let start = source.find(&needle)?;
+    let open = start + needle.len() - 1;
+    let close = matching_brace(source, open)?;
+    let body = source[open + 1..close].to_string();
+    let mut next = String::new();
+    next.push_str(&source[..start]);
+    next.push_str("pub mod ");
+    next.push_str(name);
+    next.push_str(";\n");
+    next.push_str(&source[close + 1..]);
+    Some((next, body))
+}
+
+fn matching_brace(source: &str, open: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut i = open + 1;
+    let mut depth = 1;
+    while i < bytes.len() {
+        if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        if is_raw_string_start(bytes, i) {
+            i = skip_raw_string(bytes, i)?;
+            continue;
+        }
+        if bytes[i] == b'"' {
+            i = skip_string(bytes, i)?;
+            continue;
+        }
+        if bytes[i] == b'\'' {
+            i = skip_char_or_lifetime(bytes, i);
+            continue;
+        }
+        if bytes[i] == b'{' {
+            depth += 1;
+        } else if bytes[i] == b'}' {
+            depth -= 1;
+            if depth == 0 {
+                return Some(i);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn is_raw_string_start(bytes: &[u8], i: usize) -> bool {
+    if bytes[i] != b'r' {
+        return false;
+    }
+    if i > 0 && is_ident(bytes[i - 1]) {
+        return false;
+    }
+    let mut j = i + 1;
+    while j < bytes.len() && bytes[j] == b'#' {
+        j += 1;
+    }
+    j < bytes.len() && bytes[j] == b'"'
+}
+
+fn skip_raw_string(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start + 1;
+    let mut hashes = 0;
+    while i < bytes.len() && bytes[i] == b'#' {
+        hashes += 1;
+        i += 1;
+    }
+    if i >= bytes.len() || bytes[i] != b'"' {
+        return None;
+    }
+    i += 1;
+    while i < bytes.len() {
+        if bytes[i] == b'"' {
+            let mut ok = true;
+            for step in 1..=hashes {
+                if bytes.get(i + step) != Some(&b'#') {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                return Some(i + 1 + hashes);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn skip_string(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start + 1;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            i += 2;
+            continue;
+        }
+        if bytes[i] == b'"' {
+            return Some(i + 1);
+        }
+        i += 1;
+    }
+    None
+}
+
+fn skip_char_or_lifetime(bytes: &[u8], start: usize) -> usize {
+    // A char literal is `'x'`, `'\n'`, or `'\u{...}'`. A lifetime is `'a`.
+    let rest = &bytes[start + 1..];
+    if rest.first() == Some(&b'\\') {
+        let mut i = start + 2;
+        if bytes.get(i) == Some(&b'u') && bytes.get(i + 1) == Some(&b'{') {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'}' {
+                i += 1;
+            }
+            return (i + 2).min(bytes.len());
+        }
+        return (start + 4).min(bytes.len());
+    }
+    if rest.len() >= 2 && rest[1] == b'\'' {
+        return start + 3;
+    }
+    start + 1
+}
+
+fn is_ident(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+fn append_hand_modules(src: &Path, lib: &mut String) {
+    for name in HAND_MODULES {
+        let file = src.join(format!("{name}.rs"));
+        let directory = src.join(name).join("mod.rs");
+        if !file.exists() && !directory.exists() {
+            continue;
+        }
+        let declaration = format!("pub mod {name};");
+        if lib.contains(&declaration) {
+            continue;
+        }
+        if !lib.ends_with('\n') {
+            lib.push('\n');
+        }
+        lib.push_str(&declaration);
+        lib.push('\n');
+    }
 }
 
 fn ensure_runtime_manifests(
@@ -1448,5 +1639,18 @@ mod tests {
             "geeknative-location = { version = \"0.1.0\", path = \"../geeknative-location\" }"
         ));
         assert!(!stamp_manifest(&linked, &sdk()).unwrap().contains("geeknative-location"));
+    }
+
+    #[test]
+    fn splits_the_runtime_without_swallowing_raw_strings() {
+        let source = sdk_rs("0.1.0", false);
+        let (without_http, http) = take_inline_module(&source, "http").unwrap();
+        assert!(without_http.contains("pub mod http;\n"));
+        assert!(!without_http.contains("pub mod http {"));
+        assert!(http.contains("pub fn get"));
+        let (without_ws, ws) = take_inline_module(&without_http, "ws").unwrap();
+        assert!(without_ws.contains("pub mod ws;\n"));
+        assert!(ws.contains("r#\"{\"token\":\"sekret\",\"type\":\"auth\"}\"#"));
+        assert!(take_inline_module(&without_ws, "missing").is_none());
     }
 }

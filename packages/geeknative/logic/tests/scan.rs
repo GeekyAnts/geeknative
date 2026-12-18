@@ -130,10 +130,16 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
     assert!(wasm.contains("app::posts::list_posts().await"));
 
     let sdk_rs = fs::read_to_string(root.join("crates/services/src/lib.rs")).unwrap();
-    assert!(sdk_rs.contains("pub mod http"));
-    assert!(sdk_rs.contains("pub mod storage"));
-    assert!(sdk_rs.contains("pub mod testing"));
-    assert!(fs::read_to_string(root.join("crates/platform/src/lib.rs")).unwrap().contains("trait HostHttp"));
+    assert!(sdk_rs.contains("pub mod http;"));
+    assert!(sdk_rs.contains("pub mod storage;"));
+    assert!(sdk_rs.contains("pub mod testing;"));
+    assert!(!sdk_rs.contains("pub mod http {"));
+    assert!(fs::read_to_string(root.join("crates/services/src/http/mod.rs")).unwrap().contains("pub fn get"));
+    assert!(fs::read_to_string(root.join("crates/services/src/storage/mod.rs")).unwrap().contains("pub async fn get"));
+    let platform = fs::read_to_string(root.join("crates/platform/src/lib.rs")).unwrap();
+    assert!(platform.contains("trait HostHttp"));
+    assert!(platform.contains("mod secure_store;"));
+    assert!(fs::read_to_string(root.join("crates/platform/src/secure_store.rs")).unwrap().contains("trait SecureStore"));
     let lib_rs = fs::read_to_string(src.join("lib.rs")).unwrap();
     assert!(lib_rs.contains("pub use services::*;"));
 
