@@ -14,5 +14,7 @@
   "settings.notifications.title": "Notifications",
   "settings.notifications.body": "Show reminders from this app",
   "settings.about.title": "About",
-  "settings.about.version": "Version {version} ({build:int})"
+  "settings.about.version": "Version {version} ({build:int})",
+  "devError.dismiss": "Dismiss",
+  "devError.inLocation": "in {at}"
 }

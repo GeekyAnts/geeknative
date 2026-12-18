@@ -3,6 +3,8 @@
 <resources>
     <string name="app_name" translatable="false">GeekNative</string>
     <string name="common_back">Back</string>
+    <string name="dev_error_dismiss">Dismiss</string>
+    <string name="dev_error_in_location">in %1$s</string>
     <string name="home_open_settings">Settings</string>
     <string name="home_welcome_body">This app is built natively for iOS, Android and the web from one shared spec. Describe what you want to build to your coding agent, and it will build it for all three.</string>
     <string name="home_welcome_title">You\'re all set</string>

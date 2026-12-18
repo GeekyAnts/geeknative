@@ -115,9 +115,11 @@ const DEV_ERROR_BUNDLE = path.resolve(path.dirname(fileURLToPath(import.meta.url
 function addDevErrorOverlay(root, { dryRun }) {
   /** @type {string[]} */
   const changed = []
+  let copiedOverlay = false
   for (const relative of DEV_ERROR_FILES) {
     const dest = path.join(root, relative)
     if (existsSync(dest)) continue
+    copiedOverlay = true
     changed.push(relative)
     if (!dryRun) {
       mkdirSync(path.dirname(dest), { recursive: true })
@@ -199,7 +201,35 @@ function addDevErrorOverlay(root, { dryRun }) {
       )
     }),
   )
+  if (copiedOverlay) changed.push(...ensureDevErrorStrings(root, dryRun))
   return { changed: changed.filter(Boolean) }
+}
+
+/**
+ * The overlay reads these keys. Add them when the panel is copied into a project that
+ * does not have them yet.
+ * @param {string} root
+ * @param {boolean} dryRun
+ * @returns {string[]}
+ */
+function ensureDevErrorStrings(root, dryRun) {
+  const relative = 'contracts/strings/en.json'
+  const file = path.join(root, relative)
+  if (!existsSync(file)) return []
+  let text = readFileSync(file, 'utf8')
+  const keys = [
+    ['"devError.dismiss"', '  "devError.dismiss": "Dismiss"'],
+    ['"devError.inLocation"', '  "devError.inLocation": "in {at}"'],
+  ]
+  let changed = false
+  for (const [needle, line] of keys) {
+    if (text.includes(needle)) continue
+    text = text.replace(/\n}\s*$/, `,\n${line}\n}`)
+    changed = true
+  }
+  if (!changed) return []
+  if (!dryRun) writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`)
+  return [relative]
 }
 
 /**
