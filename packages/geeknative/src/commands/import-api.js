@@ -1,7 +1,8 @@
 // @ts-check
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { apiOutputs } from '../codegen/api.js'
+import { API_IMPORT_NOTE } from '../codegen/api/rust.js'
 import { readDroppedApi } from '../codegen/api/load.js'
 import { readApp } from '../codegen/app.js'
 import { CliError, log } from '../lib/log.js'
@@ -23,12 +24,14 @@ export function importApi(root, spec) {
   const file = resolveSpec(root, spec)
   const app = readApp(root)
   const api = readDroppedApi(file, { title: app.name, version: app.version })
-  for (const output of apiOutputs(api, { includeClient: true })) {
+  const outputs = apiOutputs(api, { includeClient: true })
+  for (const output of outputs) {
     const dest = path.join(root, output.path)
     mkdirSync(path.dirname(dest), { recursive: true })
     writeFileSync(dest, String(output.content))
     log.step('import', output.path)
   }
+  removeStaleApiFiles(root, outputs.map((output) => output.path))
   ensureApiModule(root)
   log.ok('import', `HTTP calls are in ${LOGIC_SERVICES}/src/api. Set apiBaseUrl, then run make gen.`)
 }
@@ -50,6 +53,37 @@ function resolveSpec(root, spec) {
   throw new CliError(
     'Usage: geeknative import-api <openapi.json>\nDrop an OpenAPI 3.1 document (or a directory of task files) and pass its path.',
   )
+}
+
+/**
+ * Deletes generated API files from an earlier layout when they still carry the import banner.
+ * A file without the banner was edited by hand and stays.
+ * @param {string} root
+ * @param {string[]} written repo-relative paths this import just wrote
+ */
+function removeStaleApiFiles(root, written) {
+  const apiDir = path.join(root, LOGIC_SERVICES, 'src', 'api')
+  if (!existsSync(apiDir)) return
+  const keep = new Set(written.map((relative) => path.normalize(relative)))
+  for (const file of walkFiles(apiDir)) {
+    const relative = path.relative(root, file).split(path.sep).join('/')
+    if (keep.has(path.normalize(relative))) continue
+    if (!readFileSync(file, 'utf8').includes(API_IMPORT_NOTE)) continue
+    rmSync(file)
+    log.step('import', `removed ${relative}`)
+  }
+}
+
+/** @param {string} dir @returns {string[]} */
+function walkFiles(dir) {
+  /** @type {string[]} */
+  const files = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) files.push(...walkFiles(full))
+    else if (entry.isFile()) files.push(full)
+  }
+  return files
 }
 
 /** Declares `pub mod api` in services and re-exports it from the app crate. @param {string} root */
