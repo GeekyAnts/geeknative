@@ -1,0 +1,16 @@
+{
+  "id": "analytics",
+  "rust": { "crate": "geeknative-analytics", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/analytics", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-analytics",
+    "from": "0.1.0",
+    "product": "GeeknativeAnalytics",
+    "type": "AnalyticsPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:analytics:0.1.0",
+    "type": "dev.geeknative.analytics.AnalyticsPlugin"
+  },
+  "methods": ["track", "screen", "identify", "set_user_property", "reset", "set_collection_enabled"]
+}
