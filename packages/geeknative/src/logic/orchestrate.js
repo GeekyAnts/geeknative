@@ -9,6 +9,7 @@ import { rel } from '../lib/project.js'
 import { createPhaseTimer } from '../lib/timing.js'
 import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, nativeTargetsFor, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
+import { checkCoreLayout } from './layout-check.js'
 import { IOS_LIBS, LOGIC_CARGO, LOGIC_CRATE, LOGIC_FFI_CARGO, LOGIC_FFI_LIB, LOGIC_GLUE, LOGIC_LIB, LOGIC_LOCK, LOGIC_PLATFORM_RS, LOGIC_SERVICES, LOGIC_SERVICES_RS, LOGIC_UNIFFI, LOGIC_WASM_CARGO, LOGIC_WASM_GLUE, LOGIC_WASM_LIB, LOGIC_WORKSPACE_CARGO, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
 import { hashLogicInputs, loadFreshOutputs } from './fingerprint.js'
@@ -57,6 +58,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     }
     return emptyLogic()
   }
+  checkCoreLayout(root)
   if (!quiet) {
     const names = [
       ...(includeIos ? ['ios'] : []),
