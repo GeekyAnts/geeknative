@@ -5,7 +5,7 @@ import { readConfig } from '../codegen/config.js'
 import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { CliError, color, log } from '../lib/log.js'
 import { gen } from './gen.js'
-import { runAndroid, runIos, runWeb } from './run.js'
+import { androidAbiForRun, runAndroid, runIos, runWeb } from './run.js'
 
 const WEB_URL = 'http://localhost:3000'
 
@@ -229,7 +229,8 @@ export async function dev(root, { hot = false } = {}) {
     try {
       stops.get(platform)?.()
       stops.delete(platform)
-      gen(root, { quiet: true, platforms: [platform] })
+      const androidAbi = platform === 'android' ? androidAbiForRun(root) : undefined
+      gen(root, { quiet: true, platforms: [platform], active: true, androidAbi })
       const session = platform === 'ios'
         ? await runIos(root, environment, { hot, background: hot })
         : await runAndroid(root, environment, { hot, background: hot })

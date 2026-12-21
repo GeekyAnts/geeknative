@@ -13,8 +13,8 @@ template/logic/target/
 template/apps/ios/App/Generated/Rust/
 template/apps/android/app/src/main/jniLibs/
 template/apps/web/src/generated/logic/*.wasm
-template/package-lock.json
 template/.geeknative/logs/
+template/.geeknative/logic-fingerprint.json
 template/apps/ios/.build/
 template/apps/android/.gradle/
 template/apps/android/.kotlin/
@@ -47,3 +47,12 @@ template/apps/web/.nitro/
 template/apps/web/dist/
 xcuserdata/
 *.xcuserstate
+
+#cache files
+build*
+.gradle*
+.kotlin*
+
+
+#platform files
+.vscode*

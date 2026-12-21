@@ -9,9 +9,9 @@ import { readApp } from '../codegen/app.js'
 import { readConfig } from '../codegen/config.js'
 import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { capture, captureAsync, runInherit, runLogged } from '../lib/exec.js'
-import { CliError, log } from '../lib/log.js'
+import { CliError, color, log } from '../lib/log.js'
 import { createProgress, GRADLE_PHASES, XCODE_PHASES } from '../lib/progress.js'
-import { adb, emulator, findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
+import { activeAndroidAbi, adb, emulator, findAndroidSdk, pickSimulator, writeLocalProperties, XCODE_AGENT_SETTINGS } from '../lib/toolchains.js'
 import { gen } from './gen.js'
 
 const ANDROID_AGENT_ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../assets/android-hotreload-agent')
@@ -48,7 +48,9 @@ export async function run(root, platform, { hot = false } = {}) {
     if (platform === 'android') assertAndroidHotReloadSetup(root)
   }
   // Regenerate first, so a launch never uses stale code or an old .env (AppSecrets).
-  gen(root, { quiet: true, platforms: [platform] })
+  // A launch compiles one native slice. make check does too. make gen still compiles every slice.
+  const androidAbi = platform === 'android' ? androidAbiForRun(root) : undefined
+  gen(root, { quiet: true, platforms: [platform], active: platform !== 'web', androidAbi })
   // GEEKNATIVE_ENV picks the environment from contracts/config.json; unset means development.
   const environment = requestedEnvironment(readConfig(root).environments)
   if (environment) log.step('config', `running the ${environment} environment`)
@@ -104,15 +106,18 @@ export async function runIos(root, environment, { hot = false, background = fals
   const iosDir = realpathSync(path.join(root, 'apps', 'ios'))
   const derivedDataRel = hot ? '.build/DerivedDataHot' : '.build/DerivedData'
   const logFile = path.join(root, '.geeknative', 'logs', hot ? 'ios-hot.log' : 'ios-run.log')
+  const logNote = color.dim(`log: ${path.relative(root, logFile)}`)
 
   if (simulator.state !== 'Booted') {
     log.step('ios', `booting ${simulator.name}…`)
+    const booting = createProgress({ phases: [], initial: 'booting the simulator' })
     await captureAsync('xcrun', ['simctl', 'boot', simulator.udid])
+    booting.stop()
   }
   await captureAsync('open', ['-a', 'Simulator'])
 
-  log.step('ios', hot ? 'building for hot reload…' : 'building…')
-  const progress = createProgress({ phases: XCODE_PHASES })
+  log.step('ios', hot ? `building for hot reload… ${logNote}` : `building… ${logNote}`)
+  const progress = createProgress({ phases: XCODE_PHASES, initial: 'starting xcodebuild', tool: 'xcodebuild', log: path.relative(root, logFile) })
   const buildArgs = [
     'build',
     '-project',
@@ -131,6 +136,7 @@ export async function runIos(root, environment, { hot = false, background = fals
         ]
       : []),
     ...(environment ? [`APP_ENVIRONMENT=${environment}`] : []),
+    ...XCODE_AGENT_SETTINGS,
   ]
   const build = await runLogged('xcodebuild', buildArgs, { cwd: iosDir, logFile, onLine: progress.onLine })
   progress.stop()
@@ -227,18 +233,20 @@ export async function runAndroid(root, environment, { hot = false, background = 
       )
     }
     log.step('android', `starting emulator ${avds[0]}…`)
+    const booting = createProgress({ phases: [], initial: 'waiting for the emulator' })
     spawn(emulator(sdk), ['-avd', avds[0]], { detached: true, stdio: 'ignore' }).unref()
     await captureAsync(adbPath, ['wait-for-device'], { timeout: 180_000 })
     for (let i = 0; i < 90; i++) {
       if ((await captureAsync(adbPath, ['shell', 'getprop', 'sys.boot_completed'])) === '1') break
       await sleep(2000)
     }
+    booting.stop()
   }
 
   if (!hot) {
-    log.step('android', 'building and installing…')
     const logFile = path.join(root, '.geeknative', 'logs', 'android-run.log')
-    const progress = createProgress({ phases: GRADLE_PHASES })
+    log.step('android', `building and installing… ${color.dim(`log: ${path.relative(root, logFile)}`)}`)
+    const progress = createProgress({ phases: GRADLE_PHASES, initial: 'starting gradle', tool: 'gradle', log: path.relative(root, logFile) })
     const install = await runLogged('./gradlew', [':app:installDebug', '--console=plain', ...(environment ? [`-PappEnvironment=${environment}`] : [])], {
       cwd: androidDir,
       logFile,
@@ -715,8 +723,7 @@ function runAndroidHotSession(session) {
       process.on('SIGTERM', onStop)
     }
     onReady?.(onStop)
-    attachChild()
-  })
+    attachChild()  })
 }
 
 /** @param {() => void} fn @param {number} ms */
@@ -727,6 +734,13 @@ function debounce(fn, ms) {
     if (timer) clearTimeout(timer)
     timer = setTimeout(fn, ms)
   }
+}
+
+/** @param {string} root */
+export function androidAbiForRun(root) {
+  const sdk = findAndroidSdk(root)
+  if (!sdk) throw new CliError('Android SDK not found. Run `make doctor`.')
+  return activeAndroidAbi(sdk)
 }
 
 /** @param {string} adbPath */

@@ -1,10 +1,13 @@
 // @ts-check
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { CliError } from '../lib/log.js'
+import { copyIfChanged } from '../lib/fsutil.js'
+import { CliError, color, log } from '../lib/log.js'
+import { hold } from '../lib/progress.js'
+import { timePhase } from '../lib/timing.js'
 import { IOS_LIBS, LOGIC_DIR, abs, androidLib } from './layout.js'
 
 /** @typedef {'ios' | 'android' | 'web'} Platform */
@@ -22,6 +25,25 @@ const IOS_TARGETS = [
   ['aarch64-apple-ios-sim', 'simulator'],
 ]
 
+/** Android ABI directory names, in build order. */
+export const ANDROID_ABIS = ANDROID_TARGETS.map(([, abi]) => abi)
+
+/**
+ * Slices a launch, a check, or a full gen compiles. A launch and `make check` build the simulator,
+ * or the one Android ABI the device or emulator uses. `make gen` builds every slice.
+ * @param {'ios' | 'android'} platform
+ * @param {{ active?: boolean, androidAbi?: string }} [options]
+ * @returns {string[]}
+ */
+export function nativeTargetsFor(platform, { active = false, androidAbi = 'arm64-v8a' } = {}) {
+  if (platform === 'ios') return active ? ['simulator'] : ['device', 'simulator']
+  if (!active) return [...ANDROID_ABIS]
+  if (!ANDROID_ABIS.includes(androidAbi)) {
+    throw new CliError(`logic: unknown Android ABI "${androidAbi}". Use: ${ANDROID_ABIS.join(', ')}.`)
+  }
+  return [androidAbi]
+}
+
 /**
  * PATH plus ~/.cargo/bin, so gen works when the shell was not restarted after rustup.
  * @param {NodeJS.ProcessEnv} [base]
@@ -33,28 +55,62 @@ export function cargoEnv(base = process.env) {
   return { ...base, [key]: current.split(path.delimiter).includes(cargoBin) ? current : `${cargoBin}${path.delimiter}${current}` }
 }
 
+/** Cargo output for every logic build in this project. @param {string} root */
+function logicLog(root) {
+  const file = path.join(root, '.geeknative', 'logs', 'logic.log')
+  mkdirSync(path.dirname(file), { recursive: true })
+  return file
+}
+
+/** @param {string[]} args */
+function cargoLabel(args) {
+  const targetAt = args.indexOf('--target')
+  const target = targetAt >= 0 ? args[targetAt + 1] : ''
+  if (args[0] === 'test') return 'cargo test'
+  if (args[0] === 'build' && target) return `cargo build (${target})`
+  if (args[0] === 'build') return 'cargo build'
+  return `cargo ${args[0] ?? ''}`.trim()
+}
+
 /**
  * @param {string} root
  * @param {string[]} args
  */
 export function runCargo(root, args, extraEnv = {}) {
-  const result = spawnSync('cargo', args, {
-    cwd: path.join(root, LOGIC_DIR),
-    env: { ...cargoEnv(), CARGO_TARGET_DIR: targetDir(root), ...extraEnv },
-    encoding: 'utf8',
+  withLogicCacheLock(root, () => {
+  const label = cargoLabel(args)
+  const first = !existsSync(targetDir(root))
+  const logFile = logicLog(root)
+  appendFileSync(logFile, `\n$ cargo ${args.join(' ')}\n`)
+  log.step('logic', `${label}…${first ? ' (first build: allow a few minutes)' : ''} ${color.dim(`log: ${path.relative(root, logFile)}`)}`)
+  const pulse = hold(label)
+  try {
+    const result = spawnSync('cargo', args, {
+      cwd: path.join(root, LOGIC_DIR),
+      env: { ...cargoEnv(), CARGO_TARGET_DIR: targetDir(root), ...extraEnv },
+      encoding: 'utf8',
+    })
+    appendFileSync(logFile, `${result.stdout ?? ''}${result.stderr ?? ''}`)
+    if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === 'ENOENT') {
+      throw new CliError('logic: cargo was not found. Install Rust from https://rustup.rs, then run `make gen` again.')
+    }
+    if (result.status !== 0) {
+      const detail = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim().split('\n').slice(-30).join('\n')
+      throw new CliError(`logic: \`cargo ${args.join(' ')}\` failed.\n${detail}`)
+    }
+  } finally {
+    pulse.stop()
+  }
+  log.ok('logic', label)
   })
-  if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === 'ENOENT') {
-    throw new CliError('logic: cargo was not found. Install Rust from https://rustup.rs, then run `make gen` again.')
-  }
-  if (result.status !== 0) {
-    const detail = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim().split('\n').slice(-30).join('\n')
-    throw new CliError(`logic: \`cargo ${args.join(' ')}\` failed.\n${detail}`)
-  }
 }
 
 /**
  * Cargo output for the logic crate. An explicit CARGO_TARGET_DIR wins. Otherwise the
  * cache lives outside the project, so `make gen` does not leave `logic/target` behind.
+ * Projects with the same `logic/Cargo.lock` and the same Rust compiler share a cache,
+ * so a new folder reuses compiled dependencies such as UniFFI. The logic crate itself
+ * still rebuilds when its sources change. One build holds the cache at a time.
  * @param {string} root
  */
 export function targetDir(root) {
@@ -115,10 +171,98 @@ function reclaimStaleLock(lock) {
   }
 }
 
+/** Rust targets a shared-logic build needs for these apps. iOS targets are macOS-only. @param {readonly string[]} platforms */
+export function rustTargetsFor(platforms) {
+  /** @type {string[]} */
+  const targets = []
+  if (platforms.includes('ios') && process.platform === 'darwin') targets.push(...IOS_TARGETS.map(([triple]) => triple))
+  if (platforms.includes('android')) targets.push(...ANDROID_TARGETS.map(([triple]) => triple))
+  if (platforms.includes('web')) targets.push('wasm32-unknown-unknown')
+  return targets
+}
+
 /** @param {string} root */
 export function cacheTargetDir(root) {
-  const id = createHash('sha256').update(path.resolve(root)).digest('hex').slice(0, 16)
+  const lock = path.join(root, LOGIC_DIR, 'Cargo.lock')
+  const material = existsSync(lock) ? readFileSync(lock) : path.resolve(root)
+  const id = createHash('sha256').update(rustcVersion()).update('\0').update(material).digest('hex').slice(0, 16)
   return path.join(cargoCacheRoot(), id)
+}
+
+let cachedRustcVersion = ''
+
+function rustcVersion() {
+  if (cachedRustcVersion) return cachedRustcVersion
+  const result = spawnSync('rustc', ['--version'], { encoding: 'utf8', env: cargoEnv() })
+  cachedRustcVersion = result.status === 0 ? result.stdout.trim() : 'unknown'
+  return cachedRustcVersion
+}
+
+const CACHE_LOCK_WAIT_MS = 30 * 60 * 1000
+
+/**
+ * Holds the shared Cargo cache while `fn` runs. A second build waits, instead of writing
+ * the same target directory at the same time.
+ * @template T
+ * @param {string} root
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function withLogicCacheLock(root, fn) {
+  const lockFile = acquireCacheLock(targetDir(root))
+  try {
+    return fn()
+  } finally {
+    rmSync(lockFile, { force: true })
+  }
+}
+
+/** @param {string} dir */
+function acquireCacheLock(dir) {
+  mkdirSync(dir, { recursive: true })
+  const lockFile = path.join(dir, '.geeknative-cargo.lock')
+  const started = Date.now()
+  while (true) {
+    try {
+      const fd = openSync(lockFile, 'wx')
+      writeSync(fd, String(process.pid))
+      closeSync(fd)
+      return lockFile
+    } catch (error) {
+      if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error
+      if (cacheLockStale(lockFile)) {
+        try {
+          rmSync(lockFile, { force: true })
+        } catch {
+          // The owner released it between the check and the remove.
+        }
+        continue
+      }
+      if (Date.now() - started > CACHE_LOCK_WAIT_MS) {
+        throw new CliError('logic: the shared Cargo cache stayed busy. Wait for the other build to finish, then run `make gen` again.')
+      }
+      spawnSync('sleep', ['0.25'])
+    }
+  }
+}
+
+/** @param {string} lockFile */
+function cacheLockStale(lockFile) {
+  /** @type {string} */
+  let text
+  try {
+    text = readFileSync(lockFile, 'utf8')
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT'
+  }
+  const pid = Number(text)
+  if (!pid) return true
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code === 'ESRCH'
+  }
 }
 
 /** Removes a Cargo target left in the project by an earlier gen. The live cache is kept. @param {string} root */
@@ -126,6 +270,27 @@ export function removeProjectTarget(root) {
   const dir = path.join(root, LOGIC_DIR, 'target')
   if (path.resolve(dir) === path.resolve(targetDir(root))) return
   rmSync(dir, { recursive: true, force: true })
+}
+
+/** Directory for a tool shared by every project, such as one wasm-bindgen version. @param {string} name */
+export function logicToolDir(name) {
+  return path.join(cargoCacheRoot(), name)
+}
+
+/**
+ * Holds a shared tool directory while `fn` installs into it.
+ * @template T
+ * @param {string} name
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function withToolLock(name, fn) {
+  const lockFile = acquireCacheLock(logicToolDir(name))
+  try {
+    return fn()
+  } finally {
+    rmSync(lockFile, { force: true })
+  }
 }
 
 function cargoCacheRoot() {
@@ -146,52 +311,74 @@ export function hostLibrary(root) {
  * Compiles gitignored binaries for the named platforms.
  * @param {string} root
  * @param {Platform} platform
+ * @param {import('../lib/timing.js').PhaseTimer} [timer]
+ * @param {string[]} [only] iOS dest names (`device`, `simulator`) or Android ABIs. Omit to build every slice.
  * @returns {string[]} relative paths written
  */
-export function buildPlatform(root, platform) {
-  if (platform === 'android') return buildAndroid(root)
-  if (platform === 'ios') return buildIos(root)
+export function buildPlatform(root, platform, timer, only) {
+  if (platform === 'android') return buildAndroid(root, timer, only)
+  if (platform === 'ios') return buildIos(root, timer, only)
   throw new CliError(`logic: ${platform} is not a native library target.`)
 }
 
-/** @param {string} root */
-function buildAndroid(root) {
+/**
+ * @param {string} root
+ * @param {import('../lib/timing.js').PhaseTimer} [timer]
+ * @param {string[]} [only]
+ */
+function buildAndroid(root, timer, only) {
   /** @type {string[]} */
   const written = []
   const link = androidLinkEnv()
-  for (const [triple, abi] of ANDROID_TARGETS) {
-    runCargo(root, ['build', '--lib', '--target', triple], link)
-    const from = path.join(targetDir(root), triple, 'debug', 'liblogic.so')
-    const rel = androidLib(abi)
-    mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
-    copyFileSync(from, abs(root, rel))
-    written.push(rel)
-  }
-  return written
-}
-
-/** @param {string} root */
-function buildIos(root) {
-  if (process.platform !== 'darwin') {
-    throw new CliError('logic: iOS libraries need macOS with Xcode.')
-  }
-  /** @type {string[]} */
-  const written = []
-  for (const [triple, dest] of IOS_TARGETS) {
-    runCargo(root, ['build', '--lib', '--target', triple])
-    const from = path.join(targetDir(root), triple, 'debug', 'liblogic.a')
-    const rel = IOS_LIBS[/** @type {'device' | 'simulator'} */ (dest)]
-    mkdirSync(path.dirname(abs(root, rel)), { recursive: true })
-    copyFileSync(from, abs(root, rel))
-    written.push(rel)
+  for (const [triple, abi] of selectedTargets(ANDROID_TARGETS, only, 'Android ABI')) {
+    timePhase(timer, `android ${abi}`, () => {
+      runCargo(root, ['build', '--lib', '--target', triple], link)
+      const from = path.join(targetDir(root), triple, 'debug', 'liblogic.so')
+      const rel = androidLib(abi)
+      copyIfChanged(from, abs(root, rel))
+      written.push(rel)
+    })
   }
   return written
 }
 
 /**
- * wasm32 compile only. wasm-bindgen glue is produced by bindings.js, which needs this artifact.
  * @param {string} root
+ * @param {import('../lib/timing.js').PhaseTimer} [timer]
+ * @param {string[]} [only]
  */
+function buildIos(root, timer, only) {
+  if (process.platform !== 'darwin') {
+    throw new CliError('logic: iOS libraries need macOS with Xcode.')
+  }
+  /** @type {string[]} */
+  const written = []
+  for (const [triple, dest] of selectedTargets(IOS_TARGETS, only, 'iOS slice')) {
+    timePhase(timer, `ios ${dest}`, () => {
+      runCargo(root, ['build', '--lib', '--target', triple])
+      const from = path.join(targetDir(root), triple, 'debug', 'liblogic.a')
+      const rel = IOS_LIBS[/** @type {'device' | 'simulator'} */ (dest)]
+      copyIfChanged(from, abs(root, rel))
+      written.push(rel)
+    })
+  }
+  return written
+}
+
+/**
+ * @param {[string, string][]} targets
+ * @param {string[] | undefined} only
+ * @param {string} label
+ */
+function selectedTargets(targets, only, label) {
+  if (!only) return targets
+  const known = new Set(targets.map(([, name]) => name))
+  for (const name of only) {
+    if (!known.has(name)) throw new CliError(`logic: unknown ${label} "${name}". Use: ${[...known].join(', ')}.`)
+  }
+  return targets.filter(([, name]) => only.includes(name))
+}
+
 /** Linker and compiler for the Android NDK, keyed the way Cargo expects. */
 function androidLinkEnv() {
   const ndk = findNdk()
@@ -232,7 +419,17 @@ function findNdk() {
   return path.join(root, latest)
 }
 
+/**
+ * wasm32 compile only. wasm-bindgen glue is produced by bindings.js, which needs this artifact.
+ * The logic crate's dev profile strips debuginfo for native app links. That profile also
+ * changes the wasm artifact on Linux (`split-debuginfo = "unpacked"`), so the committed
+ * glue would not match `make check`. The wasm build keeps Cargo's default debuginfo.
+ * @param {string} root
+ */
 export function wasmLibrary(root) {
-  runCargo(root, ['build', '--lib', '--target', 'wasm32-unknown-unknown'])
+  runCargo(root, ['build', '--lib', '--target', 'wasm32-unknown-unknown'], {
+    CARGO_PROFILE_DEV_DEBUG: '2',
+    CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: 'off',
+  })
   return path.join(targetDir(root), 'wasm32-unknown-unknown', 'debug', 'logic.wasm')
 }

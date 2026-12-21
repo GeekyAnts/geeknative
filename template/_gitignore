@@ -7,8 +7,9 @@ apps/ios/App/Generated/Rust/
 apps/android/app/src/main/jniLibs/
 apps/web/src/generated/logic/*.wasm
 
-# geeknative logs
+# geeknative logs and the shared-logic skip record
 .geeknative/logs/
+.geeknative/logic-fingerprint.json
 *.geeknative-new
 
 # iOS

@@ -58,7 +58,7 @@ The agent finishes when:
 
 - the docs and contracts describe the new behavior;
 - `make gen` leaves no changes;
-- checks pass for every platform it touched;
+- while editing, `make build-<platform>` compiles without tests. One `make check` at the end runs the tests and the lint for every platform it touched;
 - each platform's status is recorded in the feature's front matter and `spec/parity.md` is current;
 - anything left undone is in its report, with the reason.
 

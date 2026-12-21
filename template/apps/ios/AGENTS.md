@@ -61,7 +61,8 @@ Follow Features/Settings as the reference implementation.
 
 ## Commands
 
-- `make check-ios`: builds the app and runs the tests on a simulator. Full log: .geeknative/logs/ios.log.
+- `make build-ios`: compiles the app for the simulator. No tests. Use this while editing. Full log: .geeknative/logs/ios-build.log.
+- `make check-ios`: builds the app and runs the tests on a simulator. Full log: .geeknative/logs/ios.log. The lead runs this once at the end.
 - `make run-ios`: builds, installs and launches the app on a simulator.
 - `make run-ios HOT=1`: launches with live SwiftUI hot reload and watches `apps/ios/App` until Ctrl-C. Edits inside view `body` methods reload in place. New Swift files, string catalogs, asset catalogs, and `Info.plist` fall back to an incremental rebuild and relaunch. Xcode project setting changes still need a full `make run-ios`.
 - `open apps/ios/App.xcodeproj` opens it in Xcode.

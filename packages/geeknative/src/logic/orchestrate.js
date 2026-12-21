@@ -3,23 +3,37 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import path from 'node:path'
 import { PLATFORM_IDS, readApp } from '../codegen/app.js'
 import { readInstalledPackages } from '../codegen/packages.js'
+import { walk } from '../lib/fsutil.js'
 import { CliError, log } from '../lib/log.js'
+import { rel } from '../lib/project.js'
+import { createPhaseTimer } from '../lib/timing.js'
 import { mobileBindings, webBindings } from './bindings.js'
-import { PLATFORMS, buildPlatform, hostLibrary, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
+import { PLATFORMS, buildPlatform, hostLibrary, nativeTargetsFor, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
 import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
+import { hashLogicInputs, loadFreshOutputs } from './fingerprint.js'
 import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.js'
 
 /**
  * Builds the shared crate and returns binding sources for gen to write or compare.
  * No-ops when the project has no logic/Cargo.toml.
- * Bindings and view models are written for the apps in contracts/app.json `platforms`.
- * A plain gen refreshes web glue when web is one of those apps. Naming iOS or Android compiles that library and still refreshes bindings for every app the project includes. Web glue from an earlier gen stays when this gen does not rebuild web.
+ * A plain gen refreshes bindings for every app in contracts/app.json `platforms`.
+ * Naming a platform refreshes only that app. The host library is built only when iOS or Android bindings are included. Web glue from an earlier gen stays when this gen does not rebuild web.
  * @param {string} root
- * @param {{ platforms?: string[], quiet?: boolean, check?: boolean }} [options]
- * @returns {{ sources: { path: string, content: string }[], binaries: string[], kept: string[] }}
+ * @param {{ platforms?: string[], quiet?: boolean, check?: boolean, active?: boolean, androidAbi?: string }} [options]
+ * @returns {{
+ *   sources: { path: string, content: string }[],
+ *   binaries: string[],
+ *   kept: string[],
+ *   timings: import('../lib/timing.js').Phase[],
+ *   inputs: string | null,
+ *   skipped: boolean,
+ *   merge: boolean,
+ *   tested: boolean,
+ *   scope: import('./fingerprint.js').LogicScope | null,
+ * }}
  */
-export function orchestrate(root, { platforms = [], quiet = false, check = false } = {}) {
+export function orchestrate(root, { platforms = [], quiet = false, check = false, active = false, androidAbi } = {}) {
   for (const platform of platforms) {
     if (!PLATFORMS.includes(/** @type {'ios' | 'android' | 'web'} */ (platform))) {
       throw new CliError(`Unknown gen platform "${platform}". Use: ${PLATFORMS.join(', ')}.`)
@@ -33,20 +47,23 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       throw new CliError(`${missing.join(', ')} is not in this project. contracts/app.json platforms: ${projectPlatforms.join(', ')}.`)
     }
   }
-  const includeIos = projectPlatforms.includes('ios')
-  const includeAndroid = projectPlatforms.includes('android')
-  const includeWeb = projectPlatforms.includes('web') && (platforms.length === 0 || platforms.includes('web'))
+  const bound = boundPlatforms(projectPlatforms, platforms)
+  const { ios: includeIos, android: includeAndroid, web: includeWeb } = bound
   const mode = logicMode(root)
-  if (mode === 'native') return { sources: [], binaries: [], kept: [] }
+  if (mode === 'native') return emptyLogic()
   if (!hasLogic(root)) {
     if (mode === 'shared') {
       throw new CliError('contracts/app.json "logic" is "shared", but logic/Cargo.toml is missing. Restore the crate, or set "logic" to "native".')
     }
-    return { sources: [], binaries: [], kept: [] }
+    return emptyLogic()
   }
   if (!quiet) {
-    const named = [...platforms.filter((platform) => platform !== 'web'), ...(includeWeb ? ['web'] : [])]
-    log.step('logic', named.length ? `host bindings, then ${named.join(', ')}` : 'host bindings')
+    const names = [
+      ...(includeIos ? ['ios'] : []),
+      ...(includeAndroid ? ['android'] : []),
+      ...(includeWeb ? ['web'] : []),
+    ]
+    log.step('logic', names.length ? names.join(', ') : 'bindings')
   }
   const libFile = path.join(root, 'logic', 'src', 'lib.rs')
   const sdkFile = path.join(root, 'logic', 'src', 'sdk.rs')
@@ -64,6 +81,57 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       `logic SDK mismatch: project is ${projectSdk ?? 'unset'}, this CLI is ${sdk.version}. Run \`make gen\`.`,
     )
   }
+  const timer = createPhaseTimer()
+  const inputs = hashLogicInputs(root, packages, sdk)
+  const iosSlices = platforms.includes('ios') ? nativeTargetsFor('ios', { active }) : []
+  const androidAbis = platforms.includes('android') ? nativeTargetsFor('android', { active, androidAbi }) : []
+  const scope = {
+    ios: includeIos,
+    android: includeAndroid,
+    web: includeWeb,
+    iosDevice: iosSlices.includes('device'),
+    iosSimulator: iosSlices.includes('simulator'),
+    androidAbis,
+  }
+  const cached = loadFreshOutputs(root, inputs, scope)
+  if (cached) {
+    // make check runs the crate tests until this input hash has passed. make gen and make run do not.
+    const ranTests = runLogicTests(root, check, cached.tested, inputs, timer)
+    const partial = cached.missing.ios.length > 0 || cached.missing.android.length > 0
+    if (!partial) {
+      if (!check) timer.phases.push({ name: 'up to date', ms: 0 })
+      return {
+        sources: cached.sources,
+        binaries: [],
+        kept: preservedBindings(root, projectPlatforms, bound, cached.binaries),
+        timings: timer.phases,
+        inputs,
+        skipped: true,
+        merge: false,
+        tested: ranTests,
+        scope,
+      }
+    }
+    /** @type {string[]} */
+    const built = []
+    try {
+      if (cached.missing.ios.length) built.push(...buildPlatform(root, 'ios', timer, cached.missing.ios))
+      if (cached.missing.android.length) built.push(...buildPlatform(root, 'android', timer, cached.missing.android))
+    } finally {
+      removeProjectTarget(root)
+    }
+    return {
+      sources: cached.sources,
+      binaries: built,
+      kept: preservedBindings(root, projectPlatforms, bound, cached.binaries),
+      timings: timer.phases,
+      inputs,
+      skipped: false,
+      merge: true,
+      tested: ranTests,
+      scope,
+    }
+  }
   const previous = check ? new Map([
     [libFile, readFileSync(libFile)],
     [sdkFile, existsSync(sdkFile) ? readFileSync(sdkFile) : null],
@@ -79,8 +147,8 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       mkdirSync(path.dirname(full), { recursive: true })
       writeFileSync(full, item.content)
     }
-    const abi = prepareGlue(root, packages)
-    const viewModels = viewModelOutputs(abi).filter((output) => forProjectPlatform(output.path, projectPlatforms))
+    const abi = timer.time('prepare', () => prepareGlue(root, packages))
+    const viewModels = viewModelOutputs(abi).filter((output) => forBoundPlatform(output.path, bound))
     const bridge = [
       { path: 'logic/src/sdk.rs', content: readFileSync(sdkFile, 'utf8') },
       { path: 'logic/src/glue.rs', content: readFileSync(glueFile, 'utf8') },
@@ -91,22 +159,24 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     let sources = []
     /** @type {string[]} */
     const binaries = []
+    let ranTests = false
     try {
       withTargetLock(targetDir(root), () => {
-        runCargo(root, ['test'])
-        runCargo(root, ['build', '--lib'])
-        const mobile = includeIos || includeAndroid
-          ? mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos })
-          : []
+        ranTests = runLogicTests(root, check, null, inputs, timer)
+        /** @type {{ path: string, content: string }[]} */
+        let mobile = []
+        if (includeIos || includeAndroid) {
+          timer.time('host', () => runCargo(root, ['build', '--lib']))
+          mobile = mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos, timer })
+        }
         sources = [...bridge, ...mobile, ...viewModels]
         if (includeWeb) {
-          const web = webBindings(root)
+          const web = webBindings(root, timer)
           sources.push(...web.sources)
           binaries.push(...web.binaries)
         }
-        for (const platform of platforms) {
-          if (platform !== 'web') binaries.push(...buildPlatform(root, /** @type {'ios' | 'android'} */ (platform)))
-        }
+        if (iosSlices.length) binaries.push(...buildPlatform(root, 'ios', timer, iosSlices))
+        if (androidAbis.length) binaries.push(...buildPlatform(root, 'android', timer, androidAbis))
       })
     } finally {
       if (previous) {
@@ -116,14 +186,29 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
         }
       }
     }
-    const kept = [
-      ...(includeWeb || !projectPlatforms.includes('web') ? [] : existingWebGlue(root)),
-      ...existingNativeLibs(root, projectPlatforms),
-    ]
-    return { sources, binaries, kept }
+    const kept = preservedBindings(root, projectPlatforms, bound, [])
+    // A named platform leaves the other apps' bindings uncertified when the crate changed.
+    // The same input hash merges, so a web run does not drop a still-valid Swift record.
+    const mergeSources = !projectPlatforms.every((platform) => bound[platform])
+    return { sources, binaries, kept, timings: timer.phases, inputs, skipped: false, merge: mergeSources, tested: ranTests, scope }
   } finally {
     removeProjectTarget(root)
   }
+}
+
+/**
+ * Runs `cargo test` when this check has not already passed for the input hash.
+ * @param {string} root
+ * @param {boolean} check
+ * @param {string | null} already
+ * @param {string} inputs
+ * @param {import('../lib/timing.js').PhaseTimer} timer
+ * @returns {boolean} true when the tests ran and passed
+ */
+function runLogicTests(root, check, already, inputs, timer) {
+  if (!check || already === inputs) return false
+  timer.time('test', () => runCargo(root, ['test']))
+  return true
 }
 
 /**
@@ -143,13 +228,29 @@ function existingNativeLibs(root, projectPlatforms) {
 }
 
 /**
- * Project-root files stay. Files under apps/ stay only for a platform this project includes.
- * @param {string} file
- * @param {import('../codegen/app.js').PlatformId[]} projectPlatforms
+ * Apps this gen refreshes. An empty request binds every app the project includes.
+ * A named platform binds only that app.
+ * @param {readonly string[]} projectPlatforms
+ * @param {readonly string[]} requested
  */
-function forProjectPlatform(file, projectPlatforms) {
+export function boundPlatforms(projectPlatforms, requested) {
+  const named = requested.length > 0
+  return {
+    ios: projectPlatforms.includes('ios') && (!named || requested.includes('ios')),
+    android: projectPlatforms.includes('android') && (!named || requested.includes('android')),
+    web: projectPlatforms.includes('web') && (!named || requested.includes('web')),
+  }
+}
+
+/**
+ * Project-root files stay. Files under apps/ stay only for a platform this gen binds.
+ * @param {string} file
+ * @param {{ ios: boolean, android: boolean, web: boolean }} bound
+ */
+function forBoundPlatform(file, bound) {
   const platform = file.match(/^apps\/(ios|android|web)\//)?.[1]
-  return !platform || projectPlatforms.includes(/** @type {import('../codegen/app.js').PlatformId} */ (platform))
+  if (!platform) return true
+  return bound[/** @type {'ios' | 'android' | 'web'} */ (platform)]
 }
 
 /**
@@ -168,6 +269,10 @@ function retireGeneratedApi(root) {
   if (next !== source) writeFileSync(lib, next)
 }
 
+function emptyLogic() {
+  return { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, merge: false, tested: false, scope: null }
+}
+
 /**
  * `native` skips the crate even if it is still on disk. A missing app.json is reported
  * by contract generation, so Rust is left alone. A missing `logic` field means shared.
@@ -177,6 +282,75 @@ function retireGeneratedApi(root) {
 function logicMode(root) {
   if (!existsSync(path.join(root, 'contracts', 'app.json'))) return 'unknown'
   return readApp(root).logic
+}
+
+/**
+ * Files this gen did not rewrite. A later check must not report them stale, and a later gen must not delete them.
+ * @param {string} root
+ * @param {import('../codegen/app.js').PlatformId[]} projectPlatforms
+ * @param {{ ios: boolean, android: boolean, web: boolean }} bound
+ * @param {string[]} already relative paths already kept, such as fingerprint binaries
+ */
+function preservedBindings(root, projectPlatforms, bound, already) {
+  return [
+    ...already,
+    ...(bound.web || !projectPlatforms.includes('web') ? [] : existingWebGlue(root)),
+    ...existingNativeLibs(root, projectPlatforms),
+    ...existingSkippedBindings(root, projectPlatforms, bound),
+  ]
+}
+
+/** Glue files UniFFI writes. Matched case-insensitively because the emitted Swift name is Logic.swift. */
+const GLUE_NAMES = {
+  ios: ['logic.swift', 'logicffi.h', 'logicffi.modulemap'],
+  android: ['logic.kt'],
+}
+
+const GLUE_DIRS = {
+  ios: 'apps/ios/App/Generated',
+  android: 'apps/android/app/src/main/kotlin/app/generated',
+}
+
+/** Generated view models that sit beside a screen. Only files that still carry the generated banner. */
+const FEATURE_VIEWMODELS = [
+  ['ios', 'apps/ios/App/Features', '.swift'],
+  ['android', 'apps/android/app/src/main/kotlin/app/features', '.kt'],
+  ['web', 'apps/web/src/features', '.ts'],
+]
+
+/**
+ * Bindings and view models for apps this gen left alone.
+ * @param {string} root
+ * @param {import('../codegen/app.js').PlatformId[]} projectPlatforms
+ * @param {{ ios: boolean, android: boolean, web: boolean }} bound
+ */
+function existingSkippedBindings(root, projectPlatforms, bound) {
+  /** @type {string[]} */
+  const rels = []
+  for (const platform of /** @type {const} */ (['ios', 'android'])) {
+    if (!projectPlatforms.includes(platform) || bound[platform]) continue
+    const dir = GLUE_DIRS[platform]
+    const absDir = path.join(root, dir)
+    if (!existsSync(absDir)) continue
+    for (const name of readdirSync(absDir)) {
+      if (GLUE_NAMES[platform].includes(name.toLowerCase())) rels.push(`${dir}/${name}`)
+    }
+  }
+  if (projectPlatforms.includes('web') && !bound.web) {
+    const hydrated = path.join(root, 'apps/web/src/generated/hydrated.ts')
+    if (existsSync(hydrated) && readFileSync(hydrated, 'utf8').startsWith('// GENERATED by geeknative')) {
+      rels.push('apps/web/src/generated/hydrated.ts')
+    }
+  }
+  for (const [platform, dir, ext] of FEATURE_VIEWMODELS) {
+    if (!projectPlatforms.includes(/** @type {'ios' | 'android' | 'web'} */ (platform)) || bound[platform]) continue
+    for (const file of walk(path.join(root, dir))) {
+      if (!file.endsWith(`ViewModel${ext}`)) continue
+      if (!readFileSync(file, 'utf8').startsWith('// GENERATED by geeknative')) continue
+      rels.push(rel(root, file))
+    }
+  }
+  return rels
 }
 
 function existingWebGlue(root) {

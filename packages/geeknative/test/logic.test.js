@@ -3,10 +3,10 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileS
 import path from 'node:path'
 import { test } from 'node:test'
 import { gen } from '../src/commands/gen.js'
-import { cacheTargetDir } from '../src/logic/build.js'
+import { cacheTargetDir, rustTargetsFor } from '../src/logic/build.js'
 import { withBanner } from '../src/logic/layout.js'
 import { sdkManifest } from '../src/logic/manifest.js'
-import { orchestrate } from '../src/logic/orchestrate.js'
+import { boundPlatforms, orchestrate } from '../src/logic/orchestrate.js'
 import { editJson, TEMPLATE, tempProject } from './helpers.js'
 
 test('banner is a single leading comment', () => {
@@ -30,9 +30,29 @@ test('cargo output stays outside the project', () => {
   assert.ok(!cache.includes(`${path.sep}logic${path.sep}target`))
 })
 
+test('rust targets follow the apps this project builds', () => {
+  assert.deepEqual(rustTargetsFor(['web']), ['wasm32-unknown-unknown'])
+  assert.deepEqual(rustTargetsFor(['android']), ['aarch64-linux-android', 'armv7-linux-androideabi', 'x86_64-linux-android'])
+  assert.deepEqual(rustTargetsFor([]), [])
+  if (process.platform === 'darwin') {
+    assert.deepEqual(rustTargetsFor(['ios']), ['aarch64-apple-ios', 'aarch64-apple-ios-sim'])
+  } else {
+    assert.deepEqual(rustTargetsFor(['ios']), [])
+  }
+})
+
+test('a named platform binds only that app', () => {
+  const project = ['ios', 'android', 'web']
+  assert.deepEqual(boundPlatforms(project, []), { ios: true, android: true, web: true })
+  assert.deepEqual(boundPlatforms(project, ['web']), { ios: false, android: false, web: true })
+  assert.deepEqual(boundPlatforms(project, ['ios']), { ios: true, android: false, web: false })
+  assert.deepEqual(boundPlatforms(['web'], []), { ios: false, android: false, web: true })
+  assert.deepEqual(boundPlatforms(['web'], ['web']), { ios: false, android: false, web: true })
+})
+
 test('gen skips Rust when the project has no logic crate', () => {
   const dir = tempProject()
-  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [] })
+  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, merge: false, tested: false, scope: null })
   assert.throws(() => orchestrate(dir, { platforms: ['desktop'] }), /Unknown gen platform/)
 })
 
@@ -55,7 +75,7 @@ test('gen skips Rust when logic is native even if the crate is on disk', () => {
   const dir = tempProject()
   mkdirSync(path.join(dir, 'logic'), { recursive: true })
   writeFileSync(path.join(dir, 'logic', 'Cargo.toml'), '[package]\nname = "logic"\n')
-  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [] })
+  assert.deepEqual(orchestrate(dir), { sources: [], binaries: [], kept: [], timings: [], inputs: null, skipped: false, merge: false, tested: false, scope: null })
 })
 
 test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crates', { timeout: 300_000 }, () => {
@@ -89,8 +109,17 @@ test('gen writes UniFFI and wasm bindings for sync, async, and multi-module crat
     const swift = first.changed.find((file) => file.startsWith('apps/ios/App/Generated/') && file.endsWith('.swift') && read(path.join(dir, file)).includes('LogicFFI'))
     assert.ok(swift, `expected a generated Swift binding, got ${first.changed.filter((file) => file.includes('ios')).join(', ')}`)
 
-    assert.deepEqual(gen(dir, { quiet: true }), { changed: [], removed: [] })
-    assert.doesNotThrow(() => gen(dir, { check: true, quiet: true }))
+    assert.ok(first.timings.some((phase) => phase.name === 'prepare' && phase.ms >= 0))
+    assert.ok(!first.timings.some((phase) => phase.name === 'test'))
+    assert.ok(first.timings.some((phase) => phase.name === 'wasm'))
+
+    const again = gen(dir, { quiet: true })
+    assert.deepEqual(again.changed, [])
+    assert.deepEqual(again.removed, [])
+    assert.deepEqual(again.timings, [{ name: 'up to date', ms: 0 }])
+    const checked = gen(dir, { check: true, quiet: true })
+    assert.ok(checked.timings.some((phase) => phase.name === 'test'))
+    assert.ok(!checked.timings.some((phase) => phase.name === 'wasm'))
 
     const cargoPath = path.join(dir, 'logic', 'Cargo.toml')
     writeFileSync(cargoPath, cargo.replace('logic-sdk = "0.1.0"', 'logic-sdk = "0.0.0"'))

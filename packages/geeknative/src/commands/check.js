@@ -6,8 +6,8 @@ import { readConfig } from '../codegen/config.js'
 import { dotenvForChild, requestedEnvironment } from '../lib/env.js'
 import { runLogged } from '../lib/exec.js'
 import { CliError, color, log } from '../lib/log.js'
-import { createProgress, GRADLE_PHASES, XCODE_PASSED, XCODE_PHASES, XCODE_STARTED } from '../lib/progress.js'
-import { findAndroidSdk, pickSimulator, writeLocalProperties } from '../lib/toolchains.js'
+import { createProgress, GRADLE_PHASES, WEB_PHASES, XCODE_PASSED, XCODE_PHASES, XCODE_STARTED } from '../lib/progress.js'
+import { activeAndroidAbi, findAndroidSdk, pickSimulator, writeLocalProperties, XCODE_AGENT_SETTINGS } from '../lib/toolchains.js'
 import { hostLibrary } from '../logic/build.js'
 import { hasLogic } from '../logic/layout.js'
 import { gen } from './gen.js'
@@ -38,7 +38,13 @@ export async function check(root, targets) {
 
   let failed = false
   try {
-    gen(root, { check: true, platforms })
+    // One native slice, same as build and run. make gen still compiles every slice.
+    gen(root, {
+      check: true,
+      platforms,
+      active: true,
+      androidAbi: platforms.includes('android') ? androidAbiForCheck(root) : undefined,
+    })
   } catch (error) {
     log.fail('contracts', /** @type {Error} */ (error).message)
     failed = true
@@ -62,24 +68,50 @@ export async function check(root, targets) {
   }
   if (environment) log.step('config', `building the ${environment} environment`)
 
+  /** @type {string[]} */
+  const runnable = []
   for (const platform of wanted.filter((t) => t !== 'contracts')) {
     if (everything && platform === 'ios' && process.platform !== 'darwin') {
       log.warn('ios', 'skipped: iOS builds need macOS with Xcode')
       continue
     }
-    const started = Date.now()
-    const result = await CHECKS[platform](root, environment)
-    const seconds = `${Math.round((Date.now() - started) / 1000)}s`
+    runnable.push(platform)
+  }
+
+  // Builds share the machine but not each other's logs. A failure resolves so the
+  // other apps still finish, and the summary stays in platform order.
+  const solo = runnable.length === 1
+  const outcomes = await runPlatformChecks(runnable, (platform) => CHECKS[platform](root, environment, { solo }))
+  for (const { platform, result, seconds } of outcomes) {
+    const elapsed = `${seconds}s`
     if (result.ok) {
-      log.ok(platform, `${result.summary} ${color.dim(`(${seconds})`)}`)
+      log.ok(platform, `${result.summary} ${color.dim(`(${elapsed})`)}`)
     } else {
       failed = true
-      log.fail(platform, `${result.summary} ${color.dim(`(${seconds}, full log: ${result.log})`)}`)
+      log.fail(platform, `${result.summary} ${color.dim(`(${elapsed}, full log: ${result.log})`)}`)
       for (const line of result.details.slice(0, 25)) log.detail(line)
       if (result.details.length > 25) log.detail(`… ${result.details.length - 25} more in the log`)
     }
   }
   if (failed) process.exitCode = 1
+}
+
+/**
+ * Starts every platform check at once. The returned list follows `platforms`.
+ * A check that returns a failed result does not cancel the others.
+ * @template T
+ * @param {string[]} platforms
+ * @param {(platform: string) => Promise<T>} run
+ * @returns {Promise<{ platform: string, result: T, seconds: number }[]>}
+ */
+export async function runPlatformChecks(platforms, run) {
+  return Promise.all(
+    platforms.map(async (platform) => {
+      const started = Date.now()
+      const result = await run(platform)
+      return { platform, result, seconds: Math.round((Date.now() - started) / 1000) }
+    }),
+  )
 }
 
 /** @typedef {{ ok: boolean, summary: string, details: string[], log: string }} CheckResult */
@@ -90,16 +122,36 @@ const logPath = (root, platform) => path.join(root, '.geeknative', 'logs', `${pl
 /** @param {string} root @param {string} file */
 const shown = (root, file) => path.relative(root, file)
 
-/** @type {Record<string, (root: string, environment?: string) => Promise<CheckResult>>} */
+/**
+ * The ABI `make check` compiles. Same choice as `make run` when the SDK is present.
+ * Without an SDK, pick the host default and let the Android check report the missing SDK.
+ * @param {string} root
+ */
+function androidAbiForCheck(root) {
+  const sdk = findAndroidSdk(root)
+  if (!sdk) return process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64'
+  return activeAndroidAbi(sdk)
+}
+
+/** @type {Record<string, (root: string, environment?: string, options?: { solo?: boolean }) => Promise<CheckResult>>} */
 const CHECKS = {
-  async ios(root, environment) {
+  async ios(root, environment, { solo = false } = {}) {
     const logFile = logPath(root, 'ios')
     if (process.platform !== 'darwin') return fail('iOS builds need macOS with Xcode', [], root, logFile)
     const simulator = pickSimulator()
     if (!simulator) return fail('no iPhone simulator found; run `make doctor`', [], root, logFile)
     const firstBuild = !existsSync(path.join(root, 'apps', 'ios', '.build'))
-    log.step('ios', `building and testing on ${simulator.name} (${simulator.runtime})…${firstBuild ? ' (first build: allow a few minutes)' : ''}`)
-    const progress = createProgress({ phases: XCODE_PHASES, passed: XCODE_PASSED, started: XCODE_STARTED })
+    log.step('ios', `building and testing on ${simulator.name} (${simulator.runtime})…${firstBuild ? ' (first build: allow a few minutes)' : ''} ${color.dim(`log: ${shown(root, logFile)}`)}`)
+    const progress = createProgress({
+      phases: XCODE_PHASES,
+      passed: XCODE_PASSED,
+      started: XCODE_STARTED,
+      initial: 'starting xcodebuild',
+      tool: 'xcodebuild',
+      log: shown(root, logFile),
+      // Several apps share the terminal, so each line names its app and stays put.
+      ...(solo ? {} : { print: (message) => log.detail(`ios: ${message}`) }),
+    })
     const { code, lines } = await runLogged(
       'xcodebuild',
       [
@@ -113,6 +165,7 @@ const CHECKS = {
         '-parallel-testing-enabled', 'NO',
         // A build setting on the command line overrides APP_ENVIRONMENT in Config/Debug.xcconfig.
         ...(environment ? [`APP_ENVIRONMENT=${environment}`] : []),
+        ...XCODE_AGENT_SETTINGS,
       ],
       // Not -quiet: the progress lines come from xcodebuild's full output (which also goes to the log).
       { cwd: path.join(root, 'apps', 'ios'), logFile, onLine: progress.onLine },
@@ -126,14 +179,20 @@ const CHECKS = {
     return fail(details.length ? 'build or tests failed' : `xcodebuild exited with ${code}`, details, root, logFile)
   },
 
-  async android(root, environment) {
+  async android(root, environment, { solo = false } = {}) {
     const logFile = logPath(root, 'android')
     const sdk = findAndroidSdk(root)
     if (!sdk) return fail('Android SDK not found; run `make doctor`', [], root, logFile)
     if (!existsSync(path.join(root, 'apps', 'android', 'local.properties'))) writeLocalProperties(root, sdk)
     const firstBuild = !existsSync(path.join(root, 'apps', 'android', 'app', 'build'))
-    log.step('android', `building and running unit tests…${firstBuild ? ' (the first build downloads Gradle, JDK 21 and dependencies: allow several minutes)' : ''}`)
-    const progress = createProgress({ phases: GRADLE_PHASES })
+    log.step('android', `building and running unit tests…${firstBuild ? ' (the first build downloads Gradle, JDK 21 and dependencies: allow several minutes)' : ''} ${color.dim(`log: ${shown(root, logFile)}`)}`)
+    const progress = createProgress({
+      phases: GRADLE_PHASES,
+      initial: 'starting gradle',
+      tool: 'gradle',
+      log: shown(root, logFile),
+      ...(solo ? {} : { print: (message) => log.detail(`android: ${message}`) }),
+    })
     const { code, lines } = await runLogged(
       './gradlew',
       [
@@ -161,16 +220,25 @@ const CHECKS = {
     return fail('build or tests failed', details, root, logFile)
   },
 
-  async web(root, environment) {
+  async web(root, environment, { solo = false } = {}) {
     const logFile = logPath(root, 'web')
     if (!existsSync(path.join(root, 'node_modules'))) return fail('dependencies missing; run `npm install`', [], root, logFile)
-    log.step('web', 'type-checking, testing and building…')
+    log.step('web', `type-checking, testing and building… ${color.dim(`log: ${shown(root, logFile)}`)}`)
+    const progress = createProgress({
+      phases: WEB_PHASES,
+      initial: 'type-checking',
+      tool: 'npm',
+      log: shown(root, logFile),
+      ...(solo ? {} : { print: (message) => log.detail(`web: ${message}`) }),
+    })
     const { code, lines } = await runLogged('npm', ['run', 'check', '--workspace', 'apps/web', '--silent'], {
       cwd: root,
       logFile,
+      onLine: progress.onLine,
       // .env is passed along so server code that reads process.env (AppSecrets) works during the build.
       env: { ...dotenvForChild(root), NO_COLOR: '1', CI: '1', ...(environment ? { VITE_APP_ENVIRONMENT: environment } : {}) },
     })
+    progress.stop()
     const tests = lines.map((l) => l.match(/^\s*Tests\s+(\d+) passed/)?.[1]).filter(Boolean).pop()
     if (code === 0) return { ok: true, summary: tests ? `types, ${tests} tests and build passed` : 'checks passed', details: [], log: shown(root, logFile) }
     const details = unique(

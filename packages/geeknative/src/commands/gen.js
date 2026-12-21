@@ -8,6 +8,8 @@ import { readInstalledPackages } from '../codegen/packages.js'
 import { readWidgets, syncWidgetProjectTargets } from '../codegen/widgets.js'
 import { writeIfChanged } from '../lib/fsutil.js'
 import { CliError, log } from '../lib/log.js'
+import { formatPhases } from '../lib/timing.js'
+import { saveFingerprint } from '../logic/fingerprint.js'
 import { orchestrate } from '../logic/orchestrate.js'
 import { renderPackageSwift } from './add-package.js'
 
@@ -17,10 +19,12 @@ import { renderPackageSwift } from './add-package.js'
  * Gitignored secret files are still written. Named platforms also receive their compiled libraries.
  * `platforms` is `ios`, `android`, and/or `web`. Plain gen does not cross-compile.
  * @param {string} root
- * @param {{ check?: boolean, quiet?: boolean, platforms?: string[] }} [options]
- * @returns {{ changed: string[], removed: string[] }}
+ * @param {{ check?: boolean, quiet?: boolean, platforms?: string[], active?: boolean, androidAbi?: string }} [options]
+ * @returns {{ changed: string[], removed: string[], timings: import('../lib/timing.js').Phase[] }}
  */
-export function gen(root, { check = false, quiet = false, platforms = [] } = {}) {
+export function gen(root, { check = false, quiet = false, platforms = [], active = false, androidAbi } = {}) {
+  // Quiet callers hide the file list, but the command still has to say it started.
+  if (quiet) log.step('gen', check ? 'checking contracts and logic…' : 'updating contracts and logic…')
   const { outputs, warnings, assetWarnings } = generateAll(root)
   const app = readApp(root)
   const packages = readInstalledPackages(root)
@@ -31,7 +35,7 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
     failOutOfDate([...contracts.changed, ...projectSync.changed])
   }
 
-  const logic = orchestrate(root, { platforms, quiet, check })
+  const logic = orchestrate(root, { platforms, quiet, check, active, androidAbi })
   const bindings = apply(root, logic.sources, { check })
   const produced = new Set([
     ...outputs.map((output) => output.path),
@@ -63,21 +67,39 @@ export function gen(root, { check = false, quiet = false, platforms = [] } = {})
     removeEmptyViewModelDirs(root)
   }
 
+  const changed = check ? [] : [...contracts.changed, ...projectSync.changed, ...bindings.changed]
+  const fileSummary = changed.length || removed.length
+    ? `${changed.length} file${changed.length === 1 ? '' : 's'} updated${removed.length ? `, ${removed.length} removed` : ''}`
+    : 'already up to date'
+  const libraries = !check && logic.binaries.length
+    ? `${logic.binaries.length} ${logic.binaries.length === 1 ? 'library' : 'libraries'}`
+    : ''
   if (!quiet) {
     for (const warning of warnings) log.warn('secrets', warning)
     for (const warning of assetWarnings) log.warn('assets', warning)
-    const changed = check ? [] : [...contracts.changed, ...projectSync.changed, ...bindings.changed]
     if (check) log.ok('contracts', 'valid, generated files up to date')
-    else if (changed.length || removed.length) {
-      log.ok('gen', `${changed.length} file${changed.length === 1 ? '' : 's'} updated${removed.length ? `, ${removed.length} removed` : ''}`)
+    else {
+      log.ok('gen', fileSummary)
       for (const file of [...changed, ...removed]) log.detail(file)
-    } else log.ok('gen', 'already up to date')
-    if (logic.binaries.length && !check) {
-      log.ok('logic', `${logic.binaries.length} ${logic.binaries.length === 1 ? 'library' : 'libraries'}`)
+    }
+    if (logic.skipped) log.ok('logic', 'up to date')
+    else if (logic.timings.length) log.ok('logic', formatPhases(logic.timings))
+    if (libraries) {
+      log.ok('logic', libraries)
       for (const file of logic.binaries) log.detail(file)
     }
+  } else if (check) {
+    log.ok('contracts', 'valid, generated files up to date')
+  } else {
+    log.ok('gen', libraries ? `${fileSummary}, ${libraries}` : fileSummary)
   }
-  return { changed: check ? [] : [...contracts.changed, ...projectSync.changed, ...bindings.changed], removed: check ? [] : removed }
+  if (logic.inputs && logic.scope && (!logic.skipped || logic.tested)) {
+    saveFingerprint(root, logic.inputs, logic.scope, logic.sources, logic.binaries, {
+      merge: logic.merge || logic.skipped,
+      tested: logic.tested,
+    })
+  }
+  return { changed, removed: check ? [] : removed, timings: logic.timings }
 }
 
 /**

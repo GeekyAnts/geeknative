@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import path from 'node:path'
 import { capture, runInherit } from '../lib/exec.js'
 import { copyTemplate } from '../lib/fsutil.js'
+import { npmInstallArgs } from '../lib/npm.js'
 import { CliError, color, log } from '../lib/log.js'
 import { extractBlock, hashContent, readLock, writeLock } from '../lib/managed.js'
 import { knownMigrationIds } from '../migrations/registry.js'
@@ -103,9 +104,10 @@ export async function create(dir, { name, id, consistency, platforms, logic, ins
   log.ok('create', 'project files written')
 
   if (install) {
-    log.step('install', 'npm install…')
-    if ((await runInherit('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: root })) !== 0) {
-      log.warn('install', 'npm install failed; run it again inside the project')
+    const npmArgs = npmInstallArgs(root)
+    log.step('install', `npm ${npmArgs[0]}…${npmArgs[0] === 'install' ? ' (first install: allow a minute)' : ''}`)
+    if ((await runInherit('npm', npmArgs, { cwd: root })) !== 0) {
+      log.warn('install', `npm ${npmArgs[0]} failed; run it again inside the project`)
     } else log.ok('install', 'dependencies installed')
   }
 
@@ -271,23 +273,26 @@ const PRODUCT_ROWS = {
 
 /**
  * Drops apps this project does not maintain from the seeded root docs.
- * No-op when every app is selected, so an all-three project matches the template.
+ * No-op when every app is selected and logic is shared, so that project matches the template.
+ * A native project also drops the shared-Rust block, even when it keeps every app.
  * When a lockfile already exists, records the filtered AGENTS.md block as the installed copy.
  * @param {string} root
  */
 export function rewriteProjectDocs(root) {
-  /** @type {import('../codegen/app.js').PlatformId[]} */
-  let platforms
+  /** @type {import('../codegen/app.js').AppIdentity} */
+  let app
   try {
-    platforms = readApp(root).platforms
+    app = readApp(root)
   } catch {
     return
   }
-  if (platforms.length === PLATFORM_IDS.length) return
-  for (const name of ['PRODUCT.md', 'DESIGN.md', 'AGENTS.md']) {
+  const allPlatforms = app.platforms.length === PLATFORM_IDS.length
+  if (allPlatforms && app.logic !== 'native') return
+  const names = allPlatforms ? ['AGENTS.md'] : ['PRODUCT.md', 'DESIGN.md', 'AGENTS.md']
+  for (const name of names) {
     const file = path.join(root, name)
     if (!existsSync(file)) continue
-    writeFileSync(file, rewriteRootDoc(name, readFileSync(file, 'utf8'), platforms))
+    writeFileSync(file, rewriteRootDoc(name, readFileSync(file, 'utf8'), app.platforms, app.logic))
   }
   const lock = readLock(root)
   const agents = path.join(root, 'AGENTS.md')
@@ -302,11 +307,12 @@ export function rewriteProjectDocs(root) {
  * @param {string} name
  * @param {string} text
  * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ * @param {import('../codegen/app.js').LogicMode} [logic]
  */
-export function rewriteRootDoc(name, text, platforms) {
+export function rewriteRootDoc(name, text, platforms, logic = 'shared') {
   if (name === 'PRODUCT.md') return rewriteProduct(text, platforms)
   if (name === 'DESIGN.md') return rewriteDesign(text, platforms)
-  if (name === 'AGENTS.md') return rewriteAgents(text, platforms)
+  if (name === 'AGENTS.md') return rewriteAgents(text, platforms, logic)
   return text
 }
 
@@ -336,19 +342,42 @@ function rewriteDesign(text, platforms) {
 /**
  * @param {string} text
  * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ * @param {import('../codegen/app.js').LogicMode} [logic]
  */
-function rewriteAgents(text, platforms) {
+function rewriteAgents(text, platforms, logic = 'shared') {
   const stacks = PLATFORM_IDS.filter((platform) => platforms.includes(platform)).map((platform) => STACKS[platform])
   let next = text.replace(
     'iOS (SwiftUI), Android (Kotlin + Jetpack Compose) and web (React + TanStack Start)',
     joinList(stacks),
   )
+  next = next.replace('`make build-ios`, `make build-android`, `make build-web`', commandList('make build', platforms))
   next = next.replace('`make check-ios`, `make check-android`, `make check-web`', commandList('make check', platforms))
   next = next.replace('`make run-ios`, `make run-android`, `make run-web`', commandList('make run', platforms))
   const runAll = '| `make run-all` | Starts the web dev server and launches iOS or Android from the same terminal (`HOT=1` or the `hot` goal hot-reloads native apps; otherwise `r` rebuilds them. Make rejects `--hot`) |\n'
   const natives = platforms.filter((platform) => platform !== 'web')
   if (!platforms.includes('web') || !natives.length) next = next.replace(runAll, '')
   else if (natives.length < 2) next = next.replace('launches iOS or Android', `launches ${formatPlatformList(natives)}`)
+  if (logic === 'native') {
+    next = next.replace(/<!-- shared-logic:begin -->[\s\S]*?<!-- shared-logic:end -->\n*/, '')
+    next = next.replace(/^\| `make packages` \|.*\n/m, '')
+    next = next.replace(/^\| `make add-package CRATE=geeknative-location` \|.*\n/m, '')
+    next = next.replace(
+      'When it is `shared`, product state lives in `logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs`: a pure `load` and `reduce` the view models render and apply, without deciding transitions themselves. ',
+      '',
+    )
+    next = next.replace(
+      ' Do not edit `logic` by hand. Run `geeknative logic native` or `geeknative logic shared`, then follow `.geeknative/playbooks/logic.md`.',
+      '',
+    )
+    next = next.replace(
+      '`logic/src/<name>_logic.rs`, re-exported from `logic/src/lib.rs`. The protocol is in `.geeknative/playbooks/logic.md`. When `logic` is `native`, each app\'s `<Name>ViewModel`.',
+      'Each app\'s `<Name>ViewModel`.',
+    )
+    next = next.replace(
+      'When `logic` is `shared`, it also writes the Rust bridges and each store\'s view model. The protocol is in `.geeknative/playbooks/logic.md`. ',
+      '',
+    )
+  }
   return next
 }
 

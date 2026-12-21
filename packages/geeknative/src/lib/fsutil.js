@@ -57,6 +57,21 @@ export function writeIfChanged(file, content) {
 }
 
 /**
+ * Copies `from` onto `to` only when the bytes differ, so an unchanged library does not
+ * get a new mtime and force the app to relink.
+ * @param {string} from
+ * @param {string} to
+ * @returns {boolean} true when the destination was written
+ */
+export function copyIfChanged(from, to) {
+  const next = readFileSync(from)
+  if (existsSync(to) && readFileSync(to).equals(next)) return false
+  mkdirSync(path.dirname(to), { recursive: true })
+  writeFileSync(to, next)
+  return true
+}
+
+/**
  * Lists files under `dir` recursively, skipping build artifacts and dependencies.
  * @param {string} dir
  * @returns {string[]} absolute paths
@@ -90,4 +105,8 @@ export function copyTemplate(from, to, { keepGitignoreNames = false } = {}) {
     mkdirSync(path.dirname(target), { recursive: true })
     copyFileSync(file, target)
   }
+  // walk skips lockfiles so lint does not scan them. create still needs the root one,
+  // so npm install reuses the versions this template was tested with.
+  const lock = path.join(from, 'package-lock.json')
+  if (existsSync(lock)) copyFileSync(lock, path.join(to, 'package-lock.json'))
 }
