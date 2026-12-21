@@ -4,8 +4,10 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { gen } from '../src/commands/gen.js'
 import { cacheTargetDir, rustTargetsFor } from '../src/logic/build.js'
+import { prebuiltWasmBindgenTarget } from '../src/logic/bindings.js'
 import { withBanner } from '../src/logic/layout.js'
 import { sdkManifest } from '../src/logic/manifest.js'
+import { ensureBridgeBinary } from '../src/logic/sdk.js'
 import { boundPlatforms, orchestrate } from '../src/logic/orchestrate.js'
 import { editJson, TEMPLATE, tempProject } from './helpers.js'
 
@@ -209,6 +211,20 @@ pub fn scores(values: HashMap<String, i32>) -> i32 {
 }
 `)
   assert.throws(() => gen(dir, { quiet: true }), /scores/)
+})
+
+test('prebuilt wasm-bindgen targets match official release archives', () => {
+  assert.equal(prebuiltWasmBindgenTarget('darwin', 'arm64'), 'aarch64-apple-darwin')
+  assert.equal(prebuiltWasmBindgenTarget('darwin', 'x64'), 'x86_64-apple-darwin')
+  assert.equal(prebuiltWasmBindgenTarget('linux', 'x64'), 'x86_64-unknown-linux-musl')
+  assert.equal(prebuiltWasmBindgenTarget('linux', 'arm64'), 'aarch64-unknown-linux-gnu')
+  assert.equal(prebuiltWasmBindgenTarget('win32', 'x64'), null)
+})
+
+test('ensureBridgeBinary stamps and reuses compiled logic bridge binaries', () => {
+  const bin = ensureBridgeBinary('geeknative-logic', 'geeknative-logic', ['src'])
+  assert.ok(existsSync(bin))
+  assert.equal(ensureBridgeBinary('geeknative-logic', 'geeknative-logic', ['src']), bin)
 })
 
 /** @param {string} file */

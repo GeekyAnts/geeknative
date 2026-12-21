@@ -1,6 +1,6 @@
 // @ts-check
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { copyIfChanged } from '../lib/fsutil.js'
@@ -9,7 +9,7 @@ import { hold } from '../lib/progress.js'
 import { timePhase } from '../lib/timing.js'
 import { cargoEnv, logicToolDir, wasmLibrary, withToolLock } from './build.js'
 import { GLUE, LOGIC_DIR, WEB_GLUE_DIR, abs, withBanner } from './layout.js'
-import { BRIDGE_DIR, sdkManifest } from './sdk.js'
+import { BRIDGE_DIR, ensureBridgeBinary, sdkManifest } from './sdk.js'
 
 /**
  * @typedef {{ path: string, content: string }} SourceOutput
@@ -250,12 +250,7 @@ function bindgen(root, library, language, outDir) {
   log.step('logic', `${label}…`)
   const pulse = hold(label)
   try {
-    const bin = path.join(BRIDGE_DIR, 'target', 'debug', process.platform === 'win32' ? 'uniffi-bindgen.exe' : 'uniffi-bindgen')
-    // Kotlin and Swift share this binary. Build it once per process, not once per language.
-    if (!existsSync(bin)) {
-      const built = spawnSync('cargo', ['build', '-p', 'logic-bindgen', '--quiet'], { cwd: BRIDGE_DIR, env, encoding: 'utf8' })
-      if (built.status !== 0) throw new CliError(`logic: could not build uniffi-bindgen.\n${tail(built)}`)
-    }
+    const bin = ensureBridgeBinary('uniffi-bindgen', 'logic-bindgen', ['bindgen'])
     const result = spawnSync(bin, [
       'generate', '--library', library, '--language', language, '--out-dir', outDir, '--no-format',
     ], {
@@ -291,6 +286,50 @@ export function ensureWasmBindgen() {
   return wasmBindgenBin()
 }
 
+/** Target triple used by official wasm-bindgen GitHub release tarballs, or null when unsupported. */
+export function prebuiltWasmBindgenTarget(platform = process.platform, arch = process.arch) {
+  if (platform === 'darwin' && arch === 'arm64') return 'aarch64-apple-darwin'
+  if (platform === 'darwin' && arch === 'x64') return 'x86_64-apple-darwin'
+  if (platform === 'linux' && arch === 'x64') return 'x86_64-unknown-linux-musl'
+  if (platform === 'linux' && arch === 'arm64') return 'aarch64-unknown-linux-gnu'
+  return null
+}
+
+function tryInstallPrebuiltWasmBindgen() {
+  const target = prebuiltWasmBindgenTarget()
+  if (!target) return false
+  const stem = `wasm-bindgen-${WASM_BINDGEN_VERSION}-${target}`
+  const url = `https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/${stem}.tar.gz`
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'geeknative-wb-dl-'))
+  try {
+    const archive = path.join(tmp, `${stem}.tar.gz`)
+    const dl = spawnSync('curl', ['-fsSL', '--retry', '2', '--connect-timeout', '10', '-o', archive, url], {
+      encoding: 'utf8',
+    })
+    if (dl.status !== 0 || !existsSync(archive)) return false
+    const untar = spawnSync('tar', ['-xzf', archive, '-C', tmp], { encoding: 'utf8' })
+    if (untar.status !== 0) return false
+    const extractedDir = path.join(tmp, stem)
+    if (!existsSync(path.join(extractedDir, 'wasm-bindgen'))) return false
+    const binDir = path.join(wasmBindgenHome(), 'bin')
+    mkdirSync(binDir, { recursive: true })
+    for (const tool of ['wasm-bindgen', 'wasm-bindgen-test-runner', 'wasm2es6js']) {
+      const from = path.join(extractedDir, tool)
+      if (!existsSync(from)) continue
+      const to = path.join(binDir, tool)
+      const staged = `${to}.tmp.${process.pid}`
+      copyFileSync(from, staged)
+      chmodSync(staged, 0o755)
+      renameSync(staged, to)
+    }
+    return wasmBindgenReady()
+  } catch {
+    return false
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
 function wasmBindgenBin() {
   if (wasmBindgenReady()) return wasmBindgenPath()
   return withToolLock(`wasm-bindgen-${WASM_BINDGEN_VERSION}`, () => {
@@ -299,18 +338,21 @@ function wasmBindgenBin() {
     log.step('logic', `${label}… (first time: allow a minute)`)
     const pulse = hold(label)
     try {
-      const result = spawnSync(
-        'cargo',
-        ['install', 'wasm-bindgen-cli', '--version', WASM_BINDGEN_VERSION, '--root', wasmBindgenHome(), '--quiet'],
-        { cwd: os.tmpdir(), env: cargoEnv(), encoding: 'utf8' },
-      )
-      if (result.status !== 0) throw new CliError(`logic: could not install wasm-bindgen-cli ${WASM_BINDGEN_VERSION}.\n${tail(result)}`)
+      if (!tryInstallPrebuiltWasmBindgen()) {
+        const result = spawnSync(
+          'cargo',
+          ['install', 'wasm-bindgen-cli', '--version', WASM_BINDGEN_VERSION, '--root', wasmBindgenHome(), '--quiet'],
+          { cwd: os.tmpdir(), env: cargoEnv(), encoding: 'utf8' },
+        )
+        if (result.status !== 0) throw new CliError(`logic: could not install wasm-bindgen-cli ${WASM_BINDGEN_VERSION}.\n${tail(result)}`)
+      }
     } finally {
       pulse.stop()
     }
     log.ok('logic', label)
     return wasmBindgenPath()
-  })}
+  })
+}
 
 /**
  * Cargo's `-C metadata` includes the host, so a wasm32 build names the
