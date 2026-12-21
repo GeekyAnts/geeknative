@@ -1,0 +1,10 @@
+[package]
+name = "platform"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Host traits the native apps implement."
+
+[dependencies]
+shared = { path = "../shared" }
+serde = { version = "1", features = ["derive"] }

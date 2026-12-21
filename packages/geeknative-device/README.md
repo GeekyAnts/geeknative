@@ -8,7 +8,7 @@ Install it from an app with `"logic": "shared"`:
 npx geeknative add-package geeknative-device
 ```
 
-From `logic/src/`:
+From a feature crate:
 
 ```rust
 let info = geeknative_device::get_info().await?;

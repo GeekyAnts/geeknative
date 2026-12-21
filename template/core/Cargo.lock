@@ -9,6 +9,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "app"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "services",
+ "settings",
+ "shared",
+]
+
+[[package]]
 name = "askama"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -298,14 +309,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
-name = "logic"
+name = "logic-ffi"
 version = "0.1.0"
 dependencies = [
+ "app",
  "async-trait",
- "js-sys",
- "serde",
- "serde_json",
  "uniffi",
+]
+
+[[package]]
+name = "logic-wasm"
+version = "0.1.0"
+dependencies = [
+ "app",
+ "js-sys",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]
@@ -355,6 +373,14 @@ name = "plain"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
+
+[[package]]
+name = "platform"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "shared",
+]
 
 [[package]]
 name = "proc-macro2"
@@ -486,6 +512,24 @@ checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
 ]
+
+[[package]]
+name = "services"
+version = "0.1.0"
+dependencies = [
+ "platform",
+ "serde",
+ "serde_json",
+ "shared",
+]
+
+[[package]]
+name = "settings"
+version = "0.1.0"
+
+[[package]]
+name = "shared"
+version = "0.1.0"
 
 [[package]]
 name = "siphasher"

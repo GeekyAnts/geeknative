@@ -65,10 +65,11 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
         .unwrap()
         .as_nanos();
     let root = std::env::temp_dir().join(format!("geeknative-scan-test-{stamp}"));
-    let src = root.join("src");
+    let app = root.join("crates").join("app");
+    let src = app.join("src");
     fs::create_dir_all(&src).unwrap();
     fs::write(
-        root.join("Cargo.toml"),
+        app.join("Cargo.toml"),
         "[package]\nname = \"logic\"\nversion = \"0.1.0\"\n\n[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]\nuniffi = \"=0.33.0\"\n\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\nwasm-bindgen = \"=0.2.130\"\n",
     )
     .unwrap();
@@ -115,23 +116,32 @@ fn scans_multi_file_public_submodules_and_emits_paths() {
         crates: &[],
         crate_paths: &[],
     };
-    write_glue(&root, &abi, &sdk).unwrap();
-    let glue = fs::read_to_string(src.join("glue.rs")).unwrap();
+    write_glue(&app, &abi, &sdk).unwrap();
+    let glue = fs::read_to_string(root.join("bindings/ffi/src/glue.rs")).unwrap();
     assert!(glue.contains("pub async fn list_posts()"));
-    assert!(glue.contains("crate::posts::list_posts().await"));
-    assert!(glue.contains("crate::posts::Post"));
-    assert!(glue.contains("crate::common::ApiError"));
-    assert!(glue.contains("into_js_error"));
+    assert!(glue.contains("app::posts::list_posts().await"));
+    assert!(glue.contains("app::posts::Post"));
+    assert!(glue.contains("app::common::ApiError"));
     assert!(glue.contains("pub trait PlatformHttp"));
     assert!(glue.contains("pub trait PlatformStorage"));
     assert!(glue.contains("pub fn configure_logic_sdk"));
+    let wasm = fs::read_to_string(root.join("bindings/wasm/src/glue.rs")).unwrap();
+    assert!(wasm.contains("into_js_error"));
+    assert!(wasm.contains("app::posts::list_posts().await"));
 
-    let sdk_rs = fs::read_to_string(src.join("sdk.rs")).unwrap();
-    assert!(sdk_rs.contains("pub mod http"));
-    assert!(sdk_rs.contains("pub mod storage"));
-    assert!(sdk_rs.contains("pub mod testing"));
+    let sdk_rs = fs::read_to_string(root.join("crates/services/src/lib.rs")).unwrap();
+    assert!(sdk_rs.contains("pub mod http;"));
+    assert!(sdk_rs.contains("pub mod storage;"));
+    assert!(sdk_rs.contains("pub mod testing;"));
+    assert!(!sdk_rs.contains("pub mod http {"));
+    assert!(fs::read_to_string(root.join("crates/services/src/http/mod.rs")).unwrap().contains("pub fn get"));
+    assert!(fs::read_to_string(root.join("crates/services/src/storage/mod.rs")).unwrap().contains("pub async fn get"));
+    let platform = fs::read_to_string(root.join("crates/platform/src/lib.rs")).unwrap();
+    assert!(platform.contains("trait HostHttp"));
+    assert!(platform.contains("mod secure_store;"));
+    assert!(fs::read_to_string(root.join("crates/platform/src/secure_store.rs")).unwrap().contains("trait SecureStore"));
     let lib_rs = fs::read_to_string(src.join("lib.rs")).unwrap();
-    assert!(lib_rs.contains("pub mod sdk;"));
+    assert!(lib_rs.contains("pub use services::*;"));
 
     let _ = fs::remove_dir_all(&root);
 }
@@ -240,5 +250,108 @@ fn rejects_an_unresolved_reexport() {
     fs::write(src.join("lib.rs"), "pub use missing::*;\n").unwrap();
     let error = scan_crate(&src).unwrap_err();
     assert!(error.to_string().contains("missing"), "{error}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn scans_a_path_dependency_reexported_from_the_app_crate() {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("geeknative-scan-dep-{stamp}"));
+    let app = root.join("crates").join("app");
+    let feature = root.join("crates").join("modules").join("notes");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::create_dir_all(feature.join("src")).unwrap();
+    fs::write(
+        app.join("Cargo.toml"),
+        "[package]\nname = \"logic\"\nversion = \"0.1.0\"\n\n[dependencies]\nnotes = { path = \"../modules/notes\" }\n",
+    )
+    .unwrap();
+    fs::write(app.join("src").join("lib.rs"), "pub use notes::*;\n").unwrap();
+    fs::write(
+        feature.join("src").join("lib.rs"),
+        "pub struct Note { id: String }\npub fn note_label() -> String { String::new() }\nimpl Note {\n    pub fn new(id: String) -> Self { Self { id } }\n    pub fn state(&self) -> String { self.id.clone() }\n}\n",
+    )
+    .unwrap();
+    let abi = scan_crate(&app.join("src")).unwrap();
+    assert!(abi.objects.iter().any(|item| item.name == "Note"));
+    assert!(abi.functions.iter().any(|func| func.name == "note_label" && func.module_path.is_empty()));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn follows_pub_use_into_a_feature_module() {
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let root = std::env::temp_dir().join(format!("geeknative-scan-reexport-{stamp}"));
+    let app = root.join("crates").join("app");
+    let feature = root.join("crates").join("modules").join("settings");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::create_dir_all(feature.join("src").join("view_models")).unwrap();
+    fs::write(
+        app.join("Cargo.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nsettings = { path = \"../modules/settings\" }\n",
+    )
+    .unwrap();
+    fs::write(app.join("src").join("lib.rs"), "pub use settings::*;\n").unwrap();
+    fs::write(
+        feature.join("Cargo.toml"),
+        "[package]\nname = \"settings\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        feature.join("src").join("lib.rs"),
+        "mod view_models;\npub use view_models::screen::{ScreenStore, screen_load};\n",
+    )
+    .unwrap();
+    fs::write(feature.join("src").join("view_models").join("mod.rs"), "pub mod screen;\n").unwrap();
+    fs::write(
+        feature.join("src").join("view_models").join("screen.rs"),
+        "pub struct ScreenStore { value: String }\nimpl ScreenStore {\n    pub fn new(value: Option<String>) -> Self { Self { value: value.unwrap_or_default() } }\n    pub fn state(&self) -> String { self.value.clone() }\n    pub fn dispatch(&mut self, action: String) -> Vec<String> { let _ = action; Vec::new() }\n}\npub fn screen_load(value: Option<String>) -> String { value.unwrap_or_default() }\n",
+    )
+    .unwrap();
+    let abi = scan_crate(&app.join("src")).unwrap();
+    let store = abi.objects.iter().find(|item| item.name == "ScreenStore").unwrap();
+    assert!(store.methods.iter().any(|method| method.name == "state"));
+    assert!(abi.functions.iter().any(|func| func.name == "screen_load"));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn scans_an_api_module_reexported_from_services() {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("geeknative-scan-api-{stamp}"));
+    let app = root.join("crates").join("app");
+    let services = root.join("crates").join("services");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::create_dir_all(services.join("src").join("api")).unwrap();
+    fs::write(
+        app.join("Cargo.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nservices = { path = \"../services\" }\n",
+    )
+    .unwrap();
+    fs::write(app.join("src").join("lib.rs"), "pub use services::api;\n").unwrap();
+    fs::write(
+        services.join("src").join("lib.rs"),
+        "pub mod http { }\npub mod api;\n",
+    )
+    .unwrap();
+    fs::write(
+        services.join("src").join("api").join("mod.rs"),
+        "pub mod stories;\n",
+    )
+    .unwrap();
+    fs::write(
+        services.join("src").join("api").join("stories.rs"),
+        "pub async fn get_story(id: String) -> String { id }\n",
+    )
+    .unwrap();
+    let abi = scan_crate(&app.join("src")).unwrap();
+    let story = abi.functions.iter().find(|func| func.name == "get_story").unwrap();
+    assert_eq!(story.module_path, vec!["api".to_string(), "stories".to_string()]);
     let _ = fs::remove_dir_all(&root);
 }

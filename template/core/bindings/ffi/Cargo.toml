@@ -1,0 +1,17 @@
+[package]
+name = "logic-ffi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "UniFFI cdylib for the shared logic crate."
+
+[lib]
+name = "logic"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+app = { path = "../../crates/app" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+uniffi = "=0.33.0"
+async-trait = "0.1"

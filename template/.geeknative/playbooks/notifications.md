@@ -27,8 +27,8 @@ Stored under `notifications.inbox`. The device preference is `notifications.enab
 
 When a server exists:
 
-1. Put this feature's paths in `contracts/api/notifications.json` and run `make gen`. The payloads use the fields above.
-2. Write a `NotificationGateway` that calls the generated client (`ApiNotifications`, or the web exports from `#/generated/api/notifications`).
+1. Drop this feature's paths in an OpenAPI document and run `geeknative import-api`. The operations land in `core/crates/services/src/api/endpoints` and the payloads in `dto`. The payloads use the fields above. Then run `make gen`.
+2. Write a `NotificationGateway` that calls the exported function.
 3. In `AppContainer` only, construct `RemoteNotificationsRepository` with that gateway and the **local** repository as the preference store. The on/off switch stays on the device.
 4. Leave screens and view models on `NotificationsRepository`.
 

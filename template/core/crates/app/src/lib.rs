@@ -1,8 +1,8 @@
 //! Product state and other shared rules for this app.
 //!
-//! Each feature lives in `logic/src/<name>_logic.rs`. This file declares the module
-//! and re-exports it (`mod settings_logic; pub use settings_logic::*;`). `make gen` exports
-//! the `pub` items that reach this crate root. The crate still builds one
+//! Each feature lives in `core/crates/modules/<name>`. This file re-exports it
+//! (`pub use <name>::*`). `make gen` exports
+//! the `pub` items that reach this crate root. `core/bindings` builds the
 //! library for iOS, Android, and web. Shared HTTP, realtime, and capability
 //! calls can also live in a `pub mod <task>;` as a `pub` function or
 //! `pub async fn`.
@@ -22,14 +22,14 @@
 //! or `pub(crate)`. A `pub` item that this file does not re-export stays off
 //! the bridge.
 //!
-//! Run `make gen` after changing Rust in `logic/src/`. It writes `glue.rs`,
-//! `Logic.kt`, `Logic.swift`, the web binding, and each store's view model.
+//! Run `make gen` after changing Rust in `core/`. It writes the UniFFI and wasm
+//! bindings, `Logic.kt`, `Logic.swift`, the web binding, and each store's view model.
 //! Do not edit those files.
 //!
 //! A public function can be sync or `async` and use `bool`, `i32`, `i64`,
 //! `f64`, `String`, an `&str` argument, `Option`, `Vec`, a `pub` struct or
 //! enum re-exported here or declared in a `pub mod`, and `Result` whose error
-//! is a `pub` enum in `logic/src/` or `SdkError`. Enum variants are unit or
+//! is a `pub` enum in a feature crate or `SdkError`. Enum variants are unit or
 //! named fields. On web, build a data-carrying action with its factory
 //! (`select_appearance`), because the bridge cannot construct one.
 //!
@@ -37,10 +37,8 @@
 //! `state`, and `dispatch`. `make gen` lowers it to an object. Callbacks and
 //! async methods stay on the app side.
 
-mod settings_logic;
-pub use settings_logic::*;
+pub use settings::*;
 
-#[cfg(not(target_arch = "wasm32"))]
-uniffi::setup_scaffolding!();
-pub mod sdk;
-mod glue;
+pub mod sdk {
+    pub use services::*;
+}

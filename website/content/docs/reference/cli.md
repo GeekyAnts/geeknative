@@ -11,8 +11,8 @@ geeknative <command>
   create <folder>      Create a project. Options: --name "My App" --id com.acme.myapp --platforms ios,android,web --logic native|shared --consistency <strict|adapted> --no-install --no-git
   add <platforms>      Add apps left out at create: ios, android, web (comma-separated)
   logic <native|shared> Switch product state. native keeps it in each app. shared keeps the Rust crate.
-  import-api [file]    Write logic/src/api Rust from a dropped OpenAPI 3.1 document
-  native-module <fn>   Scaffold a native function across iOS, Android, Web and logic/src/native/<fn>_native_module.rs
+  import-api [file]    Write core/crates/services/src/api Rust (client, endpoints, dto, error) from a dropped OpenAPI 3.1 document
+  native-module <fn>   Scaffold a native function across iOS, Android, Web and core/crates/app/src/native/<fn>_native_module.rs
   gen                  Regenerate platform code from contracts/
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
   check [targets]      Verify contracts, then build and test. Targets: all (default), contracts, ios, android, web
@@ -81,9 +81,9 @@ npx geeknative logic shared
 npx geeknative logic native
 ```
 
-Switches `contracts/app.json` `logic` after create. `shared` puts the template crate back when `logic/Cargo.toml` is missing, restores the host files `make gen` does not write, and generates Settings from `logic/src/settings_logic.rs`. `native` removes the crate and the Rust bindings, then copies the Settings starter into each app the project maintains.
+Switches `contracts/app.json` `logic` after create. `shared` puts the template workspace back when `core/Cargo.toml` is missing, restores the host files `make gen` does not write, and generates Settings from `core/crates/modules/settings`. `native` removes the workspace and the Rust bindings, then copies the Settings starter into each app the project maintains.
 
-A host file is restored only when it is missing or still matches the native starter. An edited `AppContainer` is left as it is. Switching to the mode the project already uses fails before anything is written. Switching to `native` while `"sdks"` is set also fails: those calls live in `logic/src/`.
+A host file is restored only when it is missing or still matches the native starter. An edited `AppContainer` is left as it is. Switching to the mode the project already uses fails before anything is written. Switching to `native` while `"sdks"` is set also fails: those calls live in `core/`.
 
 Settings moves with the command. Other features are copied to `.geeknative/logic-previous/`. Follow `.geeknative/playbooks/logic.md` to port them, then delete that folder. Do not commit it.
 
@@ -101,7 +101,7 @@ A missing `icon.png` does not fail the build. If `assets/` exists without it, `m
 
 Commands that run `gen` quietly (`create`, `add`, `run`, and the others) still print one line when it starts and one line when it finishes. They do not list every file. The slow steps are named as they run: preparing the logic bridge, `cargo test`, `cargo build` (and `cargo build (<target>)` for a native library), generating Swift or Kotlin bindings, installing wasm-bindgen the first time it is missing, and `npm install` after adding a package. The first cargo build, the first npm install, and the first wasm-bindgen install say how long to allow.
 
-When `logic` is `shared` and the project has `logic/src/lib.rs`, `make gen` publishes that public API to each app in `contracts/app.json` `platforms`: Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). It prints how long each Rust step took (prepare, tests, the host library, Kotlin and Swift bindings, WebAssembly, and each native library). When those sources and the generated bindings are unchanged, it prints `up to date` and skips the compile. `make gen` does not run the Rust tests. `make check` runs them when this Rust input hash has not passed yet, and skips them once it has. A native library that has not been built yet still compiles. When the Rust inputs and the generated sources still match, only that missing slice is compiled. The wasm-bindgen CLI is installed once, in a cache shared by every project, and reused while its version matches. Compiled dependencies are cached by `logic/Cargo.lock` and the Rust compiler, outside the project, and one build uses that cache at a time. A `native` project skips the crate even if `logic/` is still on disk. A `shared` project with no `logic/Cargo.toml` is told to restore it. `make gen ios`, `make gen android`, or `make gen web` refreshes bindings for that app only and leaves the other apps' bindings in place. `make gen ios` or `make gen android` also compiles every native slice for that platform (both iOS libraries, or all three Android ABIs). `make check` and `make run-ios` compile the simulator library only. `make check` and `make run-android` compile the ABI of the connected device, or the first emulator, or arm64 on Apple Silicon and x86_64 elsewhere. Naming an app that `platforms` leaves out fails before anything is written.
+When `logic` is `shared` and the project has `core/Cargo.toml`, `make gen` publishes the app crate's public API to each app in `contracts/app.json` `platforms`: Android (`Logic.kt`), iOS (`Logic.swift`), and web (`apps/web/src/generated/logic/`, including the `.wasm`). It prints how long each Rust step took (prepare, tests, the host library, Kotlin and Swift bindings, WebAssembly, and each native library). When those sources and the generated bindings are unchanged, it prints `up to date` and skips the compile. `make gen` does not run the Rust tests. `make check` runs them when this Rust input hash has not passed yet, and skips them once it has. A native library that has not been built yet still compiles. When the Rust inputs and the generated sources still match, only that missing slice is compiled. The wasm-bindgen CLI is installed once, in a cache shared by every project, and reused while its version matches. Compiled dependencies are cached by `core/Cargo.lock` and the Rust compiler, outside the project, and one build uses that cache at a time. A `native` project skips the workspace even if `core/` is still on disk. A `shared` project with no `core/Cargo.toml` is told to restore it. `make gen ios`, `make gen android`, or `make gen web` refreshes bindings for that app only and leaves the other apps' bindings in place. `make gen ios` or `make gen android` also compiles every native slice for that platform (both iOS libraries, or all three Android ABIs). `make check` and `make run-ios` compile the simulator library only. `make check` and `make run-android` compile the ABI of the connected device, or the first emulator, or arm64 on Apple Silicon and x86_64 elsewhere. Naming an app that `platforms` leaves out fails before anything is written.
 
 ## import-api
 
@@ -111,7 +111,7 @@ npx geeknative import-api ./api-slices/         # a directory of task files
 npx geeknative import-api                       # reads openapi.json, then contracts/openapi.json
 ```
 
-Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `logic/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `stories.rs`). A schema used by more than one module goes in `common.rs`. Each operation becomes a `pub async fn` that calls `sdk::http`. The command adds `pub mod api;` to `logic/src/lib.rs` when it is missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env` before a repository calls the function. The project needs `"logic": "shared"` and a `logic/` crate. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
+Reads an OpenAPI 3.1 document and writes the HTTP calls as Rust under `core/crates/services/src/api/`. The first path segment becomes the module (`/stories/{id}` lands in `endpoints/stories.rs`). A schema used by more than one module goes in `dto/common.rs`. Each operation becomes a `pub async fn` that calls `crate::api::client`. The command adds `pub mod api;` to the services crate and `pub use services::api;` to `core/crates/app/src/lib.rs` when they are missing. The JSON is the input for this command only. Afterward the Rust is the source, and `make gen` exports it. Set `GEEKNATIVE_PUBLIC_API_BASE_URL__<environment>` in `.env` before a repository calls the function. The project needs `"logic": "shared"` and a `core/` workspace. A task-file directory holds one JSON file per task, with `paths` and `components.schemas` only.
 
 Files built from `.env` (`AppSecrets.swift` and `AppSecrets.kt`) are always written, even by `check`, and are never compared, because they are not committed. If `.env` lacks a declared key, `gen` prints a warning.
 
@@ -124,14 +124,14 @@ npx geeknative native-module get-battery-level
 
 Scaffolds a custom native function across all platforms and registers it in `contracts/native-modules.json`. The command:
 
-1. adds a `pub async fn <snake_name>(payload_json: &str) -> Result<String, SdkError>` to `logic/src/native/<snake_name>_native_module.rs` (calling `sdk::plugin::invoke_raw("native", "<snake_name>", payload_json)`), lists it in `logic/src/native/mod.rs` (`pub mod <snake_name>_native_module;`), and declares `pub mod native;` in `logic/src/lib.rs`;
+1. adds a `pub async fn <snake_name>(payload_json: &str) -> Result<String, SdkError>` to `core/crates/app/src/native/<snake_name>_native_module.rs` (calling `services::plugin::invoke_raw("native", "<snake_name>", payload_json)`), lists it in `core/crates/app/src/native/mod.rs` (`pub mod <snake_name>_native_module;`), and declares `pub mod native;` in `core/crates/app/src/lib.rs`;
 2. creates a user-owned skeleton file on each platform present in the project:
    - iOS: `apps/ios/App/Native/<PascalName>NativeModule.swift`
    - Android: `apps/android/app/src/main/kotlin/app/nativemodules/<PascalName>NativeModule.kt`
    - Web: `apps/web/src/native/<camelName>NativeModule.ts`
 3. runs `gen` so `AppSdks` (`AppSdks.swift`, `AppSdks.kt`, `generated/sdks.ts`) automatically registers and dispatches the function under the `"native"` plugin namespace.
 
-Other Rust modules in `logic/src/` can call `crate::native::<snake_name>(payload_json).await` directly, and `cargo test` can mock it with `sdk::plugin::install_mock_plugin("native", ...)`.
+Other Rust in the app crate can call `crate::native::<snake_name>(payload_json).await` directly, and `cargo test` can mock it with `services::plugin::install_mock_plugin("native", ...)`.
 
 ## packages
 
@@ -156,7 +156,7 @@ Installs a capability package into a project whose `logic` is `shared`. The argu
 The command writes:
 
 - `contracts/packages.json` and `"sdks"` in `contracts/app.json`. A package found on disk also records `local.package` and `local.sdkCore`, paths relative to the app root.
-- `logic/Cargo.toml` dependencies on `geeknative-sdk-core` and the package crate. A local package uses `path`; a published package uses the crates.io version. `make gen` writes the same lines again.
+- the package crate on `core/crates/app/Cargo.toml` and on every feature crate under `core/crates/modules/`. `geeknative-sdk-core` is added to `core/crates/services/Cargo.toml`. A local package uses `path`; a published package uses the crates.io version. `make gen` writes the app and services lines again.
 - the npm dependency in `apps/web/package.json` when `web` is in `platforms` (a `file:` link when the package was found on disk, otherwise the version)
 - `apps/android/geeknative.packages.gradle.kts` when `android` is in `platforms` (`implementation(project(...))` locally, the Maven coordinate when published) and, for a local package, an include in `settings.gradle.kts`
 - `apps/ios/GeeknativePackages/Package.swift` when `ios` is in `platforms` (a package path locally, the Git URL and version when published)

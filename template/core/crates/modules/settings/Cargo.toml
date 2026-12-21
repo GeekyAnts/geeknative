@@ -1,0 +1,6 @@
+[package]
+name = "settings"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Settings product state. The app crate re-exports this module."

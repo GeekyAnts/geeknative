@@ -8,7 +8,7 @@ Install it from an app with `"logic": "shared"`:
 npx geeknative add-package geeknative-localization
 ```
 
-From `logic/src/`:
+From a feature crate:
 
 ```rust
 let locales = geeknative_localization::get_locales().await?;

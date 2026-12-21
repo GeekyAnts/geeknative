@@ -5,35 +5,35 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { copyIfChanged } from '../src/lib/fsutil.js'
 import { FINGERPRINT_FILE, hashLogicInputs, loadFreshOutputs, logicInputFiles, saveFingerprint } from '../src/logic/fingerprint.js'
-import { IOS_LIBS, androidLib } from '../src/logic/layout.js'
+import { IOS_LIBS, LOGIC_CARGO, LOGIC_LIB, androidLib } from '../src/logic/layout.js'
 import { tempDir } from './helpers.js'
 
 const scope = { ios: true, android: true, web: true, iosDevice: false, iosSimulator: false, androidAbis: [] }
 
 function fixture() {
   const root = tempDir()
-  mkdirSync(path.join(root, 'logic', 'src'), { recursive: true })
-  writeFileSync(path.join(root, 'logic', 'Cargo.toml'), '[package]\nname = "logic"\n')
-  writeFileSync(path.join(root, 'logic', 'src', 'lib.rs'), 'pub fn hello() {}\n')
-  writeFileSync(path.join(root, 'logic', 'src', 'glue.rs'), '// generated\n')
+  mkdirSync(path.join(root, 'core', 'crates', 'app', 'src'), { recursive: true })
+  writeFileSync(path.join(root, LOGIC_CARGO), '[package]\nname = "logic"\n')
+  writeFileSync(path.join(root, LOGIC_LIB), 'pub fn hello() {}\n')
+  writeFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'glue.rs'), '// generated\n')
   return root
 }
 
 test('logic inputs ignore generated glue and sdk', () => {
   const root = fixture()
   const before = hashLogicInputs(root, [], { version: '0.1.0' })
-  writeFileSync(path.join(root, 'logic', 'src', 'glue.rs'), '// different\n')
-  writeFileSync(path.join(root, 'logic', 'src', 'sdk.rs'), '// sdk\n')
+  writeFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'glue.rs'), '// different\n')
+  writeFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'sdk.rs'), '// sdk\n')
   assert.equal(hashLogicInputs(root, [], { version: '0.1.0' }), before)
-  assert.deepEqual(logicInputFiles(root), ['logic/Cargo.toml', 'logic/src/lib.rs'])
-  writeFileSync(path.join(root, 'logic', 'src', 'lib.rs'), 'pub fn goodbye() {}\n')
+  assert.deepEqual(logicInputFiles(root), [LOGIC_CARGO, 'core/crates/app/src/lib.rs'])
+  writeFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'lib.rs'), 'pub fn goodbye() {}\n')
   assert.notEqual(hashLogicInputs(root, [], { version: '0.1.0' }), before)
 })
 
 test('a matching fingerprint reloads outputs, and a hand edit misses', () => {
   const root = fixture()
   const inputs = hashLogicInputs(root, [], { version: '0.1.0' })
-  const sources = [{ path: 'logic/src/glue.rs', content: '// generated\n' }]
+  const sources = [{ path: 'core/crates/app/src/glue.rs', content: '// generated\n' }]
   mkdirSync(path.join(root, 'apps', 'web', 'src', 'generated', 'logic'), { recursive: true })
   const wasm = path.join(root, 'apps', 'web', 'src', 'generated', 'logic', 'logic_bg.wasm')
   writeFileSync(wasm, Buffer.from([1, 2, 3]))
@@ -53,14 +53,14 @@ test('a matching fingerprint reloads outputs, and a hand edit misses', () => {
   assert.ok(android)
   assert.deepEqual(android.missing, { ios: [], android: ['arm64-v8a'] })
 
-  writeFileSync(path.join(root, 'logic', 'src', 'glue.rs'), '// edited\n')
+  writeFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'glue.rs'), '// edited\n')
   assert.equal(loadFreshOutputs(root, inputs, scope), null)
 })
 
 test('a missing slice merges into the fingerprint and a stale library is rebuilt alone', () => {
   const root = fixture()
   const inputs = hashLogicInputs(root, [], { version: '0.1.0' })
-  const sources = [{ path: 'logic/src/glue.rs', content: '// generated\n' }]
+  const sources = [{ path: 'core/crates/app/src/glue.rs', content: '// generated\n' }]
   const wasmRel = 'apps/web/src/generated/logic/logic_bg.wasm'
   mkdirSync(path.join(root, 'apps', 'web', 'src', 'generated', 'logic'), { recursive: true })
   writeFileSync(path.join(root, wasmRel), Buffer.from([1, 2, 3]))
@@ -99,7 +99,7 @@ test('a merge keeps source hashes this run did not rewrite when the inputs match
   const root = fixture()
   const inputs = hashLogicInputs(root, [], { version: '0.1.0' })
   const swift = { path: 'apps/ios/App/Generated/Logic.swift', content: 'swift\n' }
-  const web = { path: 'logic/src/glue.rs', content: '// generated\n' }
+  const web = { path: 'core/crates/app/src/glue.rs', content: '// generated\n' }
   mkdirSync(path.join(root, 'apps', 'ios', 'App', 'Generated'), { recursive: true })
   writeFileSync(path.join(root, swift.path), swift.content)
   const wasmRel = 'apps/web/src/generated/logic/logic_bg.wasm'
@@ -112,7 +112,7 @@ test('a merge keeps source hashes this run did not rewrite when the inputs match
   assert.ok(kept)
   assert.ok(kept.sources.some((source) => source.path === swift.path))
 
-  writeFileSync(path.join(root, 'logic', 'src', 'lib.rs'), 'pub fn goodbye() {}\n')
+  writeFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'lib.rs'), 'pub fn goodbye() {}\n')
   const changed = hashLogicInputs(root, [], { version: '0.1.0' })
   saveFingerprint(root, changed, { ...scope, ios: false, android: false }, [web], [wasmRel], { merge: true })
   const record = JSON.parse(readFileSync(path.join(root, FINGERPRINT_FILE), 'utf8'))
@@ -124,7 +124,7 @@ test('a merge keeps source hashes this run did not rewrite when the inputs match
 test('a passed cargo test is remembered for the input hash', () => {
   const root = fixture()
   const inputs = hashLogicInputs(root, [], { version: '0.1.0' })
-  const sources = [{ path: 'logic/src/glue.rs', content: '// generated\n' }]
+  const sources = [{ path: 'core/crates/app/src/glue.rs', content: '// generated\n' }]
   const wasmRel = 'apps/web/src/generated/logic/logic_bg.wasm'
   mkdirSync(path.join(root, 'apps', 'web', 'src', 'generated', 'logic'), { recursive: true })
   writeFileSync(path.join(root, wasmRel), Buffer.from([1, 2, 3]))
@@ -139,7 +139,7 @@ test('a passed cargo test is remembered for the input hash', () => {
   assert.ok(kept)
   assert.equal(kept.tested, inputs)
 
-  writeFileSync(path.join(root, 'logic', 'src', 'lib.rs'), 'pub fn goodbye() {}\n')
+  writeFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'lib.rs'), 'pub fn goodbye() {}\n')
   const changed = hashLogicInputs(root, [], { version: '0.1.0' })
   saveFingerprint(root, changed, scope, sources, [wasmRel])
   const fresh = loadFreshOutputs(root, changed, scope)
@@ -150,7 +150,7 @@ test('a passed cargo test is remembered for the input hash', () => {
 test('a native library matches on size and mtime, and an old hash is still accepted', () => {
   const root = fixture()
   const inputs = hashLogicInputs(root, [], { version: '0.1.0' })
-  const sources = [{ path: 'logic/src/glue.rs', content: '// generated\n' }]
+  const sources = [{ path: 'core/crates/app/src/glue.rs', content: '// generated\n' }]
   const wasmRel = 'apps/web/src/generated/logic/logic_bg.wasm'
   mkdirSync(path.join(root, 'apps', 'web', 'src', 'generated', 'logic'), { recursive: true })
   writeFileSync(path.join(root, wasmRel), Buffer.from([1, 2, 3]))

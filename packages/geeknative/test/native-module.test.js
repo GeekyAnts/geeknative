@@ -17,11 +17,11 @@ const TEMPLATE_CONTRACTS = path.resolve(
 function makeMiniProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'geeknative-native-mod-'))
   cpSync(TEMPLATE_CONTRACTS, path.join(root, 'contracts'), { recursive: true })
-  mkdirSync(path.join(root, 'logic', 'src'), { recursive: true })
+  mkdirSync(path.join(root, 'core', 'crates', 'app', 'src'), { recursive: true })
   mkdirSync(path.join(root, 'apps', 'ios', 'App'), { recursive: true })
   mkdirSync(path.join(root, 'apps', 'android', 'app', 'src', 'main', 'kotlin', 'app'), { recursive: true })
   mkdirSync(path.join(root, 'apps', 'web', 'src'), { recursive: true })
-  writeFileSync(path.join(root, 'logic', 'src', 'lib.rs'), 'pub mod sdk;\nmod glue;\n')
+  writeFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'lib.rs'), 'pub mod sdk;\nmod glue;\n')
   return root
 }
 
@@ -63,19 +63,19 @@ test('nativeModule scaffolds Rust + iOS + Android + Web skeletons and wires AppS
     assert.throws(() => nativeModule(root, 'vibrate', { runGen: false, quiet: true }), /already exists/)
 
     // One Rust file per module under native/, wired in native/mod.rs and lib.rs
-    const vibrateRs = readFileSync(path.join(root, 'logic', 'src', 'native', 'vibrate_native_module.rs'), 'utf8')
+    const vibrateRs = readFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'native', 'vibrate_native_module.rs'), 'utf8')
     assert.match(vibrateRs, /pub async fn vibrate\(payload_json: &str\) -> Result<String, SdkError>/)
     const batteryRs = readFileSync(
-      path.join(root, 'logic', 'src', 'native', 'get_battery_level_native_module.rs'),
+      path.join(root, 'core', 'crates', 'app', 'src', 'native', 'get_battery_level_native_module.rs'),
       'utf8',
     )
     assert.match(batteryRs, /pub async fn get_battery_level\(payload_json: &str\) -> Result<String, SdkError>/)
 
-    const modRs = readFileSync(path.join(root, 'logic', 'src', 'native', 'mod.rs'), 'utf8')
+    const modRs = readFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'native', 'mod.rs'), 'utf8')
     assert.match(modRs, /pub mod vibrate_native_module;/)
     assert.match(modRs, /pub mod get_battery_level_native_module;/)
 
-    const libRs = readFileSync(path.join(root, 'logic', 'src', 'lib.rs'), 'utf8')
+    const libRs = readFileSync(path.join(root, 'core', 'crates', 'app', 'src', 'lib.rs'), 'utf8')
     assert.equal(libRs.match(/pub mod native;/g)?.length, 1)
 
     // Platform skeletons

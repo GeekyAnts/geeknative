@@ -45,7 +45,7 @@ The live implementation writes that JSON on the device:
 
 `RemoteNotificationsRepository` takes a `NotificationGateway` (`list`, `save`, `remove`) and a local repository for the on/off preference. Permission stays on the device. The inbox moves to whatever the gateway calls, and the swap happens in `AppContainer` only.
 
-When the server is described in `contracts/api/notifications.json` and `apiBaseUrl` is set, the gateway is a thin wrapper around the generated client.
+When the server is imported with `geeknative import-api` and `apiBaseUrl` is set, the gateway is a thin wrapper around the exported function.
 
 ## Connecting Firebase
 

@@ -9,14 +9,15 @@ import { rel } from '../lib/project.js'
 import { createPhaseTimer } from '../lib/timing.js'
 import { mobileBindings, webBindings } from './bindings.js'
 import { PLATFORMS, buildPlatform, hostLibrary, nativeTargetsFor, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
-import { IOS_LIBS, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
+import { checkCoreLayout } from './layout-check.js'
+import { IOS_LIBS, LOGIC_CARGO, LOGIC_CRATE, LOGIC_FFI_CARGO, LOGIC_FFI_LIB, LOGIC_GLUE, LOGIC_LIB, LOGIC_LOCK, LOGIC_PLATFORM_RS, LOGIC_SERVICES, LOGIC_SERVICES_RS, LOGIC_UNIFFI, LOGIC_WASM_CARGO, LOGIC_WASM_GLUE, LOGIC_WASM_LIB, LOGIC_WORKSPACE_CARGO, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
 import { hashLogicInputs, loadFreshOutputs } from './fingerprint.js'
 import { prepareGlue, readLogicSdk, sdkCrateSources, sdkManifest } from './sdk.js'
 
 /**
  * Builds the shared crate and returns binding sources for gen to write or compare.
- * No-ops when the project has no logic/Cargo.toml.
+ * No-ops when the project has no core/Cargo.toml.
  * A plain gen refreshes bindings for every app in contracts/app.json `platforms`.
  * Naming a platform refreshes only that app. The host library is built only when iOS or Android bindings are included. Web glue from an earlier gen stays when this gen does not rebuild web.
  * @param {string} root
@@ -53,10 +54,11 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   if (mode === 'native') return emptyLogic()
   if (!hasLogic(root)) {
     if (mode === 'shared') {
-      throw new CliError('contracts/app.json "logic" is "shared", but logic/Cargo.toml is missing. Restore the crate, or set "logic" to "native".')
+      throw new CliError(`contracts/app.json "logic" is "shared", but ${LOGIC_WORKSPACE_CARGO} is missing. Restore the crate, or set "logic" to "native".`)
     }
     return emptyLogic()
   }
+  checkCoreLayout(root)
   if (!quiet) {
     const names = [
       ...(includeIos ? ['ios'] : []),
@@ -65,12 +67,18 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     ]
     log.step('logic', names.length ? names.join(', ') : 'bindings')
   }
-  const libFile = path.join(root, 'logic', 'src', 'lib.rs')
-  const sdkFile = path.join(root, 'logic', 'src', 'sdk.rs')
-  const glueFile = path.join(root, 'logic', 'src', 'glue.rs')
-  const configFile = path.join(root, 'logic', 'uniffi.toml')
-  const cargoFile = path.join(root, 'logic', 'Cargo.toml')
-  const lockFile = path.join(root, 'logic', 'Cargo.lock')
+  const libFile = path.join(root, LOGIC_LIB)
+  const platformFile = path.join(root, LOGIC_PLATFORM_RS)
+  const servicesFile = path.join(root, LOGIC_SERVICES_RS)
+  const glueFile = path.join(root, LOGIC_GLUE)
+  const wasmGlueFile = path.join(root, LOGIC_WASM_GLUE)
+  const ffiLibFile = path.join(root, LOGIC_FFI_LIB)
+  const wasmLibFile = path.join(root, LOGIC_WASM_LIB)
+  const ffiCargoFile = path.join(root, LOGIC_FFI_CARGO)
+  const wasmCargoFile = path.join(root, LOGIC_WASM_CARGO)
+  const configFile = path.join(root, LOGIC_UNIFFI)
+  const cargoFile = path.join(root, LOGIC_CARGO)
+  const lockFile = path.join(root, LOGIC_LOCK)
   const sdk = sdkManifest()
   const enabled = existsSync(path.join(root, 'contracts', 'app.json')) ? readApp(root).sdks : []
   const packages = readInstalledPackages(root).filter((pkg) => enabled.includes(pkg.id))
@@ -134,8 +142,14 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   }
   const previous = check ? new Map([
     [libFile, readFileSync(libFile)],
-    [sdkFile, existsSync(sdkFile) ? readFileSync(sdkFile) : null],
+    [platformFile, existsSync(platformFile) ? readFileSync(platformFile) : null],
+    [servicesFile, existsSync(servicesFile) ? readFileSync(servicesFile) : null],
     [glueFile, existsSync(glueFile) ? readFileSync(glueFile) : null],
+    [wasmGlueFile, existsSync(wasmGlueFile) ? readFileSync(wasmGlueFile) : null],
+    [ffiLibFile, existsSync(ffiLibFile) ? readFileSync(ffiLibFile) : null],
+    [wasmLibFile, existsSync(wasmLibFile) ? readFileSync(wasmLibFile) : null],
+    [ffiCargoFile, existsSync(ffiCargoFile) ? readFileSync(ffiCargoFile) : null],
+    [wasmCargoFile, existsSync(wasmCargoFile) ? readFileSync(wasmCargoFile) : null],
     [configFile, existsSync(configFile) ? readFileSync(configFile) : null],
     [cargoFile, existsSync(cargoFile) ? readFileSync(cargoFile) : null],
     [lockFile, existsSync(lockFile) ? readFileSync(lockFile) : null],
@@ -150,10 +164,16 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
     const abi = timer.time('prepare', () => prepareGlue(root, packages))
     const viewModels = viewModelOutputs(abi).filter((output) => forBoundPlatform(output.path, bound))
     const bridge = [
-      { path: 'logic/src/sdk.rs', content: readFileSync(sdkFile, 'utf8') },
-      { path: 'logic/src/glue.rs', content: readFileSync(glueFile, 'utf8') },
-      { path: 'logic/uniffi.toml', content: readFileSync(configFile, 'utf8') },
-      { path: 'logic/Cargo.toml', content: readFileSync(cargoFile, 'utf8') },
+      { path: LOGIC_PLATFORM_RS, content: readFileSync(platformFile, 'utf8') },
+      { path: LOGIC_SERVICES_RS, content: readFileSync(servicesFile, 'utf8') },
+      { path: LOGIC_GLUE, content: readFileSync(glueFile, 'utf8') },
+      { path: LOGIC_WASM_GLUE, content: readFileSync(wasmGlueFile, 'utf8') },
+      { path: LOGIC_FFI_LIB, content: readFileSync(ffiLibFile, 'utf8') },
+      { path: LOGIC_WASM_LIB, content: readFileSync(wasmLibFile, 'utf8') },
+      { path: LOGIC_FFI_CARGO, content: readFileSync(ffiCargoFile, 'utf8') },
+      { path: LOGIC_WASM_CARGO, content: readFileSync(wasmCargoFile, 'utf8') },
+      { path: LOGIC_UNIFFI, content: readFileSync(configFile, 'utf8') },
+      { path: LOGIC_CARGO, content: readFileSync(cargoFile, 'utf8') },
     ]
     /** @type {{ path: string, content: string }[]} */
     let sources = []
@@ -166,7 +186,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
         /** @type {{ path: string, content: string }[]} */
         let mobile = []
         if (includeIos || includeAndroid) {
-          timer.time('host', () => runCargo(root, ['build', '--lib']))
+          timer.time('host', () => runCargo(root, ['build', '-p', 'logic-ffi', '--lib']))
           mobile = mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos, timer })
         }
         sources = [...bridge, ...mobile, ...viewModels]
@@ -207,7 +227,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
  */
 function runLogicTests(root, check, already, inputs, timer) {
   if (!check || already === inputs) return false
-  timer.time('test', () => runCargo(root, ['test']))
+  timer.time('test', () => runCargo(root, ['test', '--workspace', '--exclude', 'logic-wasm']))
   return true
 }
 
@@ -254,19 +274,26 @@ function forBoundPlatform(file, bound) {
 }
 
 /**
- * Older `make gen` wrote `logic/src/api` from `contracts/api` and inserted `pub mod api`.
+ * Older `make gen` wrote the API module from `contracts/api` and inserted `pub mod api`.
  * Unhook that module so the crate compiles after those files are removed.
  * A hand-written `pub mod api` whose `mod.rs` lacks the generated banner stays.
  * @param {string} root
  */
 function retireGeneratedApi(root) {
-  const mod = path.join(root, 'logic', 'src', 'api', 'mod.rs')
-  if (!existsSync(mod)) return
-  if (!readFileSync(mod, 'utf8').includes('GENERATED by geeknative from contracts/api')) return
-  const lib = path.join(root, 'logic', 'src', 'lib.rs')
-  const source = readFileSync(lib, 'utf8')
-  const next = source.replace(/^[ \t]*pub mod api;\r?\n/m, '')
-  if (next !== source) writeFileSync(lib, next)
+  for (const mod of [
+    path.join(root, LOGIC_SERVICES, 'src', 'api', 'mod.rs'),
+    path.join(root, LOGIC_CRATE, 'src', 'api', 'mod.rs'),
+  ]) {
+    if (!existsSync(mod)) continue
+    if (!readFileSync(mod, 'utf8').includes('GENERATED by geeknative from contracts/api')) continue
+    const lib = path.join(root, LOGIC_LIB)
+    if (!existsSync(lib)) continue
+    const source = readFileSync(lib, 'utf8')
+    const next = source
+      .replace(/^[ \t]*pub mod api;\r?\n/m, '')
+      .replace(/^[ \t]*pub use services::api;\r?\n/m, '')
+    if (next !== source) writeFileSync(lib, next)
+  }
 }
 
 function emptyLogic() {

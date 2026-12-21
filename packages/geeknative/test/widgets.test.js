@@ -27,9 +27,10 @@ function makeSharedProject() {
   editJson(path.join(dir, 'contracts', 'app.json'), (app) => {
     app.logic = 'shared'
   })
-  mkdirSync(path.join(dir, 'logic', 'src'), { recursive: true })
+  mkdirSync(path.join(dir, 'core', 'crates', 'app', 'src'), { recursive: true })
+  writeFileSync(path.join(dir, 'core', 'Cargo.toml'), '[workspace]\nmembers = ["crates/app"]\n')
   writeFileSync(
-    path.join(dir, 'logic', 'Cargo.toml'),
+    path.join(dir, 'core', 'crates', 'app', 'Cargo.toml'),
     `[package]\nname = "app_logic"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n`,
   )
   return dir
@@ -67,7 +68,7 @@ test('widgets: generates deterministic iOS WidgetKit and Android Glance metadata
   editJson(path.join(root, 'contracts', 'app.json'), (app) => {
     app.logic = 'native'
   })
-  rmSync(path.join(root, 'logic'), { recursive: true, force: true })
+  rmSync(path.join(root, 'core'), { recursive: true, force: true })
 
   writeFileSync(
     path.join(root, 'contracts', 'widgets.json'),

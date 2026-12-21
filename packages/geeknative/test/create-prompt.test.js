@@ -13,5 +13,5 @@ test('create with flags skips the prompts and does not wait', async () => {
   assert.equal(app.logic, 'native')
   assert.ok(existsSync(path.join(dir, 'apps', 'web')))
   assert.ok(!existsSync(path.join(dir, 'apps', 'ios')))
-  assert.ok(!existsSync(path.join(dir, 'logic', 'Cargo.toml')))
+  assert.ok(!existsSync(path.join(dir, 'core', 'Cargo.toml')))
 })

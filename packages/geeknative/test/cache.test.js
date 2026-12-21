@@ -10,8 +10,8 @@ test('projects with the same Cargo.lock share a Cargo cache', () => {
   /** @param {string} name @param {string} [lock] */
   const write = (name, lock) => {
     const dir = path.join(tempDir(), name)
-    mkdirSync(path.join(dir, 'logic'), { recursive: true })
-    if (lock !== undefined) writeFileSync(path.join(dir, 'logic', 'Cargo.lock'), lock)
+    mkdirSync(path.join(dir, 'core'), { recursive: true })
+    if (lock !== undefined) writeFileSync(path.join(dir, 'core', 'Cargo.lock'), lock)
     return dir
   }
   const first = write('one', 'lock-v1\n')
@@ -23,8 +23,8 @@ test('projects with the same Cargo.lock share a Cargo cache', () => {
 
 test('a shared Cargo cache is locked one build at a time', () => {
   const dir = path.join(tempDir(), 'locked')
-  mkdirSync(path.join(dir, 'logic'), { recursive: true })
-  writeFileSync(path.join(dir, 'logic', 'Cargo.lock'), 'lock-held\n')
+  mkdirSync(path.join(dir, 'core'), { recursive: true })
+  writeFileSync(path.join(dir, 'core', 'Cargo.lock'), 'lock-held\n')
   const previous = process.env.CARGO_TARGET_DIR
   delete process.env.CARGO_TARGET_DIR
   const lock = path.join(cacheTargetDir(dir), '.geeknative-cargo.lock')

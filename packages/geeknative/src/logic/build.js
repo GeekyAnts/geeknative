@@ -107,14 +107,23 @@ export function runCargo(root, args, extraEnv = {}) {
 
 /**
  * Cargo output for the logic crate. An explicit CARGO_TARGET_DIR wins. Otherwise the
- * cache lives outside the project, so `make gen` does not leave `logic/target` behind.
- * Projects with the same `logic/Cargo.lock` and the same Rust compiler share a cache,
+ * cache lives outside the project, so `make gen` does not leave `core/target` behind.
+ * Projects with the same `core/Cargo.lock` and the same Rust compiler share a cache,
  * so a new folder reuses compiled dependencies such as UniFFI. The logic crate itself
  * still rebuilds when its sources change. One build holds the cache at a time.
  * @param {string} root
  */
+/** One gen hashes the lock once. Cargo may rewrite it mid-build; later steps must keep that directory. */
+const pinnedTargetDirs = new Map()
+
 export function targetDir(root) {
-  return process.env.CARGO_TARGET_DIR || cacheTargetDir(root)
+  if (process.env.CARGO_TARGET_DIR) return process.env.CARGO_TARGET_DIR
+  const key = path.resolve(root)
+  const pinned = pinnedTargetDirs.get(key)
+  if (pinned) return pinned
+  const dir = cacheTargetDir(root)
+  pinnedTargetDirs.set(key, dir)
+  return dir
 }
 
 /**
@@ -332,7 +341,7 @@ function buildAndroid(root, timer, only) {
   const link = androidLinkEnv()
   for (const [triple, abi] of selectedTargets(ANDROID_TARGETS, only, 'Android ABI')) {
     timePhase(timer, `android ${abi}`, () => {
-      runCargo(root, ['build', '--lib', '--target', triple], link)
+      runCargo(root, ['build', '-p', 'logic-ffi', '--lib', '--target', triple], link)
       const from = path.join(targetDir(root), triple, 'debug', 'liblogic.so')
       const rel = androidLib(abi)
       copyIfChanged(from, abs(root, rel))
@@ -355,7 +364,7 @@ function buildIos(root, timer, only) {
   const written = []
   for (const [triple, dest] of selectedTargets(IOS_TARGETS, only, 'iOS slice')) {
     timePhase(timer, `ios ${dest}`, () => {
-      runCargo(root, ['build', '--lib', '--target', triple])
+      runCargo(root, ['build', '-p', 'logic-ffi', '--lib', '--target', triple])
       const from = path.join(targetDir(root), triple, 'debug', 'liblogic.a')
       const rel = IOS_LIBS[/** @type {'device' | 'simulator'} */ (dest)]
       copyIfChanged(from, abs(root, rel))
@@ -421,15 +430,15 @@ function findNdk() {
 
 /**
  * wasm32 compile only. wasm-bindgen glue is produced by bindings.js, which needs this artifact.
- * The logic crate's dev profile strips debuginfo for native app links. That profile also
+ * The workspace's dev profile strips debuginfo for native app links. That profile also
  * changes the wasm artifact on Linux (`split-debuginfo = "unpacked"`), so the committed
  * glue would not match `make check`. The wasm build keeps Cargo's default debuginfo.
  * @param {string} root
  */
 export function wasmLibrary(root) {
-  runCargo(root, ['build', '--lib', '--target', 'wasm32-unknown-unknown'], {
+  runCargo(root, ['build', '-p', 'logic-wasm', '--lib', '--target', 'wasm32-unknown-unknown'], {
     CARGO_PROFILE_DEV_DEBUG: '2',
     CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: 'off',
   })
-  return path.join(targetDir(root), 'wasm32-unknown-unknown', 'debug', 'logic.wasm')
+  return path.join(targetDir(root), 'wasm32-unknown-unknown', 'debug', 'logic_wasm.wasm')
 }

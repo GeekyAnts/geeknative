@@ -8,7 +8,7 @@ Install it from an app with `"logic": "shared"`:
 npx geeknative add-package geeknative-hinge
 ```
 
-From `logic/src/`:
+From a feature crate:
 
 ```rust
 geeknative_hinge::get_hinge().await?;

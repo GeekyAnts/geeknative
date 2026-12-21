@@ -7,6 +7,7 @@ import { posixRelative } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
 import { hold } from '../lib/progress.js'
 import { cargoEnv } from './build.js'
+import { LOGIC_CRATE } from './layout.js'
 import { BRIDGE_DIR, sdkManifest } from './manifest.js'
 
 export { BRIDGE_DIR, readLogicSdk, sdkManifest } from './manifest.js'
@@ -21,7 +22,7 @@ export { BRIDGE_DIR, readLogicSdk, sdkManifest } from './manifest.js'
  */
 
 /**
- * Writes logic/src/glue.rs, logic/uniffi.toml, and the SDK stamp.
+ * Writes the app crate's glue.rs, uniffi.toml, and the SDK stamp.
  * Returns the scanned ABI so gen can emit view models from the same read.
  * Installed packages depend on crates.io versions of `geeknative-sdk-core` and each capability crate,
  * so `sdk.rs` uses that shared crate instead of an inlined copy.
@@ -49,7 +50,7 @@ export function prepareGlue(root, packages = []) {
         '--',
         'prepare',
         '--logic-dir',
-        path.join(root, 'logic'),
+        path.join(root, LOGIC_CRATE),
         '--sdk-version',
         sdk.version,
         '--uniffi',
@@ -71,10 +72,10 @@ export function prepareGlue(root, packages = []) {
           pkg.id,
           '--sdk-crate',
           `${pkg.rust.crate}=${pkg.rust.version}`,
-          ...(pkg.local?.package ? ['--sdk-crate-path', `${pkg.rust.crate}=${posixRelative('logic', pkg.local.package)}`] : []),
+          ...(pkg.local?.package ? ['--sdk-crate-path', `${pkg.rust.crate}=${posixRelative(LOGIC_CRATE, pkg.local.package)}`] : []),
         ]),
         ...(sdkCore ? ['--sdk-core', sdkCore] : []),
-        ...(sdkCorePath ? ['--sdk-core-path', posixRelative('logic', sdkCorePath)] : []),
+        ...(sdkCorePath ? ['--sdk-core-path', posixRelative(LOGIC_CRATE, sdkCorePath)] : []),
         '--abi-out',
         abiFile,
       ],
@@ -94,7 +95,7 @@ export function prepareGlue(root, packages = []) {
 }
 
 /**
- * Capability crates are crates.io dependencies stamped onto logic/Cargo.toml.
+ * Capability crates are crates.io dependencies stamped onto the app crate's Cargo.toml.
  * Nothing is copied into `.geeknative/sdks`.
  * @param {InstalledPackage[]} [_packages]
  * @returns {{ path: string, content: string }[]}

@@ -140,7 +140,7 @@ export const LOGIC_OPTIONS: LogicOptionMeta[] = [
     flag: "--logic native",
     body: "Each selected app owns its view models and repositories in its native language. Best when you want zero Rust setup.",
     whereLogicLives: "Swift, Kotlin, and TypeScript inside apps/*/features/",
-    generatedFiles: "Tokens, strings, icons, and identity only (no logic/ folder)",
+    generatedFiles: "Tokens, strings, icons, and identity only (no core/ folder)",
     requirements: "No Rust toolchain needed",
     note: "Capability SDKs in contracts/app.json (such as location) and geeknative import-api require Shared Rust.",
   },
@@ -150,7 +150,7 @@ export const LOGIC_OPTIONS: LogicOptionMeta[] = [
     badge: "Rust crate",
     flag: "--logic shared",
     body: "One Rust crate holds reducers, stores, models, and OpenAPI HTTP clients, compiled into native bindings for every selected app.",
-    whereLogicLives: "Single Rust crate in logic/src/",
+    whereLogicLives: "Cargo workspace in core/",
     generatedFiles: "Logic.swift, Logic.kt, logic_bg.wasm, and typed view models",
     requirements: "Rust toolchain (rustup + target triples)",
     note: "Required for capability SDKs (location) and geeknative import-api.",
@@ -522,26 +522,18 @@ export function buildProjectTree(config: CreateConfig): ProjectTreeNode {
     ...(shared
       ? [
           {
-            id: "logic",
-            name: "logic/",
+            id: "core",
+            name: "core/",
             kind: "folder" as const,
             badge: "rust" as const,
-            detail: "Shared Rust crate",
+            detail: "Shared Rust workspace",
             defaultOpen: true,
             children: [
-              { id: "logic/Cargo.toml", name: "Cargo.toml", kind: "file" as const, detail: "Crate manifest" },
-              { id: "logic/uniffi.toml", name: "uniffi.toml", kind: "file" as const, detail: "Swift + Kotlin FFI" },
-              {
-                id: "logic/src",
-                name: "src/",
-                kind: "folder" as const,
-                defaultOpen: true,
-                children: [
-                  { id: "logic/src/lib.rs", name: "lib.rs", kind: "file" as const, detail: "Reducers and stores" },
-                  { id: "logic/src/settings.rs", name: "settings.rs", kind: "file" as const, detail: "Starter store" },
-                  { id: "logic/src/sdk.rs", name: "sdk.rs", kind: "file" as const, detail: "Capability SDKs" },
-                ],
-              },
+              { id: "core/Cargo.toml", name: "Cargo.toml", kind: "file" as const, detail: "Workspace manifest" },
+              { id: "core/crates/app", name: "crates/app", kind: "file" as const, detail: "Composition root" },
+              { id: "core/crates/modules/settings", name: "crates/modules/settings", kind: "file" as const, detail: "Starter store" },
+              { id: "core/crates/services", name: "crates/services", kind: "file" as const, detail: "HTTP, storage, realtime" },
+              { id: "core/bindings/ffi", name: "bindings/ffi", kind: "file" as const, detail: "UniFFI cdylib" },
             ],
           },
         ]
