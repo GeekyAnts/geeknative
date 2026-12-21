@@ -127,7 +127,7 @@ const shown = (root, file) => path.relative(root, file)
  * Without an SDK, pick the host default and let the Android check report the missing SDK.
  * @param {string} root
  */
-function androidAbiForCheck(root) {
+export function androidAbiForCheck(root) {
   const sdk = findAndroidSdk(root)
   if (!sdk) return process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64'
   return activeAndroidAbi(sdk)

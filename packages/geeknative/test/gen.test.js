@@ -2,7 +2,11 @@ import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
+import { main } from '../src/cli.js'
+import { androidAbiForCheck } from '../src/commands/check.js'
 import { gen } from '../src/commands/gen.js'
+import { CliError } from '../src/lib/log.js'
+import { ANDROID_ABIS, nativeTargetsFor } from '../src/logic/build.js'
 import { tempProject } from './helpers.js'
 
 test('gen writes every output once, then has nothing to do', () => {
@@ -104,3 +108,26 @@ test('a hand-written .env.example is never removed', () => {
   assert.deepEqual(gen(dir, { quiet: true }).removed, [])
   assert.ok(existsSync(path.join(dir, '.env.example')))
 })
+
+test('cli gen accepts --active for single-slice platform runs and rejects unknown platforms', async () => {
+  const dir = tempProject()
+  const abi = androidAbiForCheck(dir)
+  assert.ok(ANDROID_ABIS.includes(abi))
+  assert.deepEqual(nativeTargetsFor('ios', { active: true }), ['simulator'])
+  assert.deepEqual(nativeTargetsFor('android', { active: true, androidAbi: abi }), [abi])
+
+  const prevCwd = process.cwd()
+  process.chdir(dir)
+  try {
+    await main(['gen', 'ios', '--active'])
+    await main(['gen', 'android', '--active', '--check'])
+    await assert.rejects(() => main(['gen', 'desktop', '--active']), (err) => {
+      assert.ok(err instanceof CliError)
+      assert.match(err.message, /Usage: geeknative gen \[ios \| android \| web \.\.\.\] \[--active\] \[--check\]/)
+      return true
+    })
+  } finally {
+    process.chdir(prevCwd)
+  }
+})
+

@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util'
 import { add } from './commands/add.js'
 import { addPackage, formatPackageList, listCapabilityPackages } from './commands/add-package.js'
 import { build } from './commands/build.js'
-import { check } from './commands/check.js'
+import { androidAbiForCheck, check } from './commands/check.js'
 import { create } from './commands/create.js'
 import { doctor } from './commands/doctor.js'
 import { font } from './commands/font.js'
@@ -37,9 +37,9 @@ Usage: geeknative <command>
   native-module <fn>   Scaffold a native function across iOS, Android, Web and core/crates/app/src/native/<fn>_native_module.rs, then run gen.
   packages             List capability packages in this checkout (packages/). Prefer one of these over new device code.
   add-package <crate>  Install a capability package from that list (or a path) and run gen. A crate found in packages/ is linked from disk.
-  gen [ios|android|web ...] [--check]
+  gen [ios|android|web ...] [--active] [--check]
                        Regenerate contracts and assets/. When core/ exists, also write the Android, iOS, and web bindings.
-                       Naming ios or android also compiles that library (.a, .so). Web's .wasm is part of a plain gen.
+                       Naming ios or android also compiles that library (.a, .so); --active builds only the simulator or active ABI. Web's .wasm is part of a plain gen.
                        --check writes no generated source and fails if it is out of date.
   font <family>        Switch the shared typeface: a Google Fonts family ("Open Sans") or system
   build [targets]      Compile without tests. Targets: all (default), ios, android, web. iOS is the simulator, Android is one ABI, web type-checks only
@@ -72,6 +72,7 @@ export async function main(argv) {
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
       check: { type: 'boolean' },
+      active: { type: 'boolean' },
     },
   })
   const [command, ...rest] = positionals
@@ -118,8 +119,11 @@ export async function main(argv) {
       return void addPackage(findProjectRoot(), rest[0])
     case 'gen': {
       const platforms = rest.filter((p) => ['ios', 'android', 'web'].includes(p))
-      if (rest.length !== platforms.length) throw new CliError('Usage: geeknative gen [ios | android | web ...] [--check]')
-      return void gen(findProjectRoot(), { check: values.check, platforms })
+      if (rest.length !== platforms.length) throw new CliError('Usage: geeknative gen [ios | android | web ...] [--active] [--check]')
+      const root = findProjectRoot()
+      const active = Boolean(values.active)
+      const androidAbi = active && platforms.includes('android') ? androidAbiForCheck(root) : undefined
+      return void gen(root, { check: values.check, platforms, active, androidAbi })
     }
     case 'font':
       return font(findProjectRoot(), rest.join(' '))
