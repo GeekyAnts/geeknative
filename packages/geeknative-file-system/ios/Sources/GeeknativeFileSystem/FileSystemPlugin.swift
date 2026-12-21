@@ -109,18 +109,33 @@ private func paths() throws -> [String: Any] {
 
 private func diskSpace() throws -> [String: Any] {
     let url = try roots().document
-    // URL resource values throw in some simulator test hosts. The file-system attributes do not.
-    if let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeTotalCapacityKey]),
-       values.volumeAvailableCapacity != nil || values.volumeTotalCapacity != nil {
-        return [
-            "available": values.volumeAvailableCapacity.map { NSNumber(value: $0) } ?? NSNull(),
-            "total": values.volumeTotalCapacity.map { NSNumber(value: $0) } ?? NSNull(),
-        ]
+    // URL resource values throw in some simulator test hosts.
+    if let values = try? url.resourceValues(forKeys: [
+        .volumeAvailableCapacityKey,
+        .volumeAvailableCapacityForImportantUsageKey,
+        .volumeTotalCapacityKey,
+    ]) {
+        let available = values.volumeAvailableCapacity
+            ?? values.volumeAvailableCapacityForImportantUsage.map { Int($0) }
+        if available != nil || values.volumeTotalCapacity != nil {
+            return [
+                "available": available.map { NSNumber(value: $0) } ?? NSNull(),
+                "total": values.volumeTotalCapacity.map { NSNumber(value: $0) } ?? NSNull(),
+            ]
+        }
     }
-    let attrs = try FileManager.default.attributesOfFileSystem(forPath: url.path)
+    // attributesOfFileSystem can also throw in a unit-test host. Nulls mean the platform cannot report space.
+    for path in [url.path, NSHomeDirectory()] {
+        if let attrs = try? FileManager.default.attributesOfFileSystem(forPath: path) {
+            return [
+                "available": attrs[.systemFreeSize] as? NSNumber ?? NSNull(),
+                "total": attrs[.systemSize] as? NSNumber ?? NSNull(),
+            ]
+        }
+    }
     return [
-        "available": attrs[.systemFreeSize] as? NSNumber ?? NSNull(),
-        "total": attrs[.systemSize] as? NSNumber ?? NSNull(),
+        "available": NSNull(),
+        "total": NSNull(),
     ]
 }
 

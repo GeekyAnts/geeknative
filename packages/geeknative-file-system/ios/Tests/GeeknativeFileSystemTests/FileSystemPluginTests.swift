@@ -2,6 +2,14 @@ import XCTest
 @testable import GeeknativeFileSystem
 
 final class FileSystemPluginTests: XCTestCase {
+    override func setUp() {
+        wipeTestFiles()
+    }
+
+    override func tearDown() {
+        wipeTestFiles()
+    }
+
     func testUnknownMethodIsAnErrorEnvelope() async throws {
         let body = try await call("reboot", [:])
         XCTAssertEqual(body["ok"] as? Bool, false)
@@ -130,5 +138,15 @@ final class FileSystemPluginTests: XCTestCase {
 
     private func number(_ value: Any?) -> Double? {
         (value as? NSNumber)?.doubleValue
+    }
+
+    private func wipeTestFiles() {
+        let files = FileManager.default
+        if let document = files.urls(for: .documentDirectory, in: .userDomainMask).first {
+            try? files.removeItem(at: document.appendingPathComponent("suite"))
+        }
+        if let cache = files.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            try? files.removeItem(at: cache.appendingPathComponent("moved.txt"))
+        }
     }
 }
