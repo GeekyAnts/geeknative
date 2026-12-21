@@ -12,6 +12,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const cli = path.join(repo, 'packages', 'geeknative', 'bin', 'geeknative.js')
 const project = path.join(mkdtempSync(path.join(os.tmpdir(), 'geeknative-smoke-')), 'smoke-app')
 const targets = process.argv.slice(2)
+const platformTargets = targets.filter((target) => ['ios', 'android', 'web'].includes(target))
 
 /** @param {string[]} args @param {string} [cwd] */
 function geeknative(args, cwd) {
@@ -26,6 +27,6 @@ geeknative(['create', project, '--name', 'Smoke Test', '--id', 'com.example.smok
 geeknative(['check', ...(targets.length ? targets : ['all'])], project)
 geeknative(['parity'], project)
 applyApiFixture(project)
-geeknative(['gen'], project)
+geeknative(['gen', ...platformTargets, ...(platformTargets.length ? ['--active'] : [])], project)
 geeknative(['check', ...(targets.length ? targets : ['all'])], project)
 console.log(`\nSmoke test passed. Project: ${project}`)

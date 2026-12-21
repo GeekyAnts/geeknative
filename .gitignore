@@ -7,6 +7,12 @@ packages/geeknative/template/
 # Bridge generator build output
 packages/geeknative/logic/target/
 
+# Ephemeral capability-package test harnesses and local package build caches
+.geeknative/
+packages/*/ios/.build/
+packages/*/ios/.swiftpm/
+packages/*/target/
+
 # Build output and local state from developing the template in place
 template/node_modules/
 template/core/target/

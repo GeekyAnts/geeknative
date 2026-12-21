@@ -1,7 +1,7 @@
 // @ts-check
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { copyIfChanged } from '../lib/fsutil.js'
@@ -172,12 +172,196 @@ function reclaimStaleLock(lock) {
     return
   }
   const pid = Number(text)
-  if (!pid) return
+  if (!pid) {
+    try {
+      if (Date.now() - statSync(lock).mtimeMs > 5000) rmSync(lock, { force: true })
+    } catch {
+      // Released concurrently.
+    }
+    return
+  }
   try {
     process.kill(pid, 0)
   } catch (error) {
     if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ESRCH') rmSync(lock, { force: true })
   }
+}
+
+const DEFAULT_WORKSPACE_CRATES = [
+  'app',
+  'logic',
+  'logic-ffi',
+  'logic-wasm',
+  'logic_wasm',
+  'platform',
+  'services',
+  'settings',
+  'shared',
+]
+
+/**
+ * Checks whether `dir` currently holds compiled workspace artifacts for `root`'s exact `core/` state.
+ * @param {string} root
+ * @param {string} [dir]
+ */
+export function isTargetOwner(root, dir = targetDir(root)) {
+  const ownerFile = path.join(dir, '.geeknative-owner.json')
+  if (!existsSync(ownerFile)) return false
+  try {
+    const prev = JSON.parse(readFileSync(ownerFile, 'utf8'))
+    const resolvedRoot = path.resolve(root)
+    if (!prev || prev.root !== resolvedRoot) return false
+    const { coreHash } = scanWorkspaceCore(path.join(resolvedRoot, LOGIC_DIR))
+    return prev.coreHash === coreHash
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Ensures a shared Cargo target directory does not reuse stale mtime fingerprints or uplifted
+ * `liblogic` binaries from another workspace (or an earlier state of the same workspace whose
+ * sources have older mtimes than `invoked.timestamp`). Compiled third-party dependencies stay warm.
+ * Must be called while holding `withTargetLock(dir, ...)`, after any glue generation in `root/core`.
+ * @param {string} root
+ * @param {string} [dir]
+ * @returns {() => void} commit callback to invoke after Cargo steps succeed
+ */
+export function claimTargetDir(root, dir = targetDir(root)) {
+  const resolvedRoot = path.resolve(root)
+  const coreDir = path.join(resolvedRoot, LOGIC_DIR)
+  const { coreHash, crates } = scanWorkspaceCore(coreDir)
+  const ownerFile = path.join(dir, '.geeknative-owner.json')
+  /** @type {{ root?: string, coreHash?: string, crates?: string[] } | null} */
+  let prev = null
+  if (existsSync(ownerFile)) {
+    try {
+      prev = JSON.parse(readFileSync(ownerFile, 'utf8'))
+    } catch {
+      prev = null
+    }
+  }
+  if (prev && prev.root === resolvedRoot && prev.coreHash === coreHash) {
+    return () => {}
+  }
+  const toClean = new Set([
+    ...DEFAULT_WORKSPACE_CRATES,
+    ...(Array.isArray(prev?.crates) ? prev.crates : []),
+    ...crates,
+  ])
+  cleanCrateArtifacts(dir, [...toClean])
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(ownerFile, `${JSON.stringify({ root: '', coreHash: '', crates: [...toClean] })}\n`)
+  return () => {
+    writeFileSync(ownerFile, `${JSON.stringify({ root: resolvedRoot, coreHash, crates })}\n`)
+  }
+}
+
+/**
+ * Removes compiled workspace crate outputs and fingerprints from `targetRoot` while keeping
+ * compiled external dependencies intact. Handles both classic Cargo (`deps/`, `.fingerprint/`)
+ * and Cargo 1.100+ (`build/<pkg>/`) target layouts across host and cross-target directories.
+ * @param {string} targetRoot
+ * @param {string[]} crateNames
+ */
+export function cleanCrateArtifacts(targetRoot, crateNames) {
+  if (!existsSync(targetRoot) || crateNames.length === 0) return
+  const pkgSet = new Set(crateNames)
+  const idents = [...new Set(crateNames.map((name) => name.replaceAll('-', '_')))]
+  /** @type {string[]} */
+  const profileDirs = []
+  const hostDebug = path.join(targetRoot, 'debug')
+  if (existsSync(hostDebug)) profileDirs.push(hostDebug)
+  for (const entry of readdirSync(targetRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === 'debug' || entry.name === 'tmp') continue
+    const crossDebug = path.join(targetRoot, entry.name, 'debug')
+    if (existsSync(crossDebug)) profileDirs.push(crossDebug)
+  }
+  for (const profileDir of profileDirs) {
+    const buildSubdir = path.join(profileDir, 'build')
+    if (existsSync(buildSubdir)) {
+      for (const pkg of pkgSet) {
+        rmSync(path.join(buildSubdir, pkg), { recursive: true, force: true })
+      }
+    }
+    const fpDir = path.join(profileDir, '.fingerprint')
+    if (existsSync(fpDir)) {
+      for (const entry of readdirSync(fpDir)) {
+        if ([...pkgSet].some((pkg) => entry.startsWith(`${pkg}-`))) {
+          rmSync(path.join(fpDir, entry), { recursive: true, force: true })
+        }
+      }
+    }
+    const incDir = path.join(profileDir, 'incremental')
+    if (existsSync(incDir)) {
+      for (const entry of readdirSync(incDir)) {
+        if (idents.some((id) => entry.startsWith(`${id}-`))) {
+          rmSync(path.join(incDir, entry), { recursive: true, force: true })
+        }
+      }
+    }
+    const depsDir = path.join(profileDir, 'deps')
+    if (existsSync(depsDir)) {
+      for (const entry of readdirSync(depsDir)) {
+        if (idents.some((id) => matchesArtifact(entry, id))) {
+          rmSync(path.join(depsDir, entry), { recursive: true, force: true })
+        }
+      }
+    }
+    for (const entry of readdirSync(profileDir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      if (idents.some((id) => matchesArtifact(entry.name, id))) {
+        rmSync(path.join(profileDir, entry.name), { force: true })
+      }
+    }
+  }
+}
+
+/**
+ * @param {string} fileName
+ * @param {string} ident
+ */
+function matchesArtifact(fileName, ident) {
+  for (const prefix of [`lib${ident}`, ident]) {
+    if (fileName === prefix || fileName === `${prefix}.exe`) return true
+    if (fileName.startsWith(`${prefix}.`) || fileName.startsWith(`${prefix}-`)) return true
+  }
+  return false
+}
+
+/**
+ * @param {string} coreDir
+ * @returns {{ coreHash: string, crates: string[] }}
+ */
+function scanWorkspaceCore(coreDir) {
+  const hash = createHash('sha256')
+  /** @type {Set<string>} */
+  const crates = new Set(DEFAULT_WORKSPACE_CRATES)
+  if (!existsSync(coreDir)) return { coreHash: 'empty', crates: [...crates] }
+  /** @type {string[]} */
+  const files = []
+  const walkCore = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'target' || entry.name.startsWith('.')) continue
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walkCore(full)
+      else if (entry.isFile()) files.push(full)
+    }
+  }
+  walkCore(coreDir)
+  files.sort()
+  for (const file of files) {
+    const relPath = path.relative(coreDir, file).split(path.sep).join('/')
+    const bytes = readFileSync(file)
+    hash.update(relPath).update('\0').update(bytes).update('\0')
+    if (path.basename(file) === 'Cargo.toml') {
+      const text = bytes.toString('utf8')
+      for (const match of text.matchAll(/^\s*name\s*=\s*"([^"]+)"/gm)) {
+        crates.add(match[1])
+      }
+    }
+  }
+  return { coreHash: hash.digest('hex'), crates: [...crates].sort() }
 }
 
 /** Rust targets a shared-logic build needs for these apps. iOS targets are macOS-only. @param {readonly string[]} platforms */
@@ -250,7 +434,7 @@ function acquireCacheLock(dir) {
       if (Date.now() - started > CACHE_LOCK_WAIT_MS) {
         throw new CliError('logic: the shared Cargo cache stayed busy. Wait for the other build to finish, then run `make gen` again.')
       }
-      spawnSync('sleep', ['0.25'])
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
     }
   }
 }
@@ -265,7 +449,13 @@ function cacheLockStale(lockFile) {
     return /** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT'
   }
   const pid = Number(text)
-  if (!pid) return true
+  if (!pid) {
+    try {
+      return Date.now() - statSync(lockFile).mtimeMs > 5000
+    } catch {
+      return true
+    }
+  }
   try {
     process.kill(pid, 0)
     return false

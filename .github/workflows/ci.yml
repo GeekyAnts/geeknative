@@ -22,24 +22,29 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Install CLI dependencies
-        working-directory: ${{ github.workspace }}
         run: npm ci
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.1
           targets: wasm32-unknown-unknown
-      - name: Install dependencies
-        run: npm ci
+      - name: Cache Rust and logic artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/geeknative/logic/target
+            ~/.cache/geeknative/logic
+          key: cargo-cli-${{ runner.os }}-1.100.1-${{ hashFiles('packages/geeknative/logic/Cargo.lock', 'template/core/Cargo.lock', 'packages/geeknative-*/Cargo.toml') }}
+          restore-keys: |
+            cargo-cli-${{ runner.os }}-1.100.1-
       - name: Run the CLI test suite
         run: npm test
-      - name: Run the publish and showcase script tests
-        run: node --test scripts/publish-demo-app.test.mjs website/scripts/sync-showcase.test.mjs website/scripts/create-command.test.mjs
+      - name: Run the publish, showcase, and package runner script tests
+        run: node --test scripts/test-packages.test.mjs scripts/publish-demo-app.test.mjs website/scripts/sync-showcase.test.mjs website/scripts/create-command.test.mjs
       - name: Test capability packages
-        run: |
-          for package in geeknative-camera geeknative-battery geeknative-blob geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-hinge geeknative-image-manipulator geeknative-image-picker geeknative-keep-awake geeknative-location geeknative-maps geeknative-screen-capture geeknative-screen-orientation geeknative-sqlite geeknative-secure-store geeknative-speech geeknative-sms geeknative-video geeknative-widgets geeknative-calendar geeknative-clipboard geeknative-sharing geeknative-crypto geeknative-document-picker geeknative-media-library geeknative-audio; do
-            cargo test --manifest-path packages/$package/Cargo.toml
-            npm test --workspace packages/$package
-          done
+        run: node scripts/test-packages.mjs rust web
 
   smoke:
     name: Create a project
@@ -50,16 +55,28 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            template/package-lock.json
       - name: Install CLI dependencies
-        working-directory: ${{ github.workspace }}
         run: npm ci
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.1
           targets: wasm32-unknown-unknown
-      - name: Install dependencies
-        run: npm ci
+      - name: Cache Rust and logic artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/geeknative/logic/target
+            ~/.cache/geeknative/logic
+          key: cargo-smoke-${{ runner.os }}-1.100.1-${{ hashFiles('packages/geeknative/logic/Cargo.lock', 'template/core/Cargo.lock') }}
+          restore-keys: |
+            cargo-smoke-${{ runner.os }}-1.100.1-
+            cargo-web-${{ runner.os }}-1.100.1-
       - name: Create a project from the template and check it
         run: npm run smoke -- contracts web
 
@@ -75,7 +92,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            template/package-lock.json
       - name: Install CLI dependencies
         working-directory: ${{ github.workspace }}
         run: npm ci
@@ -83,17 +102,26 @@ jobs:
         with:
           toolchain: 1.100.1
           targets: wasm32-unknown-unknown
-      - name: Install CLI dependencies
-        working-directory: ${{ github.workspace }}
-        run: npm ci
+      - name: Cache Rust and logic artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/geeknative/logic/target
+            ~/.cache/geeknative/logic
+          key: cargo-web-${{ runner.os }}-1.100.1-${{ hashFiles('packages/geeknative/logic/Cargo.lock', 'template/core/Cargo.lock') }}
+          restore-keys: |
+            cargo-web-${{ runner.os }}-1.100.1-
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci
       - name: Type-check, test and build
         run: node ../packages/geeknative/bin/geeknative.js check contracts web
       - name: Compile the shared API
         run: |
           node ../scripts/apply-api-fixture.js .
-          node ../packages/geeknative/bin/geeknative.js gen
+          node ../packages/geeknative/bin/geeknative.js gen web
           node ../packages/geeknative/bin/geeknative.js check contracts web
       - name: Upload logs
         if: failure()
@@ -121,29 +149,46 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.1
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,wasm32-unknown-unknown
+          targets: x86_64-linux-android,aarch64-linux-android
+      - name: Cache Rust and logic artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/geeknative/logic/target
+            ~/.cache/geeknative/logic
+          key: cargo-android-${{ runner.os }}-1.100.1-${{ hashFiles('packages/geeknative/logic/Cargo.lock', 'template/core/Cargo.lock') }}
+          restore-keys: |
+            cargo-android-${{ runner.os }}-1.100.1-
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - name: Install Android SDK Platform 37 and the NDK
-        run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "ndk;27.1.12297006" > /dev/null
-      - name: Install CLI dependencies
+      - name: Locate Android SDK
         working-directory: ${{ github.workspace }}
-        run: npm ci
+        run: echo "ANDROID_SDK_DIR=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+      - name: Cache Android SDK Platform 37
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.ANDROID_SDK_DIR }}/platforms/android-37.0
+          key: android-sdk-platform-37.0-${{ runner.os }}
+      - name: Install Android SDK Platform 37 and the NDK
+        run: |
+          if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ] || [ ! -d "$ANDROID_HOME/ndk/27.1.12297006" ]; then
+            (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "ndk;27.1.12297006" > /dev/null
+          fi
       - name: Build and run unit tests
         run: node ../packages/geeknative/bin/geeknative.js check contracts android
       - name: Test capability packages
         working-directory: ${{ github.workspace }}
-        run: |
-          for package in geeknative-camera geeknative-battery geeknative-blob geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-hinge geeknative-image-manipulator geeknative-image-picker geeknative-keep-awake geeknative-location geeknative-maps geeknative-screen-capture geeknative-screen-orientation geeknative-sqlite geeknative-secure-store geeknative-speech geeknative-sms geeknative-video geeknative-widgets geeknative-calendar geeknative-clipboard geeknative-sharing geeknative-crypto geeknative-document-picker geeknative-media-library geeknative-audio; do
-            template/apps/android/gradlew -p packages/$package/android testDebugUnitTest
-          done
+        run: node scripts/test-packages.mjs android
       - name: Compile the shared API
         run: |
           node ../scripts/apply-api-fixture.js .
-          node ../packages/geeknative/bin/geeknative.js gen
+          node ../packages/geeknative/bin/geeknative.js gen android --active
           node ../packages/geeknative/bin/geeknative.js check contracts android
       - name: Upload logs
         if: failure()
@@ -171,28 +216,45 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.1
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim,wasm32-unknown-unknown
+          targets: aarch64-apple-ios-sim
       - name: Show Xcode version
-        run: xcodebuild -version
-      - name: Install CLI dependencies
-        working-directory: ${{ github.workspace }}
-        run: npm ci
+        run: |
+          xcodebuild -version
+          echo "XCODE_VERSION=$(xcodebuild -version | tr '\n' ' ' | sed 's/[^A-Za-z0-9._-]/_/g')" >> "$GITHUB_ENV"
+      - name: Cache Rust and logic artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/geeknative/logic/target
+            ~/Library/Caches/geeknative/logic
+          key: cargo-ios-${{ runner.os }}-1.100.1-${{ hashFiles('packages/geeknative/logic/Cargo.lock', 'template/core/Cargo.lock') }}
+          restore-keys: |
+            cargo-ios-${{ runner.os }}-1.100.1-
+      - name: Cache SwiftPM and Xcode DerivedData
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            template/apps/ios/.build/DerivedData
+          key: xcode-ios-${{ runner.os }}-${{ env.XCODE_VERSION }}-${{ hashFiles('template/apps/ios/App.xcodeproj/project.pbxproj', 'template/apps/ios/**/Package.resolved', 'packages/*/ios/Package.swift', 'packages/*/ios/Package.resolved') }}
+          restore-keys: |
+            xcode-ios-${{ runner.os }}-${{ env.XCODE_VERSION }}-
       - name: Build and run tests on a simulator
         run: node ../packages/geeknative/bin/geeknative.js check contracts ios
       - name: Test capability packages
         working-directory: ${{ github.workspace }}
-        run: |
-          for package in geeknative-camera geeknative-battery geeknative-blob geeknative-brightness geeknative-device geeknative-file-system geeknative-haptic geeknative-hinge geeknative-image-manipulator geeknative-image-picker geeknative-keep-awake geeknative-location geeknative-maps geeknative-screen-capture geeknative-screen-orientation geeknative-sqlite geeknative-secure-store geeknative-speech geeknative-sms geeknative-video geeknative-widgets geeknative-calendar geeknative-clipboard geeknative-sharing geeknative-crypto geeknative-document-picker geeknative-media-library geeknative-audio; do
-            (
-              cd "packages/$package/ios"
-              xcodebuild test -scheme "$package" -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
-            )
-          done
+        run: node scripts/test-packages.mjs ios
       - name: Compile the shared API
         run: |
           node ../scripts/apply-api-fixture.js .
-          node ../packages/geeknative/bin/geeknative.js gen
+          node ../packages/geeknative/bin/geeknative.js gen ios --active
           node ../packages/geeknative/bin/geeknative.js check contracts ios
+      - name: Prune transient Xcode logs before cache save
+        working-directory: ${{ github.workspace }}
+        run: rm -rf template/apps/ios/.build/DerivedData/Logs
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v7

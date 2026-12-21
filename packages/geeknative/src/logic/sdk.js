@@ -1,16 +1,85 @@
 // @ts-check
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { posixRelative } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
 import { hold } from '../lib/progress.js'
-import { cargoEnv } from './build.js'
+import { cargoEnv, cleanCrateArtifacts, withToolLock } from './build.js'
 import { LOGIC_CRATE } from './layout.js'
 import { BRIDGE_DIR, sdkManifest } from './manifest.js'
 
 export { BRIDGE_DIR, readLogicSdk, sdkManifest } from './manifest.js'
+
+/**
+ * Ensures a compiled binary from `packages/geeknative/logic` (`geeknative-logic` or `uniffi-bindgen`)
+ * matches its current Rust sources, building once under a shared tool lock when needed.
+ * @param {string} binName
+ * @param {string} pkgName
+ * @param {string[]} sourceDirs relative directories under BRIDGE_DIR whose files affect this binary
+ * @returns {string} absolute path to the compiled binary
+ */
+export function ensureBridgeBinary(binName, pkgName, sourceDirs) {
+  const exe = process.platform === 'win32' ? `${binName}.exe` : binName
+  const debugDir = path.join(BRIDGE_DIR, 'target', 'debug')
+  const bin = path.join(debugDir, exe)
+  const stamp = path.join(debugDir, `.${binName}.sha256`)
+  const hash = bridgeSourceHash(pkgName, sourceDirs)
+  if (existsSync(bin) && existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === hash) {
+    return bin
+  }
+  return withToolLock('logic-bridge', () => {
+    if (existsSync(bin) && existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === hash) {
+      return bin
+    }
+    cleanCrateArtifacts(path.join(BRIDGE_DIR, 'target'), [pkgName, binName])
+    const env = cargoEnv()
+    delete env.CARGO_TARGET_DIR
+    const built = spawnSync('cargo', ['build', '-p', pkgName, '--quiet'], {
+      cwd: BRIDGE_DIR,
+      env,
+      encoding: 'utf8',
+    })
+    if (built.error || built.status !== 0) {
+      const detail = `${built.stdout ?? ''}\n${built.stderr ?? ''}\n${built.error?.message ?? ''}`.trim()
+      throw new CliError(`logic: could not build ${binName}.\n${detail}`)
+    }
+    mkdirSync(debugDir, { recursive: true })
+    writeFileSync(stamp, `${hash}\n`)
+    return bin
+  })
+}
+
+/**
+ * @param {string} pkgName
+ * @param {string[]} sourceDirs
+ */
+function bridgeSourceHash(pkgName, sourceDirs) {
+  const hash = createHash('sha256').update(pkgName).update('\0')
+  for (const manifest of ['Cargo.toml', 'Cargo.lock']) {
+    const file = path.join(BRIDGE_DIR, manifest)
+    if (existsSync(file)) hash.update(manifest).update('\0').update(readFileSync(file)).update('\0')
+  }
+  /** @type {string[]} */
+  const files = []
+  const collect = (dir) => {
+    if (!existsSync(dir)) return
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'target') continue
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) collect(full)
+      else files.push(full)
+    }
+  }
+  for (const relDir of sourceDirs) collect(path.join(BRIDGE_DIR, relDir))
+  files.sort()
+  for (const file of files) {
+    hash.update(path.relative(BRIDGE_DIR, file)).update('\0').update(readFileSync(file)).update('\0')
+  }
+  return hash.digest('hex')
+}
 
 /**
  * One installed capability package, as recorded in contracts/packages.json.
@@ -42,12 +111,10 @@ export function prepareGlue(root, packages = []) {
   /** @type {unknown} */
   let abi
   try {
+    const bin = ensureBridgeBinary('geeknative-logic', 'geeknative-logic', ['src'])
     const result = spawnSync(
-      'cargo',
+      bin,
       [
-        'run',
-        '--quiet',
-        '--',
         'prepare',
         '--logic-dir',
         path.join(root, LOGIC_CRATE),

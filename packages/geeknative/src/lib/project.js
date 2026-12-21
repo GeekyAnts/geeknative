@@ -1,10 +1,11 @@
 // @ts-check
-import { cpSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { capture } from './exec.js'
-import { copyTemplate } from './fsutil.js'
+import { copyTemplate, walk } from './fsutil.js'
 import { CliError } from './log.js'
 
 /** Root of the geeknative npm package. */
@@ -73,39 +74,151 @@ export function templateDir() {
  */
 export function packCheckout(destDir) {
   const repo = path.dirname(REPO_TEMPLATE_DIR)
-  const stage = mkdtempSync(path.join(os.tmpdir(), 'geeknative-pack-'))
-  try {
-    for (const part of ['bin', 'src', 'logic', 'package.json', 'LICENSE']) {
-      if (existsSync(path.join(PACKAGE_DIR, part))) {
-        cpSync(path.join(PACKAGE_DIR, part), path.join(stage, part), {
-          recursive: true,
-          // Cargo's build cache. The SDK source ships; the compiled artifacts do not.
-          filter: (src) => !src.split(path.sep).includes('target'),
-        })
-      }
-    }
-    copyTemplate(REPO_TEMPLATE_DIR, path.join(stage, 'template'), { keepGitignoreNames: true })
+  const commit = capture('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo })
+  const branch = capture('git', ['branch', '--show-current'], { cwd: repo }) || null
+  const dirty = checkoutDirty(repo)
+  const file = snapshotFileName(commit, dirty)
+  const key = packCacheKey(repo, commit, branch, dirty)
+  const cacheDir = path.join(os.tmpdir(), `geeknative-pack-cache-${process.getuid?.() ?? 'user'}`)
+  const cachedFile = path.join(cacheDir, `${key}.tgz`)
 
-    const commit = capture('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo })
-    const branch = capture('git', ['branch', '--show-current'], { cwd: repo }) || null
-    const dirty = checkoutDirty(repo)
-    // Where the snapshot came from, so `pin` can find the checkout again and `doctor` can tell
-    // when it has moved on.
-    /** @type {SnapshotSource} */
-    const source = { checkout: repo, branch, commit, dirty }
-    writeFileSync(path.join(stage, SOURCE_FILE), `${JSON.stringify(source, null, 2)}\n`)
-    const pkg = JSON.parse(readFileSync(path.join(stage, 'package.json'), 'utf8'))
-    pkg.files = [...(pkg.files ?? []), SOURCE_FILE]
-    writeFileSync(path.join(stage, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`)
-
-    const packed = capture('npm', ['pack', '--ignore-scripts', '--silent', '--pack-destination', destDir], { cwd: stage })
-    const tarball = packed?.split('\n').pop()
-    if (!tarball) throw new CliError('Could not pack the local geeknative checkout with `npm pack`.')
-    const file = snapshotFileName(commit, dirty)
-    renameSync(path.join(destDir, tarball), path.join(destDir, file))
+  mkdirSync(destDir, { recursive: true })
+  if (existsSync(cachedFile)) {
+    copyFileSync(cachedFile, path.join(destDir, file))
     return { file, commit, branch, dirty }
+  }
+
+  withPackCacheLock(cacheDir, key, () => {
+    if (existsSync(cachedFile)) return
+    const stage = mkdtempSync(path.join(os.tmpdir(), 'geeknative-pack-'))
+    try {
+      for (const part of ['bin', 'src', 'logic', 'package.json', 'LICENSE']) {
+        if (existsSync(path.join(PACKAGE_DIR, part))) {
+          cpSync(path.join(PACKAGE_DIR, part), path.join(stage, part), {
+            recursive: true,
+            // Cargo's build cache. The SDK source ships; the compiled artifacts do not.
+            filter: (src) => !src.split(path.sep).includes('target'),
+          })
+        }
+      }
+      copyTemplate(REPO_TEMPLATE_DIR, path.join(stage, 'template'), { keepGitignoreNames: true })
+
+      // Where the snapshot came from, so `pin` can find the checkout again and `doctor` can tell
+      // when it has moved on.
+      /** @type {SnapshotSource} */
+      const source = { checkout: repo, branch, commit, dirty }
+      writeFileSync(path.join(stage, SOURCE_FILE), `${JSON.stringify(source, null, 2)}\n`)
+      const pkg = JSON.parse(readFileSync(path.join(stage, 'package.json'), 'utf8'))
+      pkg.files = [...(pkg.files ?? []), SOURCE_FILE]
+      writeFileSync(path.join(stage, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`)
+
+      const packed = capture('npm', ['pack', '--ignore-scripts', '--silent', '--pack-destination', stage], { cwd: stage })
+      const tarball = packed?.split('\n').pop()
+      if (!tarball) throw new CliError('Could not pack the local geeknative checkout with `npm pack`.')
+      mkdirSync(cacheDir, { recursive: true })
+      const tmpFile = path.join(cacheDir, `${key}.${process.pid}.tgz`)
+      copyFileSync(path.join(stage, tarball), tmpFile)
+      renameSync(tmpFile, cachedFile)
+      prunePackCache(cacheDir)
+    } finally {
+      rmSync(stage, { recursive: true, force: true })
+    }
+  })
+
+  copyFileSync(cachedFile, path.join(destDir, file))
+  return { file, commit, branch, dirty }
+}
+
+/**
+ * Deterministic cache key over everything `packCheckout` bundles (`PACKAGE_DIR`, `REPO_TEMPLATE_DIR`,
+ * and `source.json` metadata), using file sizes and sub-millisecond mtimes so uncommitted edits invalidate immediately.
+ * @param {string} repo
+ * @param {string | null} commit
+ * @param {string | null} branch
+ * @param {boolean} dirty
+ */
+function packCacheKey(repo, commit, branch, dirty) {
+  const hash = createHash('sha256')
+  hash.update(JSON.stringify({ repo, pkg: PACKAGE_DIR, version: packageVersion(), commit, branch, dirty })).update('\0')
+
+  /** @param {string} base @param {string} full */
+  const record = (base, full) => {
+    const stat = statSync(full)
+    hash.update(`${path.relative(base, full)}:${stat.size}:${stat.mtimeMs}\n`)
+  }
+
+  for (const part of ['package.json', 'LICENSE']) {
+    const full = path.join(PACKAGE_DIR, part)
+    if (existsSync(full)) record(PACKAGE_DIR, full)
+  }
+  for (const part of ['bin', 'src', 'logic']) {
+    for (const full of walk(path.join(PACKAGE_DIR, part)).sort()) record(PACKAGE_DIR, full)
+  }
+  for (const full of walk(REPO_TEMPLATE_DIR).sort()) {
+    const relPath = path.relative(REPO_TEMPLATE_DIR, full)
+    if (relPath.startsWith(`.geeknative${path.sep}logs${path.sep}`)) continue
+    record(REPO_TEMPLATE_DIR, full)
+  }
+  const tplLock = path.join(REPO_TEMPLATE_DIR, 'package-lock.json')
+  if (existsSync(tplLock)) record(REPO_TEMPLATE_DIR, tplLock)
+
+  return hash.digest('hex').slice(0, 24)
+}
+
+/**
+ * @param {string} cacheDir
+ * @param {string} key
+ * @param {() => void} fn
+ */
+function withPackCacheLock(cacheDir, key, fn) {
+  mkdirSync(cacheDir, { recursive: true })
+  const lockFile = path.join(cacheDir, `${key}.lock`)
+  const deadline = Date.now() + 5 * 60 * 1000
+  for (;;) {
+    try {
+      const fd = openSync(lockFile, 'wx')
+      writeSync(fd, String(process.pid))
+      closeSync(fd)
+      break
+    } catch (error) {
+      if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error
+      try {
+        const pid = Number(readFileSync(lockFile, 'utf8'))
+        if (!pid) rmSync(lockFile, { force: true })
+        else {
+          try {
+            process.kill(pid, 0)
+          } catch (killErr) {
+            if (/** @type {NodeJS.ErrnoException} */ (killErr).code === 'ESRCH') rmSync(lockFile, { force: true })
+          }
+        }
+      } catch {
+        // Released concurrently.
+      }
+      if (Date.now() > deadline) throw new CliError('Timed out waiting for another `npm pack` of this checkout.')
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    }
+  }
+  try {
+    fn()
   } finally {
-    rmSync(stage, { recursive: true, force: true })
+    rmSync(lockFile, { force: true })
+  }
+}
+
+/** Keeps the 8 most recent cached tarballs so temp storage stays bounded. @param {string} cacheDir */
+function prunePackCache(cacheDir) {
+  try {
+    const entries = readdirSync(cacheDir)
+      .filter((name) => name.endsWith('.tgz') && !name.includes(`.${process.pid}.`))
+      .map((name) => {
+        const full = path.join(cacheDir, name)
+        return { full, mtimeMs: statSync(full).mtimeMs }
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+    for (const stale of entries.slice(8)) rmSync(stale.full, { force: true })
+  } catch {
+    // Best-effort cleanup across parallel test workers.
   }
 }
 

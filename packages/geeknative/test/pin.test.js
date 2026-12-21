@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { create } from '../src/commands/create.js'
 import { pin } from '../src/commands/pin.js'
+import { packCheckout } from '../src/lib/project.js'
 import { editJson, readJson, tempDir } from './helpers.js'
 
 test('pin moves a project to a fresh snapshot of the checkout and removes the old one', async () => {
@@ -25,3 +26,13 @@ test('pin moves a project to a fresh snapshot of the checkout and removes the ol
   await pin(dir, { install: false })
   assert.equal(readJson(path.join(dir, 'package.json')).devDependencies.geeknative, current)
 })
+
+test('packCheckout reuses its cached tarball when checkout inputs match', () => {
+  const firstDir = path.join(tempDir(), 'pack-1')
+  const secondDir = path.join(tempDir(), 'pack-2')
+  const first = packCheckout(firstDir)
+  const second = packCheckout(secondDir)
+  assert.deepEqual(second, first)
+  assert.ok(readFileSync(path.join(firstDir, first.file)).equals(readFileSync(path.join(secondDir, second.file))))
+})
+

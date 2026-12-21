@@ -8,7 +8,7 @@ import { CliError, log } from '../lib/log.js'
 import { rel } from '../lib/project.js'
 import { createPhaseTimer } from '../lib/timing.js'
 import { mobileBindings, webBindings } from './bindings.js'
-import { PLATFORMS, buildPlatform, hostLibrary, nativeTargetsFor, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
+import { PLATFORMS, buildPlatform, claimTargetDir, hostLibrary, isTargetOwner, nativeTargetsFor, removeProjectTarget, runCargo, targetDir, withTargetLock } from './build.js'
 import { checkCoreLayout } from './layout-check.js'
 import { IOS_LIBS, LOGIC_CARGO, LOGIC_CRATE, LOGIC_FFI_CARGO, LOGIC_FFI_LIB, LOGIC_GLUE, LOGIC_LIB, LOGIC_LOCK, LOGIC_PLATFORM_RS, LOGIC_SERVICES, LOGIC_SERVICES_RS, LOGIC_UNIFFI, LOGIC_WASM_CARGO, LOGIC_WASM_GLUE, LOGIC_WASM_LIB, LOGIC_WORKSPACE_CARGO, WEB_GLUE_DIR, androidLib, hasLogic } from './layout.js'
 import { viewModelOutputs } from '../codegen/viewmodels.js'
@@ -104,10 +104,42 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
   const cached = loadFreshOutputs(root, inputs, scope)
   if (cached) {
     // make check runs the crate tests until this input hash has passed. make gen and make run do not.
-    const ranTests = runLogicTests(root, check, cached.tested, inputs, timer)
+    const dir = targetDir(root)
+    const needsTest = check && cached.tested !== inputs
+    const needsHost = check && includeAndroid && (!existsSync(hostLibrary(root)) || !isTargetOwner(root, dir))
     const partial = cached.missing.ios.length > 0 || cached.missing.android.length > 0
-    if (!partial) {
+    if (!needsTest && !needsHost && !partial) {
       if (!check) timer.phases.push({ name: 'up to date', ms: 0 })
+      return {
+        sources: cached.sources,
+        binaries: [],
+        kept: preservedBindings(root, projectPlatforms, bound, cached.binaries),
+        timings: timer.phases,
+        inputs,
+        skipped: true,
+        merge: false,
+        tested: false,
+        scope,
+      }
+    }
+    /** @type {string[]} */
+    const built = []
+    let ranTests = false
+    try {
+      withTargetLock(dir, () => {
+        const commitOwner = claimTargetDir(root, dir)
+        ranTests = runLogicTests(root, check, cached.tested, inputs, timer)
+        if (check && includeAndroid && !existsSync(hostLibrary(root))) {
+          timer.time('host', () => runCargo(root, ['build', '-p', 'logic-ffi', '--lib']))
+        }
+        if (cached.missing.ios.length) built.push(...buildPlatform(root, 'ios', timer, cached.missing.ios))
+        if (cached.missing.android.length) built.push(...buildPlatform(root, 'android', timer, cached.missing.android))
+        commitOwner()
+      })
+    } finally {
+      removeProjectTarget(root)
+    }
+    if (!partial) {
       return {
         sources: cached.sources,
         binaries: [],
@@ -119,14 +151,6 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
         tested: ranTests,
         scope,
       }
-    }
-    /** @type {string[]} */
-    const built = []
-    try {
-      if (cached.missing.ios.length) built.push(...buildPlatform(root, 'ios', timer, cached.missing.ios))
-      if (cached.missing.android.length) built.push(...buildPlatform(root, 'android', timer, cached.missing.android))
-    } finally {
-      removeProjectTarget(root)
     }
     return {
       sources: cached.sources,
@@ -161,27 +185,29 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
       mkdirSync(path.dirname(full), { recursive: true })
       writeFileSync(full, item.content)
     }
-    const abi = timer.time('prepare', () => prepareGlue(root, packages))
-    const viewModels = viewModelOutputs(abi).filter((output) => forBoundPlatform(output.path, bound))
-    const bridge = [
-      { path: LOGIC_PLATFORM_RS, content: readFileSync(platformFile, 'utf8') },
-      { path: LOGIC_SERVICES_RS, content: readFileSync(servicesFile, 'utf8') },
-      { path: LOGIC_GLUE, content: readFileSync(glueFile, 'utf8') },
-      { path: LOGIC_WASM_GLUE, content: readFileSync(wasmGlueFile, 'utf8') },
-      { path: LOGIC_FFI_LIB, content: readFileSync(ffiLibFile, 'utf8') },
-      { path: LOGIC_WASM_LIB, content: readFileSync(wasmLibFile, 'utf8') },
-      { path: LOGIC_FFI_CARGO, content: readFileSync(ffiCargoFile, 'utf8') },
-      { path: LOGIC_WASM_CARGO, content: readFileSync(wasmCargoFile, 'utf8') },
-      { path: LOGIC_UNIFFI, content: readFileSync(configFile, 'utf8') },
-      { path: LOGIC_CARGO, content: readFileSync(cargoFile, 'utf8') },
-    ]
     /** @type {{ path: string, content: string }[]} */
     let sources = []
     /** @type {string[]} */
     const binaries = []
     let ranTests = false
     try {
-      withTargetLock(targetDir(root), () => {
+      const dir = targetDir(root)
+      withTargetLock(dir, () => {
+        const abi = timer.time('prepare', () => prepareGlue(root, packages))
+        const viewModels = viewModelOutputs(abi).filter((output) => forBoundPlatform(output.path, bound))
+        const bridge = [
+          { path: LOGIC_PLATFORM_RS, content: readFileSync(platformFile, 'utf8') },
+          { path: LOGIC_SERVICES_RS, content: readFileSync(servicesFile, 'utf8') },
+          { path: LOGIC_GLUE, content: readFileSync(glueFile, 'utf8') },
+          { path: LOGIC_WASM_GLUE, content: readFileSync(wasmGlueFile, 'utf8') },
+          { path: LOGIC_FFI_LIB, content: readFileSync(ffiLibFile, 'utf8') },
+          { path: LOGIC_WASM_LIB, content: readFileSync(wasmLibFile, 'utf8') },
+          { path: LOGIC_FFI_CARGO, content: readFileSync(ffiCargoFile, 'utf8') },
+          { path: LOGIC_WASM_CARGO, content: readFileSync(wasmCargoFile, 'utf8') },
+          { path: LOGIC_UNIFFI, content: readFileSync(configFile, 'utf8') },
+          { path: LOGIC_CARGO, content: readFileSync(cargoFile, 'utf8') },
+        ]
+        const commitOwner = claimTargetDir(root, dir)
         ranTests = runLogicTests(root, check, null, inputs, timer)
         /** @type {{ path: string, content: string }[]} */
         let mobile = []
@@ -197,6 +223,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
         }
         if (iosSlices.length) binaries.push(...buildPlatform(root, 'ios', timer, iosSlices))
         if (androidAbis.length) binaries.push(...buildPlatform(root, 'android', timer, androidAbis))
+        commitOwner()
       })
     } finally {
       if (previous) {
