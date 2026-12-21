@@ -601,7 +601,7 @@ test('every generated file says it is generated and where it comes from', () => 
   }
 })
 
-test('contracts/api is rejected; HTTP is written in logic/src', () => {
+test('contracts/api is rejected; HTTP is written in core/crates/app/src', () => {
   const dir = tempProject()
   mkdirSync(path.join(dir, 'contracts', 'api'))
   assert.throws(

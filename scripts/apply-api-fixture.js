@@ -38,14 +38,16 @@ pub async fn delete_item(id: String) -> Result<(), SdkError> {
 
 /** @param {string} root */
 export function applyApiFixture(root) {
-  const src = path.join(root, 'logic', 'src')
+  const src = path.join(root, 'core', 'crates', 'app', 'src')
   writeFileSync(path.join(src, 'items.rs'), ITEMS_RS)
   const lib = path.join(src, 'lib.rs')
   const source = readFileSync(lib, 'utf8')
   if (!/^\s*pub mod items;/m.test(source)) {
-    const next = source.includes('pub mod sdk;')
-      ? source.replace('pub mod sdk;', 'pub mod items;\npub mod sdk;')
-      : `${source.replace(/\s*$/, '')}\n\npub mod items;\n`
+    const next = /^\s*pub mod sdk\s*;/m.test(source)
+      ? source.replace(/^(\s*pub mod sdk\s*;)/m, 'pub mod items;\n$1')
+      : /^\s*pub mod sdk\s*\{/m.test(source)
+        ? source.replace(/^(\s*pub mod sdk\s*\{)/m, 'pub mod items;\n\n$1')
+        : `${source.replace(/\s*$/, '')}\n\npub mod items;\n`
     writeFileSync(lib, next)
   }
   rmSync(path.join(root, 'contracts', 'config.json'), { force: true })
