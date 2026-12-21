@@ -594,6 +594,26 @@ impl SettingsStore {
 
 }
 
+#[wasm_bindgen(js_name = appearanceId)]
+pub fn appearance_id(appearance: Appearance) -> String {
+    app::appearance_id(Appearance::into_logic(appearance))
+}
+
+#[wasm_bindgen(js_name = appearanceOptions)]
+pub fn appearance_options() -> Vec<Appearance> {
+    app::appearance_options().into_iter().map(|value| Appearance::from_logic(value)).collect()
+}
+
+#[wasm_bindgen(js_name = appearanceIsDark)]
+pub fn appearance_is_dark(appearance: Appearance, system_is_dark: bool) -> bool {
+    app::appearance_is_dark(Appearance::into_logic(appearance), system_is_dark)
+}
+
+#[wasm_bindgen(js_name = selectAppearance)]
+pub fn select_appearance(appearance: Appearance) -> SettingsAction {
+    SettingsAction::from_logic(app::select_appearance(Appearance::into_logic(appearance)))
+}
+
 #[wasm_bindgen(js_name = settingsLoad)]
 pub fn settings_load(stored: Option<String>) -> SettingsState {
     SettingsState::from_logic(app::settings_load(stored.map(|value| value)))
@@ -602,25 +622,5 @@ pub fn settings_load(stored: Option<String>) -> SettingsState {
 #[wasm_bindgen(js_name = settingsReduce)]
 pub fn settings_reduce(state: SettingsState, action: SettingsAction) -> SettingsStep {
     SettingsStep::from_logic(app::settings_reduce(SettingsState::into_logic(state), SettingsAction::into_logic(action)))
-}
-
-#[wasm_bindgen(js_name = selectAppearance)]
-pub fn select_appearance(appearance: Appearance) -> SettingsAction {
-    SettingsAction::from_logic(app::select_appearance(Appearance::into_logic(appearance)))
-}
-
-#[wasm_bindgen(js_name = appearanceOptions)]
-pub fn appearance_options() -> Vec<Appearance> {
-    app::appearance_options().into_iter().map(|value| Appearance::from_logic(value)).collect()
-}
-
-#[wasm_bindgen(js_name = appearanceId)]
-pub fn appearance_id(appearance: Appearance) -> String {
-    app::appearance_id(Appearance::into_logic(appearance))
-}
-
-#[wasm_bindgen(js_name = appearanceIsDark)]
-pub fn appearance_is_dark(appearance: Appearance, system_is_dark: bool) -> bool {
-    app::appearance_is_dark(Appearance::into_logic(appearance), system_is_dark)
 }
 

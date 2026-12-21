@@ -53,10 +53,10 @@ function dependencyNames(cargo) {
  * @param {Set<string>} moduleNames
  */
 function allowed(name, dep, moduleNames) {
-  if (name === 'platform') return dep === 'serde'
-  if (name === 'services') return ['platform', 'serde', 'serde_json', 'geeknative-sdk-core'].includes(dep)
+  if (name === 'platform') return dep === 'shared' || dep === 'serde'
+  if (name === 'services') return ['shared', 'platform', 'serde', 'serde_json', 'geeknative-sdk-core'].includes(dep)
   if (name === 'app') {
-    return dep === 'services' || dep === 'serde' || dep === 'serde_json' || moduleNames.has(dep) || dep.startsWith('geeknative-')
+    return dep === 'shared' || dep === 'services' || dep === 'serde' || dep === 'serde_json' || moduleNames.has(dep) || dep.startsWith('geeknative-')
   }
   if (name === 'logic-ffi') return ['app', 'uniffi', 'async-trait'].includes(dep)
   if (name === 'logic-wasm') {
@@ -64,7 +64,7 @@ function allowed(name, dep, moduleNames) {
   }
   if (moduleNames.has(name)) {
     if (moduleNames.has(dep) && dep !== name) return false
-    return ['platform', 'services', 'serde', 'serde_json'].includes(dep) || dep.startsWith('geeknative-')
+    return ['shared', 'platform', 'services', 'serde', 'serde_json'].includes(dep) || dep.startsWith('geeknative-')
   }
   return false
 }

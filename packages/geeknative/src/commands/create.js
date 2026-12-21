@@ -370,11 +370,17 @@ function rewriteAgents(text, platforms, logic = 'shared') {
       '',
     )
     next = next.replace(
-      '`core/crates/modules/<name>`, re-exported with `pub use <name>::*` from `core/crates/app/src/lib.rs`. The protocol is in `.geeknative/playbooks/logic.md`. When `logic` is `native`, each app\'s `<Name>ViewModel`.',
+      '`core/crates/modules/<name>`, re-exported with `pub use <name>::*` from `core/crates/app/src/lib.rs`. Pure helpers used by two modules go in `core/crates/shared`. Backend calls go in `core/crates/services/src/api`. The file layout and dependency rules are in `.geeknative/playbooks/logic.md`. When `logic` is `native`, each app\'s `<Name>ViewModel`.',
       'Each app\'s `<Name>ViewModel`.',
     )
     next = next.replace(
-      'When `logic` is `shared`, it also writes the Rust bridges and each store\'s view model. The protocol is in `.geeknative/playbooks/logic.md`. ',
+      'When `logic` is `shared`, it also reads `core/crates/app/src/lib.rs` and the feature modules it re-exports and, through the geeknative-logic SDK, writes the bindings under `core/bindings` and stamps that SDK version, then `Logic.kt`, `Logic.swift`, and the web glue under `apps/web/src/generated/logic/`. One crate still builds one library. For each `<Name>Store` it writes `<Name>ViewModel` and the `<Name>Repository` interface (`use<Name>ViewModel` on web) beside that feature\'s screen. ',
+      '',
+    )
+    next = next.replace(', or, when `logic` is `shared`, the Rust', '')
+    next = next.replace(' When `logic` is `shared`, also compiles the `core/` workspace', '')
+    next = next.replace(
+      ' When `logic` is `shared` and the user drops an OpenAPI 3.1 document, run `geeknative import-api <file>` (or `make import-api SPEC=<file>`). A `native` project does not call `import-api`. That writes `core/crates/services/src/api/endpoints/<segment>.rs` and `core/crates/services/src/api/dto/`, with a `pub async fn` per operation calling `crate::api::client`, and adds `pub use services::api;` to `core/crates/app/src/lib.rs`. Do not write those HTTP functions by hand. Then run `make gen`. Call the generated function from a repository only after `apiBaseUrl` is set. Do not add `contracts/api/`. Do not create `core/crates/sdk` unless a second consumer needs that client without this app\'s services. The rule is in `.geeknative/playbooks/logic.md`.',
       '',
     )
   }
