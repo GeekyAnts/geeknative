@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { posixRelative } from '../codegen/packages.js'
 import { CliError, log } from '../lib/log.js'
 import { hold } from '../lib/progress.js'
-import { cargoEnv, withToolLock } from './build.js'
+import { cargoEnv, cleanCrateArtifacts, withToolLock } from './build.js'
 import { LOGIC_CRATE } from './layout.js'
 import { BRIDGE_DIR, sdkManifest } from './manifest.js'
 
@@ -34,6 +34,7 @@ export function ensureBridgeBinary(binName, pkgName, sourceDirs) {
     if (existsSync(bin) && existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === hash) {
       return bin
     }
+    cleanCrateArtifacts(path.join(BRIDGE_DIR, 'target'), [pkgName, binName])
     const env = cargoEnv()
     delete env.CARGO_TARGET_DIR
     const built = spawnSync('cargo', ['build', '-p', pkgName, '--quiet'], {

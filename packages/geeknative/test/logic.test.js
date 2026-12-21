@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { gen } from '../src/commands/gen.js'
-import { cacheTargetDir, rustTargetsFor } from '../src/logic/build.js'
-import { prebuiltWasmBindgenTarget } from '../src/logic/bindings.js'
+import { cacheTargetDir, claimTargetDir, hostLibrary, runCargo, rustTargetsFor, withTargetLock } from '../src/logic/build.js'
+import { mobileBindings, prebuiltWasmBindgenTarget } from '../src/logic/bindings.js'
 import { withBanner } from '../src/logic/layout.js'
 import { sdkManifest } from '../src/logic/manifest.js'
-import { ensureBridgeBinary } from '../src/logic/sdk.js'
+import { ensureBridgeBinary, prepareGlue } from '../src/logic/sdk.js'
 import { boundPlatforms, orchestrate } from '../src/logic/orchestrate.js'
 import { editJson, TEMPLATE, tempProject } from './helpers.js'
 
@@ -225,6 +225,56 @@ test('ensureBridgeBinary stamps and reuses compiled logic bridge binaries', () =
   const bin = ensureBridgeBinary('geeknative-logic', 'geeknative-logic', ['src'])
   assert.ok(existsSync(bin))
   assert.equal(ensureBridgeBinary('geeknative-logic', 'geeknative-logic', ['src']), bin)
+})
+
+test('shared Cargo target invalidates workspace crates when another project built more recently', { timeout: 120_000 }, () => {
+  const copySharedProject = () => {
+    const dir = tempProject()
+    cpSync(path.join(TEMPLATE, 'core'), path.join(dir, 'core'), {
+      recursive: true,
+      filter: (src) => !src.split(path.sep).includes('target'),
+    })
+    editJson(path.join(dir, 'contracts', 'app.json'), (app) => { app.logic = 'shared' })
+    return dir
+  }
+
+  const dirA = copySharedProject()
+  const dirB = copySharedProject()
+  const sharedTarget = cacheTargetDir(TEMPLATE)
+  const prevTarget = process.env.CARGO_TARGET_DIR
+  const prevIncremental = process.env.CARGO_INCREMENTAL
+  process.env.CARGO_TARGET_DIR = sharedTarget
+  process.env.CARGO_INCREMENTAL = '0'
+  try {
+    const libA = path.join(dirA, 'core', 'crates', 'app', 'src', 'lib.rs')
+    writeFileSync(libA, 'pub fn hello_from_older_mtime() -> String { "ok".into() }\n')
+    prepareGlue(dirA, [])
+    // Backdate dirA's Rust + glue files so their mtimes are strictly older than dirB's build.
+    const past = new Date(Date.now() - 60_000)
+    for (const rel of ['core/crates/app/src/lib.rs', 'core/bindings/ffi/src/glue.rs', 'core/bindings/ffi/src/lib.rs']) {
+      utimesSync(path.join(dirA, rel), past, past)
+    }
+
+    withTargetLock(sharedTarget, () => {
+      prepareGlue(dirB, [])
+      const commitB = claimTargetDir(dirB, sharedTarget)
+      runCargo(dirB, ['build', '-p', 'logic-ffi', '--lib'])
+      commitB()
+    })
+
+    withTargetLock(sharedTarget, () => {
+      const commitA = claimTargetDir(dirA, sharedTarget)
+      runCargo(dirA, ['build', '-p', 'logic-ffi', '--lib'])
+      const [{ content: kt }] = mobileBindings(dirA, hostLibrary(dirA), { kotlin: true, swift: false })
+      commitA()
+      assert.match(kt, /fun `helloFromOlderMtime`/)
+    })
+  } finally {
+    if (prevTarget === undefined) delete process.env.CARGO_TARGET_DIR
+    else process.env.CARGO_TARGET_DIR = prevTarget
+    if (prevIncremental === undefined) delete process.env.CARGO_INCREMENTAL
+    else process.env.CARGO_INCREMENTAL = prevIncremental
+  }
 })
 
 /** @param {string} file */
