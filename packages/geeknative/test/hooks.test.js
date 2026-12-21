@@ -127,7 +127,6 @@ test('after-edit regenerates code when a contract changes', () => {
 
 test('after-edit regenerates when the root .env changes, so AppSecrets stay current', () => {
   const dir = projectWithCli()
-  editJson(path.join(dir, 'contracts', 'config.json'), (config) => (config.secrets = { mapsApiKey: { type: 'string' } }))
   writeFileSync(path.join(dir, '.env'), 'MAPS_API_KEY=fresh\n')
   const result = runHook('after-edit.mjs', dir, { tool_input: { file_path: path.join(dir, '.env') } })
   assert.equal(result.status, 0, result.stderr)

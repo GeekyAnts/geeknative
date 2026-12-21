@@ -3,8 +3,7 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFil
 import os from 'node:os'
 import path from 'node:path'
 import { readApp } from '../codegen/app.js'
-import { readConfig, resolveSecrets } from '../codegen/config.js'
-import { readEnvFile } from '../lib/env.js'
+import { readConfig } from '../codegen/config.js'
 import { capture, runInherit, runLogged } from '../lib/exec.js'
 import { npmInstallArgs } from '../lib/npm.js'
 import { log } from '../lib/log.js'
@@ -315,8 +314,8 @@ function compilePlatformPackage(sdk) {
 }
 
 /**
- * Warns when a secret declared in contracts/config.json has no value in .env. Skipped when none
- * are declared, or when the contracts are invalid (the contracts step already reported that).
+ * Warns when a secret in .env has no value. Skipped when none are declared, or when .env cannot
+ * be read (the contracts step already reported that).
  * @param {string} root
  * @param {boolean} fix copy .env.example to .env when there is no .env
  */
@@ -334,9 +333,13 @@ function checkSecrets(root, fix) {
   if (fix && !existsSync(path.join(root, '.env')) && existsSync(example)) {
     copyFileSync(example, path.join(root, '.env'))
     log.step('secrets', 'created .env from .env.example')
+    try {
+      config = readConfig(root)
+    } catch {
+      return
+    }
   }
-  const { warnings } = resolveSecrets(config, readEnvFile(root))
-  if (!warnings.length) return log.ok('secrets', `${declared} key${declared === 1 ? '' : 's'} set in .env`)
-  for (const warning of warnings) log.warn('secrets', warning)
+  if (!config.warnings.length) return log.ok('secrets', `${declared} key${declared === 1 ? '' : 's'} set in .env`)
+  for (const warning of config.warnings) log.warn('secrets', warning)
   log.detail('Fill in .env, then run `make gen` to update the mobile apps.')
 }

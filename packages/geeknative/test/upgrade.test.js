@@ -48,7 +48,8 @@ test('upgrade refuses a project without lock.json', async () => {
 
 test('upgrade is a no-op when the project already matches this CLI', async () => {
   const dir = path.join(tempDir(), 'fresh')
-  await create(dir, { install: false, git: false })
+  // The template is shared logic. A default create is native and rewrites AGENTS.md.
+  await create(dir, { install: false, git: false, logic: 'shared' })
   const before = readFileSync(path.join(dir, '.geeknative', 'lock.json'), 'utf8')
   const result = await upgrade(dir, quiet)
   assert.deepEqual(result, { changed: [], conflicts: [] })
@@ -57,7 +58,8 @@ test('upgrade is a no-op when the project already matches this CLI', async () =>
 
 test('upgrade re-pins a snapshot when the checkout moved and framework files match', async () => {
   const dir = path.join(tempDir(), 'stale-snapshot')
-  await create(dir, { install: false, git: false })
+  // The template is shared logic. A default create is native and rewrites AGENTS.md.
+  await create(dir, { install: false, git: false, logic: 'shared' })
   editJson(path.join(dir, 'package.json'), (pkg) => {
     pkg.devDependencies.geeknative = 'file:.geeknative/geeknative-0.1.1-oldcommit.tgz'
   })

@@ -56,7 +56,7 @@ export async function check(root, targets) {
   // blocked by bookkeeping the lead does at the end.
   if (platforms.length && !lint(root, { platforms, specs: everything })) failed = true
 
-  // GEEKNATIVE_ENV picks which environment from contracts/config.json the apps are built for.
+  // GEEKNATIVE_ENV picks which environment discovered from .env the apps are built for.
   // Unset, debug builds use development, as they do in Xcode and Android Studio.
   /** @type {string | undefined} */
   let environment

@@ -43,7 +43,7 @@ Same names and responsibilities as the iOS and Android apps.
 | Motion and shadows | `motion-safe:transition duration-fast ease-standard`; a spring is `ease-snappy duration-snappy`; `shadow-low`. Never raw durations, curves or shadow values, and wrap motion in `motion-safe:`. |
 | Icons | `<AppIcons.settings className="size-icon-md" />` (generated) |
 | Images, video, documents | `AppAssets.images.logo` from `#/generated/assets` (a URL Vite bundles) |
-| Config | `AppConfig.apiBaseUrl`, `environment` from `#/generated/config` (generated from contracts/config.json) |
+| Config | `AppConfig.apiBaseUrl`, `environment` from `#/generated/config` (generated from .env) |
 | HTTP API | Local repositories are the live backend until a server exists. When an OpenAPI document is dropped in, `geeknative import-api` writes the call in `logic/src/api`. After `make gen`, call the exported function from the generated logic module (`getStory`), and only after `apiBaseUrl` is set. |
 | WebSocket | `startRealtime`, `stopRealtime`, `setRealtimeAuthToken`, `setRealtimeEventsListener`, and `takeRealtimeEvents` in `core/LogicSdk.ts`. Rust (`sdk::ws`) owns auth, resume, heartbeat, and reconnect. The page opens the socket. `createAppContainer` calls `startRealtime()`. `visibilitychange` sends background and foreground. The repository calls `setRealtimeAuthToken` when it stores or clears the session token, and drains `takeRealtimeEvents()` from the events listener. Screens and view models do not open the socket. Set `wsUrl` and `realtimeEnabled` in `contracts/config.json`. Do not construct the socket during server rendering. |
 | Secrets | `AppSecrets.mapsApiKey` from `#/generated/secrets.server` (server functions and API routes only) |

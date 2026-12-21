@@ -1,5 +1,5 @@
 // Writes a hand-written HTTP module and apiBaseUrl into a project, then `make gen` must compile it.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -48,19 +48,20 @@ export function applyApiFixture(root) {
       : `${source.replace(/\s*$/, '')}\n\npub mod items;\n`
     writeFileSync(lib, next)
   }
-  const configPath = path.join(root, 'contracts', 'config.json')
-  const config = JSON.parse(readFileSync(configPath, 'utf8'))
-  config.values = {
-    ...(config.values ?? {}),
-    apiBaseUrl: {
-      type: 'url',
-      description: 'Backend API.',
-      development: 'http://127.0.0.1:8080',
-      staging: 'https://staging.example.com',
-      production: 'https://api.example.com',
-    },
+  rmSync(path.join(root, 'contracts', 'config.json'), { force: true })
+  const envPath = path.join(root, '.env')
+  const lines = {
+    GEEKNATIVE_PUBLIC_API_BASE_URL__development: 'http://127.0.0.1:8080',
+    GEEKNATIVE_PUBLIC_API_BASE_URL__staging: 'https://staging.example.com',
+    GEEKNATIVE_PUBLIC_API_BASE_URL__production: 'https://api.example.com',
   }
-  writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`)
+  let text = existsSync(envPath) ? readFileSync(envPath, 'utf8') : ''
+  if (text.length && !text.endsWith('\n')) text += '\n'
+  for (const [key, value] of Object.entries(lines)) {
+    const pattern = new RegExp(`^${key}=.*$`, 'm')
+    text = pattern.test(text) ? text.replace(pattern, `${key}=${value}`) : `${text}${key}=${value}\n`
+  }
+  writeFileSync(envPath, text)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

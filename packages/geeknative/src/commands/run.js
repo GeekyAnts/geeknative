@@ -51,7 +51,7 @@ export async function run(root, platform, { hot = false } = {}) {
   // A launch compiles one native slice. make check does too. make gen still compiles every slice.
   const androidAbi = platform === 'android' ? androidAbiForRun(root) : undefined
   gen(root, { quiet: true, platforms: [platform], active: platform !== 'web', androidAbi })
-  // GEEKNATIVE_ENV picks the environment from contracts/config.json; unset means development.
+  // GEEKNATIVE_ENV picks an environment discovered from .env; unset means development.
   const environment = requestedEnvironment(readConfig(root).environments)
   if (environment) log.step('config', `running the ${environment} environment`)
   if (platform === 'web') return runWeb(root, environment)
