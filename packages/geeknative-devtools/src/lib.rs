@@ -67,3 +67,79 @@ pub async fn pause() -> Result<(), PluginError> {
 pub async fn resume() -> Result<(), PluginError> {
     invoke("devtools", "resume", &serde_json::json!({})).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use geeknative_sdk_core::{clear_mock_plugins, install_mock_plugin};
+    use serde_json::json;
+
+    struct MockGuard;
+
+    impl MockGuard {
+        fn install() -> Self {
+            clear_mock_plugins();
+            Self
+        }
+    }
+
+    impl Drop for MockGuard {
+        fn drop(&mut self) {
+            clear_mock_plugins();
+        }
+    }
+
+    #[tokio::test]
+    async fn snapshot_reads_the_host_collector() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("devtools", |method, payload| {
+            assert_eq!(method, "snapshot");
+            assert_eq!(payload, "{}");
+            Ok(json!({
+                "paused": false,
+                "totalUpdates": 2,
+                "components": [{
+                    "component": "HomeScreen",
+                    "updates": 2,
+                    "lastDurationMs": 1.2,
+                    "averageDurationMs": 1.0,
+                    "maxDurationMs": 1.2,
+                    "lastUpdated": 10,
+                    "normal": 0,
+                    "hotReload": 0,
+                    "unknown": 2,
+                    "instances": []
+                }],
+                "history": []
+            }))
+        });
+        let snapshot = snapshot().await.unwrap();
+        assert_eq!(snapshot.total_updates, 2);
+        assert_eq!(snapshot.components[0].component, "HomeScreen");
+        assert_eq!(snapshot.components[0].unknown, 2);
+    }
+
+    #[tokio::test]
+    async fn reset_pause_and_resume_call_the_host() {
+        let _guard = MockGuard::install();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let record = std::sync::Arc::clone(&seen);
+        install_mock_plugin("devtools", move |method, payload| {
+            assert_eq!(payload, "{}");
+            record.lock().unwrap().push(method.to_string());
+            Ok(json!(null))
+        });
+        reset().await.unwrap();
+        pause().await.unwrap();
+        resume().await.unwrap();
+        assert_eq!(seen.lock().unwrap().as_slice(), ["reset", "pause", "resume"]);
+    }
+
+    #[tokio::test]
+    async fn snapshot_fails_when_no_host_is_installed() {
+        let _guard = MockGuard::install();
+        let error = snapshot().await.unwrap_err();
+        assert_eq!(error.sdk, "devtools");
+        assert_eq!(error.code, "not_installed");
+    }
+}

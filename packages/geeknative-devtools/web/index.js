@@ -1,2 +1,2 @@
-export { pause, reset, resume, snapshot } from './collector.js'
+export { pause, record, reset, resume, setEnabled, snapshot } from './collector.js'
 export { devtoolsPlugin } from './plugin.js'
