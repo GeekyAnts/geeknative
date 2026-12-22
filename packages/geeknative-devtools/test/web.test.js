@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, test } from 'node:test'
 import { pause, record, reset, resume, setEnabled, snapshot } from '../web/collector.js'
 import { devtoolsPlugin } from '../web/plugin.js'
+import { classifyReason, noteViteHotUpdate, resetHotReloadSignal, watchViteHot } from '../web/reason.js'
 import { measure, track } from '../web/track.js'
 
 describe('collector', { concurrency: false }, () => {
@@ -65,6 +66,22 @@ describe('web host', { concurrency: false }, () => {
     assert.equal(row.component, 'HomeScreen')
     assert.equal(row.instances[0].instanceId, 'HomeScreen')
     assert.equal(row.unknown, 1)
+  })
+
+  test('classifies hot_reload only after a Vite HMR update', () => {
+    resetHotReloadSignal()
+    assert.equal(classifyReason(undefined), 'unknown')
+    assert.equal(classifyReason('unknown'), 'unknown')
+    assert.equal(classifyReason('state_update'), 'state_update')
+    const listeners = []
+    watchViteHot({ on: (event, listener) => listeners.push([event, listener]) })
+    assert.equal(listeners[0][0], 'vite:afterUpdate')
+    listeners[0][1]()
+    noteViteHotUpdate()
+    assert.equal(classifyReason(undefined), 'hot_reload')
+    track('HomeScreen')
+    assert.equal(snapshot().components[0].hotReload, 1)
+    resetHotReloadSignal()
   })
 
   test('measure records a duration around the body', () => {

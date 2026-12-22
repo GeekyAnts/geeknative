@@ -15,7 +15,7 @@ object DevTools {
             component = component,
             instanceId = instanceId,
             durationMs = durationMs,
-            reason = reason,
+            reason = UpdateReason.classify(reason),
         )
     }
 
@@ -29,6 +29,7 @@ object DevTools {
         val start = System.nanoTime()
         val value = content()
         track(component, instanceId, (System.nanoTime() - start) / 1_000_000.0, reason)
+
         return value
     }
 }

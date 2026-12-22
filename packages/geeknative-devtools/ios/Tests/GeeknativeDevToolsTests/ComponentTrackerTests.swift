@@ -45,6 +45,18 @@ final class ComponentTrackerTests: XCTestCase {
         XCTAssertEqual(ComponentTracker.shared.snapshotObject()["totalUpdates"] as? UInt64, 0)
     }
 
+    func testClassifiesHotReloadFromInjectionLiteSignals() {
+        XCTAssertEqual(UpdateReason.classify(explicit: nil, hotReloadEnabled: false, injectionCount: 0), "unknown")
+        XCTAssertEqual(UpdateReason.classify(explicit: "unknown", hotReloadEnabled: false, injectionCount: 0), "unknown")
+        XCTAssertEqual(UpdateReason.classify(explicit: "state_update", hotReloadEnabled: true, injectionCount: 2), "state_update")
+        XCTAssertEqual(UpdateReason.classify(explicit: nil, hotReloadEnabled: true, injectionCount: 0), "hot_reload")
+        XCTAssertEqual(UpdateReason.classify(explicit: nil, hotReloadEnabled: false, injectionCount: 1), "hot_reload")
+        HotReloadMonitor.shared.resetForTests()
+        HotReloadMonitor.shared.noteInjection()
+        XCTAssertGreaterThan(HotReloadMonitor.shared.injectionCount, 0)
+        HotReloadMonitor.shared.resetForTests()
+    }
+
     func testTrackDefaultsInstanceIdAndUnknownReason() {
         DevTools.track("HomeScreen")
         let snapshot = ComponentTracker.shared.snapshotObject()

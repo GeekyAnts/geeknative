@@ -14,7 +14,7 @@ public enum DevTools {
             component: component,
             instanceId: instanceId,
             durationMs: durationMs,
-            reason: reason
+            reason: UpdateReason.classify(explicit: reason)
         )
     }
 

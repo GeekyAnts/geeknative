@@ -66,6 +66,15 @@ class ComponentTrackerTest {
     }
 
     @Test
+    fun classifiesHotReloadOnlyForAHotSession() {
+        assertEquals("unknown", UpdateReason.classify(null, hotSession = false))
+        assertEquals("unknown", UpdateReason.classify("unknown", hotSession = false))
+        assertEquals("state_update", UpdateReason.classify("state_update", hotSession = true))
+        assertEquals("hot_reload", UpdateReason.classify(null, hotSession = true))
+        assertEquals("unknown", UpdateReason.classify(null))
+    }
+
+    @Test
     fun trackDefaultsInstanceIdAndUnknownReason() {
         DevTools.track("HomeScreen")
         val snapshot = ComponentTracker.snapshot()

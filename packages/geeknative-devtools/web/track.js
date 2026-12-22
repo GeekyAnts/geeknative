@@ -1,4 +1,5 @@
 import { record } from './collector.js'
+import { classifyReason } from './reason.js'
 
 /**
  * Records one execution. Prefer {@link measure} when the body can be wrapped.
@@ -10,7 +11,7 @@ export function track(component, options = {}) {
     component,
     instanceId: options.instanceId,
     durationMs: options.durationMs ?? 0,
-    reason: options.reason ?? 'unknown',
+    reason: classifyReason(options.reason),
     platform: 'web',
   })
 }
@@ -27,6 +28,6 @@ export function measure(component, content, options = {}) {
   const start = typeof performance !== 'undefined' ? performance.now() : Date.now()
   const value = content()
   const end = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  track(component, { ...options, durationMs: end - start, reason: options.reason ?? 'unknown' })
+  track(component, { ...options, durationMs: end - start, reason: classifyReason(options.reason) })
   return value
 }

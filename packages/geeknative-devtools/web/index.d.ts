@@ -56,6 +56,10 @@ export declare function record(event: {
   platform?: string
 }): void
 export declare function setEnabled(next: boolean): void
+export declare function classifyReason(explicit?: string, hotReload?: boolean): UpdateReason | string
+export declare function noteViteHotUpdate(): void
+export declare function resetHotReloadSignal(): void
+export declare function watchViteHot(hot?: { on?: (event: string, listener: () => void) => void }): void
 export declare function track(component: string, options?: TrackOptions): void
 export declare function measure<T>(component: string, content: () => T, options?: MeasureOptions): T
 export declare function DebugOverlay(): ReactElement | null
