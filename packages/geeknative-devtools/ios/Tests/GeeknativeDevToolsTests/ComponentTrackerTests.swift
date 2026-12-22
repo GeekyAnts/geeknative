@@ -45,6 +45,24 @@ final class ComponentTrackerTests: XCTestCase {
         XCTAssertEqual(ComponentTracker.shared.snapshotObject()["totalUpdates"] as? UInt64, 0)
     }
 
+    func testTrackDefaultsInstanceIdAndUnknownReason() {
+        DevTools.track("HomeScreen")
+        let snapshot = ComponentTracker.shared.snapshotObject()
+        let components = snapshot["components"] as? [[String: Any]] ?? []
+        XCTAssertEqual(components.first?["component"] as? String, "HomeScreen")
+        XCTAssertEqual(components.first?["unknown"] as? UInt64, 1)
+        let instances = components.first?["instances"] as? [[String: Any]] ?? []
+        XCTAssertEqual(instances.first?["instanceId"] as? String, "HomeScreen")
+    }
+
+    func testMeasureRecordsDurationAroundTheBody() {
+        let value = DevTools.measure("AppCard", instanceId: "home.welcome") { 7 }
+        XCTAssertEqual(value, 7)
+        let components = ComponentTracker.shared.snapshotObject()["components"] as? [[String: Any]] ?? []
+        XCTAssertEqual(components.first?["component"] as? String, "AppCard")
+        XCTAssertGreaterThanOrEqual(components.first?["lastDurationMs"] as? Double ?? -1, 0)
+    }
+
     func testUnknownPluginMethodIsAnErrorEnvelope() async throws {
         let body = try await json(DevToolsPlugin.invoke(method: "buzz", payloadJson: "{}"))
         XCTAssertEqual(body["ok"] as? Bool, false)

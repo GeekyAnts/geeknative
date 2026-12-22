@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, test } from 'node:test'
 import { pause, record, reset, resume, setEnabled, snapshot } from '../web/collector.js'
 import { devtoolsPlugin } from '../web/plugin.js'
+import { measure, track } from '../web/track.js'
 
 describe('collector', { concurrency: false }, () => {
   beforeEach(() => {
@@ -56,6 +57,23 @@ describe('web host', { concurrency: false }, () => {
     const body = JSON.parse(await devtoolsPlugin('buzz', '{}'))
     assert.equal(body.ok, false)
     assert.equal(body.code, 'method_not_found')
+  })
+
+  test('track defaults instance id and reason', () => {
+    track('HomeScreen')
+    const row = snapshot().components[0]
+    assert.equal(row.component, 'HomeScreen')
+    assert.equal(row.instances[0].instanceId, 'HomeScreen')
+    assert.equal(row.unknown, 1)
+  })
+
+  test('measure records a duration around the body', () => {
+    const value = measure('AppCard', () => 7, { instanceId: 'home.welcome' })
+    assert.equal(value, 7)
+    const row = snapshot().components[0]
+    assert.equal(row.component, 'AppCard')
+    assert.equal(row.instances[0].instanceId, 'home.welcome')
+    assert.ok(row.lastDurationMs >= 0)
   })
 
   test('snapshot pause reset and resume use the collector', async () => {

@@ -66,6 +66,25 @@ class ComponentTrackerTest {
     }
 
     @Test
+    fun trackDefaultsInstanceIdAndUnknownReason() {
+        DevTools.track("HomeScreen")
+        val snapshot = ComponentTracker.snapshot()
+        val row = snapshot.getJSONArray("components").getJSONObject(0)
+        assertEquals("HomeScreen", row.getString("component"))
+        assertEquals(1, row.getLong("unknown"))
+        assertEquals("HomeScreen", row.getJSONArray("instances").getJSONObject(0).getString("instanceId"))
+    }
+
+    @Test
+    fun measureRecordsDurationAroundTheBody() {
+        val value = DevTools.measure("AppCard", instanceId = "home.welcome") { 7 }
+        assertEquals(7, value)
+        val row = ComponentTracker.snapshot().getJSONArray("components").getJSONObject(0)
+        assertEquals("AppCard", row.getString("component"))
+        assertTrue(row.getDouble("lastDurationMs") >= 0.0)
+    }
+
+    @Test
     fun unknownPluginMethodIsAnErrorEnvelope() {
         val body = JSONObject(DevToolsPlugin.invoke(context, "buzz", "{}"))
         assertFalse(body.getBoolean("ok"))
