@@ -596,6 +596,208 @@ nonisolated fileprivate struct FfiConverterString: FfiConverter {
 
 
 
+nonisolated public protocol LogicErrorObserver: AnyObject, Sendable {
+    
+    func onError(reportJson: String) 
+    
+}
+nonisolated open class LogicErrorObserverImpl: LogicErrorObserver, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_logic_fn_clone_logicerrorobserver(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        MainActor.assumeIsolated {
+            try! rustCall { uniffi_logic_fn_free_logicerrorobserver(handle, $0) }
+        }
+    }
+
+    
+
+    
+open func onError(reportJson: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_method_logicerrorobserver_on_error(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reportJson),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+nonisolated fileprivate struct UniffiCallbackInterfaceLogicErrorObserver {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceLogicErrorObserver = UniffiVTableCallbackInterfaceLogicErrorObserver(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeLogicErrorObserver.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface LogicErrorObserver: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeLogicErrorObserver.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface LogicErrorObserver: handle missing in uniffiClone")
+            }
+        },
+        onError: { (
+            uniffiHandle: UInt64,
+            reportJson: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let reportJson = reportJson
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeLogicErrorObserver.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.onError(
+                     reportJson: try FfiConverterString.lift(reportJson)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceLogicErrorObserver> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceLogicErrorObserver>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+nonisolated private func uniffiCallbackInitLogicErrorObserver() {
+    uniffi_logic_fn_init_callback_vtable_logicerrorobserver(UniffiCallbackInterfaceLogicErrorObserver.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+nonisolated public struct FfiConverterTypeLogicErrorObserver: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<LogicErrorObserver>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = LogicErrorObserver
+
+    public static func lift(_ handle: UInt64) throws -> LogicErrorObserver {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return LogicErrorObserverImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: LogicErrorObserver) -> UInt64 {
+         if let rustImpl = value as? LogicErrorObserverImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LogicErrorObserver {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: LogicErrorObserver, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+nonisolated public func FfiConverterTypeLogicErrorObserver_lift(_ handle: UInt64) throws -> LogicErrorObserver {
+    return try FfiConverterTypeLogicErrorObserver.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable nonisolated public func FfiConverterTypeLogicErrorObserver_lower(_ value: LogicErrorObserver) -> UInt64 {
+    return FfiConverterTypeLogicErrorObserver.lower(value)
+}
+
+
+
+
+
+
 nonisolated public protocol PlatformHttp: AnyObject, Sendable {
     
     func send(request: LogicHttpRequest) async throws  -> LogicHttpResponse
@@ -2386,6 +2588,30 @@ nonisolated fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+nonisolated fileprivate struct FfiConverterOptionTypeLogicErrorObserver: FfiConverterRustBuffer {
+    typealias SwiftType = LogicErrorObserver?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLogicErrorObserver.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLogicErrorObserver.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 nonisolated fileprivate struct FfiConverterOptionTypePlatformHttp: FfiConverterRustBuffer {
     typealias SwiftType = PlatformHttp?
 
@@ -2738,6 +2964,13 @@ nonisolated public func setLogicAuthToken(token: String?)  {try! rustCall() {
     )
 }
 }
+nonisolated public func setLogicErrorObserver(observer: LogicErrorObserver?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_logic_fn_func_set_logic_error_observer(
+        FfiConverterOptionTypeLogicErrorObserver.lower(observer),uniffiCallStatus
+    )
+}
+}
 nonisolated public func settingsLoad(stored: String?) -> SettingsState  {
     return try!  FfiConverterTypeSettingsState_lift(try! rustCall() {
         uniffiCallStatus in
@@ -2798,10 +3031,16 @@ nonisolated private let initializationResult: InitializationResult = {
     if (uniffi_logic_checksum_func_set_logic_auth_token() != 2713) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_logic_checksum_func_set_logic_error_observer() != 56247) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_logic_checksum_func_settings_load() != 5896) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_logic_checksum_func_settings_reduce() != 18361) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_logic_checksum_method_logicerrorobserver_on_error() != 64610) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_logic_checksum_method_platformhttp_send() != 7397) {
@@ -2832,6 +3071,7 @@ nonisolated private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitLogicErrorObserver()
     uniffiCallbackInitPlatformHttp()
     uniffiCallbackInitPlatformPlugin()
     uniffiCallbackInitPlatformStorage()

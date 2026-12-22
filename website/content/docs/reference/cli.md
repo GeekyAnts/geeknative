@@ -357,9 +357,9 @@ npx geeknative dev --hot                       # same as run all --hot
 
 | Platform | What happens |
 |---|---|
-| `ios` | Boots the chosen simulator if needed, opens Simulator, builds, installs and launches the app by its bundle ID. With `--hot`, builds into `.build/DerivedDataHot` with interposable symbols, launches with `InjectionLite` watching `apps/ios/App`, and streams reload logs until Ctrl-C. |
-| `android` | Uses a connected device or running emulator. If there's none, it starts the first emulator from `emulator -list-avds` and waits for it to boot. Then `./gradlew :app:installDebug` and launches `app.MainActivity`. With `--hot`, enables `dev.thuat.hotreload` for that session, attaches the JVMTI agent (API 26 or later, 4 KB and 16 KB page-size images), and watches `apps/android/app/src/main` until Ctrl-C. |
-| `web` | Starts the TanStack Start dev server at `http://localhost:3000`, with the values in `.env` available to server code. |
+| `ios` | Boots the chosen simulator if needed, opens Simulator, builds, installs and launches the app by its bundle ID. Stays attached and prints the app's logs, including `logic:` reports with the Rust file, line, and trace. A debug build shows the same report in a panel on the app. Ctrl-C stops the app. With `--hot`, builds into `.build/DerivedDataHot` with interposable symbols, launches with `InjectionLite` watching `apps/ios/App`, and streams reload logs until Ctrl-C. A failed hot rebuild prints a `build:` report and shows it on the app that is still running. |
+| `android` | Uses a connected device or running emulator. If there's none, it starts the first emulator from `emulator -list-avds` and waits for it to boot. Then `./gradlew :app:installDebug` and launches `app.MainActivity`. Stays attached and prints `logic:` reports and Android fatals from Logcat. A debug build shows the same report in a panel on the app. Ctrl-C stops the app and leaves the emulator running. With `--hot`, enables `dev.thuat.hotreload` for that session, attaches the JVMTI agent (API 26 or later, 4 KB and 16 KB page-size images), and watches `apps/android/app/src/main` until Ctrl-C. A failed reinstall prints a `build:` report and shows it on the app that is still running. |
+| `web` | Starts the TanStack Start dev server at `http://localhost:3000`, with the values in `.env` available to server code. A shared-logic panic or `SdkError` in the browser is printed in that terminal and shown in a panel on the page. Vite's own overlay still covers TypeScript and React compile errors. |
 | `all` | Starts that same web server and stays open. Keys launch the other apps. `dev` is the same command. With `--hot`, `i` and `a` start the native hot-reload sessions in the background, and `q` stops them with the web server. |
 
 `run` runs `gen` first, so a launch never uses stale generated code or an old `.env`. For shared logic, iOS compiles the simulator library only and Android compiles the one ABI it will install. `make check` compiles those same slices. `make gen ios` and `make gen android` still compile every slice. It takes `GEEKNATIVE_ENV` the same way `check` does. The iOS build sets `ENABLE_PREVIEWS=NO` and `COMPILER_INDEX_STORE_ENABLE=NO`, as `check` and `build` do.
@@ -372,8 +372,8 @@ Boot, install and launch wait in the background, so quit and web output keep wor
 
 | Key | What it does |
 |---|---|
-| `a` | Build, install and launch Android. |
-| `i` | Build, install and launch iOS. |
+| `a` | Build, install and launch Android. Logic errors from that app are prefixed with `android`. |
+| `i` | Build, install and launch iOS. App logs, including logic errors, are prefixed with `ios`. |
 | `r` | Web hot-reloads on its own, so this restarts web only if it has exited. iOS and Android that you already launched in this session are rebuilt, reinstalled and relaunched. With `--hot`, that restarts their hot-reload sessions. |
 | `w` | Restart the web dev server. Also offered if web exits on its own. |
 | `c` | Clear the screen and print the menu again. |

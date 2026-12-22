@@ -9,7 +9,10 @@
 //! - `sdk::ws`: host-driven realtime socket engine
 #![allow(dead_code)]
 
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::fmt::Display;
+use std::panic::Location;
 use std::sync::{Arc, OnceLock, RwLock};
 
 use serde::{Deserialize, Serialize};
@@ -57,13 +60,310 @@ impl std::fmt::Display for SdkError {
 impl std::error::Error for SdkError {}
 
 impl From<plugin::PluginError> for SdkError {
+    #[track_caller]
     fn from(err: plugin::PluginError) -> Self {
-        Self::Plugin {
+        let mapped = Self::Plugin {
             sdk: err.sdk,
             code: err.code,
             reason: err.message,
+        };
+        report_error(&mapped);
+        mapped
+    }
+}
+
+thread_local! {
+    static LOGIC_REPORTING: Cell<bool> = const { Cell::new(false) };
+    static LOGIC_REPORTED: RefCell<Option<String>> = const { RefCell::new(None) };
+    static LOGIC_LAST: RefCell<Option<LogicReport>> = const { RefCell::new(None) };
+    static LOGIC_NOTIFYING: Cell<bool> = const { Cell::new(false) };
+}
+
+static LOGIC_OBSERVER: std::sync::Mutex<Option<std::sync::Arc<dyn Fn(String) + Send + Sync>>> =
+    std::sync::Mutex::new(None);
+
+struct LogicReport {
+    message: String,
+    file: Option<String>,
+    line: Option<u32>,
+    column: Option<u32>,
+    trace: Option<String>,
+    at: Option<String>,
+}
+
+fn cap_trace(trace: String) -> String {
+    trace.lines().take(80).collect::<Vec<_>>().join("\n")
+}
+
+fn json_escape(text: &str) -> String {
+    let mut out = String::new();
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
         }
     }
+    out
+}
+
+impl LogicReport {
+    fn readable(&self) -> String {
+        let mut out = format!("logic: {}", self.message);
+        if let (Some(file), Some(line), Some(column)) = (&self.file, self.line, self.column) {
+            out.push_str(&format!("\n  at {file}:{line}:{column}"));
+        }
+        if let Some(at) = &self.at {
+            out.push_str(&format!("\n  in {at}"));
+        }
+        if let Some(trace) = &self.trace {
+            if !trace.is_empty() {
+                out.push_str("\n  trace:");
+                for line in trace.lines() {
+                    out.push_str("\n    ");
+                    out.push_str(line);
+                }
+            }
+        }
+        out
+    }
+
+    fn json(&self) -> String {
+        let mut out = format!(
+            "{{\"kind\":\"runtime\",\"message\":\"{}\"",
+            json_escape(&self.message)
+        );
+        if let (Some(file), Some(line), Some(column)) = (&self.file, self.line, self.column) {
+            out.push_str(&format!(
+                ",\"location\":{{\"file\":\"{}\",\"line\":{line},\"column\":{column}}}",
+                json_escape(file)
+            ));
+        }
+        if let Some(trace) = &self.trace {
+            if !trace.is_empty() {
+                out.push_str(&format!(",\"trace\":\"{}\"", json_escape(trace)));
+            }
+        }
+        if let Some(at) = &self.at {
+            out.push_str(&format!(",\"at\":\"{}\"", json_escape(at)));
+        }
+        out.push('}');
+        out
+    }
+}
+
+/// Registers a debug-only host callback. The app uses it to show the overlay.
+/// The panic hook does not call it.
+pub fn set_error_observer(observer: Option<std::sync::Arc<dyn Fn(String) + Send + Sync>>) {
+    if let Ok(mut slot) = LOGIC_OBSERVER.lock() {
+        *slot = observer;
+    }
+}
+
+fn notify_error_observer(json: &str) {
+    if LOGIC_NOTIFYING.with(Cell::get) {
+        return;
+    }
+    LOGIC_NOTIFYING.with(|slot| slot.set(true));
+    let observer = LOGIC_OBSERVER.lock().ok().and_then(|slot| slot.clone());
+    if let Some(observer) = observer {
+        observer(json.to_string());
+    }
+    LOGIC_NOTIFYING.with(|slot| slot.set(false));
+}
+
+fn publish(report: &LogicReport, notify_ui: bool) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = notify_ui;
+        emit_logic_line(&report.json());
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for line in report.readable().lines() {
+            emit_logic_line(line);
+        }
+        if notify_ui {
+            notify_error_observer(&report.json());
+        }
+    }
+}
+
+fn logic_reporting() -> bool {
+    LOGIC_REPORTING.with(Cell::get)
+}
+
+fn emit_logic_line(line: &str) {
+    #[cfg(target_os = "android")]
+    android_logic_log(line);
+    #[cfg(target_arch = "wasm32")]
+    wasm_logic_log(line);
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    eprintln!("{line}");
+}
+
+#[cfg(target_os = "android")]
+fn android_logic_log(line: &str) {
+    use std::ffi::{c_char, CString};
+    extern "C" {
+        fn __android_log_write(prio: i32, tag: *const c_char, text: *const c_char) -> i32;
+    }
+    let Ok(text) = CString::new(line) else { return };
+    let Ok(tag) = CString::new("geeknative-logic") else { return };
+    unsafe {
+        __android_log_write(6, tag.as_ptr(), text.as_ptr());
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static WASM_REPORTER: Cell<Option<fn(&str)>> = const { Cell::new(None) };
+}
+
+#[cfg(target_arch = "wasm32")]
+fn wasm_logic_log(line: &str) {
+    WASM_REPORTER.with(|slot| {
+        if let Some(report) = slot.get() {
+            report(line);
+        }
+    });
+}
+
+/// Web glue installs the JS import. The services crate does not depend on wasm-bindgen.
+#[cfg(target_arch = "wasm32")]
+pub fn set_wasm_reporter(report: fn(&str)) {
+    WASM_REPORTER.with(|slot| slot.set(Some(report)));
+}
+
+/// Prints panics and returned `SdkError`s where `make run` can read them.
+pub fn install_panic_hook() {
+    LOGIC_REPORTING.with(|slot| slot.set(true));
+    std::panic::set_hook(Box::new(|info| {
+        let payload = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|msg| (*msg).to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "panic".to_string());
+        let (file, line, column) = match info.location() {
+            Some(loc) => (Some(loc.file().to_string()), Some(loc.line()), Some(loc.column())),
+            None => (None, None, None),
+        };
+        // `PanicHookInfo` on this toolchain has the panic location and no backtrace method.
+        // `force_capture` records the stack from the hook, capped with the location above.
+        let trace = Some(cap_trace(std::backtrace::Backtrace::force_capture().to_string()));
+        let report = LogicReport {
+            message: format!("panic: {payload}"),
+            file,
+            line,
+            column,
+            trace,
+            at: None,
+        };
+        // Native bridges abort the call with `try!`, so the overlay cannot be drawn.
+        // Web turns the panic into a JavaScript exception and the page can show it.
+        publish(&report, cfg!(target_arch = "wasm32"));
+    }));
+}
+
+#[track_caller]
+fn here() -> (&'static str, u32, u32) {
+    let loc = Location::caller();
+    (loc.file(), loc.line(), loc.column())
+}
+
+fn report_at(site: (&'static str, u32, u32), err: &impl Display) {
+    if !logic_reporting() {
+        return;
+    }
+    let (file, line, column) = site;
+    let message = err.to_string();
+    let report = LogicReport {
+        message: message.clone(),
+        file: Some(file.to_string()),
+        line: Some(line),
+        column: Some(column),
+        trace: Some(cap_trace(std::backtrace::Backtrace::force_capture().to_string())),
+        at: None,
+    };
+    LOGIC_REPORTED.with(|slot| *slot.borrow_mut() = Some(message));
+    LOGIC_LAST.with(|slot| *slot.borrow_mut() = Some(LogicReport {
+        message: report.message.clone(),
+        file: report.file.clone(),
+        line: report.line,
+        column: report.column,
+        trace: report.trace.clone(),
+        at: None,
+    }));
+    publish(&report, true);
+}
+
+#[track_caller]
+fn report_error(err: &impl Display) {
+    report_at(here(), err);
+}
+
+#[track_caller]
+fn finish<T>(result: Result<T, SdkError>) -> Result<T, SdkError> {
+    if let Err(err) = &result {
+        report_error(err);
+    }
+    result
+}
+
+/// Returns `Err(err)` after logging it with the caller's file and line.
+#[track_caller]
+pub fn fail<T>(err: SdkError) -> Result<T, SdkError> {
+    finish(Err(err))
+}
+
+/// Logs an error crossing into an app. Skips a second copy when `report_error` just logged it,
+/// and names the export that returned it.
+pub fn note_boundary(err: &impl Display, at: &str) {
+    if !logic_reporting() {
+        return;
+    }
+    let display = err.to_string();
+    let skip = LOGIC_REPORTED.with(|slot| {
+        let mut last = slot.borrow_mut();
+        if last.as_deref() == Some(display.as_str()) {
+            *last = None;
+            true
+        } else {
+            false
+        }
+    });
+    if skip {
+        let json = LOGIC_LAST.with(|slot| {
+            let mut last = slot.borrow_mut();
+            let report = last.as_mut()?;
+            report.at = Some(at.to_string());
+            Some(report.json())
+        });
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(json) = json {
+            emit_logic_line(&format!("logic:   in {at}"));
+            notify_error_observer(&json);
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = json;
+        return;
+    }
+    publish(
+        &LogicReport {
+            message: display,
+            file: None,
+            line: None,
+            column: None,
+            trace: None,
+            at: Some(at.to_string()),
+        },
+        true,
+    );
 }
 
 struct InMemoryHostStorage {

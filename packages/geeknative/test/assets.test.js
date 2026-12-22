@@ -263,3 +263,46 @@ test('the favicon migration rewrites only the old svg link', () => {
   assert.match(readFileSync(file, 'utf8'), /href: '\/favicon\.ico'/)
   assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
 })
+
+test('the logic log migration inserts the vite plugin once', () => {
+  const migration = MIGRATIONS.find((item) => item.id === 'logic-log-plugin')
+  assert.ok(migration?.run)
+  const dir = tempDir()
+  const relative = 'apps/web/vite.config.ts'
+  const file = path.join(dir, relative)
+  mkdirSync(path.dirname(file), { recursive: true })
+  const original = "import { geeknativeWasm } from './wasm-plugin.ts'\nexport default { plugins: [geeknativeWasm(), tailwindcss()] }\n"
+  writeFileSync(file, original)
+  assert.deepEqual(migration.run(dir, { dryRun: true }).changed, [relative, 'apps/web/logic-log-plugin.ts'])
+  assert.equal(readFileSync(file, 'utf8'), original)
+  assert.equal(existsSync(path.join(dir, 'apps/web/logic-log-plugin.ts')), false)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [relative, 'apps/web/logic-log-plugin.ts'])
+  assert.match(readFileSync(file, 'utf8'), /geeknativeLogicLog\(\)/)
+  assert.equal(existsSync(path.join(dir, 'apps/web/logic-log-plugin.ts')), true)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
+})
+
+test('the dev error migration mounts the overlay once', () => {
+  const migration = MIGRATIONS.find((item) => item.id === 'dev-error-overlay')
+  assert.ok(migration?.run)
+  const dir = tempDir()
+  const web = 'apps/web/src/routes/__root.tsx'
+  const rootView = 'apps/ios/App/Core/RootView.swift'
+  mkdirSync(path.join(dir, 'apps/web/src/routes'), { recursive: true })
+  mkdirSync(path.join(dir, 'apps/ios/App/Core'), { recursive: true })
+  writeFileSync(
+    path.join(dir, web),
+    "import { AppearanceEffect, appearanceScript } from '#/core/AppearanceEffect'\n      <AppearanceEffect />\n",
+  )
+  writeFileSync(
+    path.join(dir, rootView),
+    'path = (note.object as? String) == "settings" ? [.settings] : []\n        }\n    }\n',
+  )
+  const first = migration.run(dir, { dryRun: false }).changed
+  assert.ok(first.includes(web))
+  assert.ok(first.includes(rootView))
+  assert.ok(first.includes('apps/web/src/core/DevErrorOverlay.tsx'))
+  assert.match(readFileSync(path.join(dir, web), 'utf8'), /<DevErrorOverlay \/>/)
+  assert.match(readFileSync(path.join(dir, rootView), 'utf8'), /DevErrorOverlay\(\)/)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
+})

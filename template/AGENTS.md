@@ -114,7 +114,7 @@ Ask only when a wrong guess is expensive to undo: the data model, the navigation
 | `make build`, `make build-ios`, `make build-android`, `make build-web` | Compile without tests. iOS is the simulator, Android is one ABI, web type-checks only. Use this while editing |
 | `make check` | Validates contracts, then builds and tests every app in contracts/app.json at the same time. The finish line, not the edit loop |
 | `make check-ios`, `make check-android`, `make check-web` | One app; full logs go to .geeknative/logs/ |
-| `make run-ios`, `make run-android`, `make run-web` | Builds and launches one app (`HOT=1` or the `hot` goal on `run-ios` or `run-android` enables live UI hot reload; Make rejects `--hot`) |
+| `make run-ios`, `make run-android`, `make run-web` | Builds and launches one app and streams its logs, including shared-logic errors with file, line, and a trace. A debug build also shows that report on screen (`HOT=1` or the `hot` goal on `run-ios` or `run-android` enables live UI hot reload; Make rejects `--hot`). Ctrl-C stops a native app |
 | `make run-all` | Starts the web dev server and launches iOS or Android from the same terminal (`HOT=1` or the `hot` goal hot-reloads native apps; otherwise `r` rebuilds them. Make rejects `--hot`) |
 | `make parity` | Updates spec/parity.md |
 | `make pin` | For a project created from a geeknative checkout: moves it to a fresh snapshot of that checkout (`make doctor` says when there's a newer one) |

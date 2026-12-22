@@ -46,7 +46,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		A1B2C3D4E5F60000000000A0 /* Exceptions for "App" folder in "App" target */ = {
+		A1B2C3D4E5F60000000000A3 /* Exceptions for "App" folder in "App" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Generated/LogicFFI.h,
@@ -61,7 +61,7 @@
 		A1B2C3D4E5F6000000000005 /* App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				A1B2C3D4E5F60000000000A0 /* Exceptions for "App" folder in "App" target */,
+				A1B2C3D4E5F60000000000A3 /* Exceptions for "App" folder in "App" target */,
 			);
 			path = App;
 			sourceTree = "<group>";

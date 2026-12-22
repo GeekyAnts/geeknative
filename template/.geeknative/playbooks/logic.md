@@ -37,6 +37,8 @@ Types that can cross are `bool`, `i32`, `i64`, `f64`, `String`, `Option`, `Vec`,
 
 Do not add a second reducer in Swift, Kotlin, or TypeScript. The store is the one object the SDK exports (`new`, `state`, `dispatch`). Do not add callbacks, async methods, or a process-global store. One screen owns the store. A second screen that needs the same snapshot receives that object. It does not call `new` again. If a rule cannot be expressed as `load`, `reduce`, and that store, change the spec.
 
+A panic, and an `SdkError` from `sdk::http`, `sdk::storage`, or a plugin, is printed in the terminal that ran `make run-ios`, `make run-android`, `make run-web`, or `make run-all`. The report names the error, the Rust file and line, and a trace. A debug build also shows that report in a dismissible panel. Return a hand-built error with `sdk::fail(err)` so the report includes the call site. A hot rebuild that fails prints a `build:` report in that same terminal and, when the previous app is still on screen, in the panel. The first native build has no app yet, so its report is only in the terminal. `make run` installs the hook. `cargo test` does not. Release builds do not show the panel.
+
 Shared HTTP and realtime calls can be `pub async fn` in a `pub mod`, including modules written by `geeknative import-api`. On web, build a data-carrying action with its generated factory (for example `selectAppearance`), because that bridge cannot construct one. The same function is available from Kotlin, Swift, and JavaScript, with a camelCase name (`settings_load` becomes `settingsLoad`).
 
 Platform tests name every `AC-*` and assert against the generated functions. The transition table is tested in the Rust crate. Native chrome stays native.

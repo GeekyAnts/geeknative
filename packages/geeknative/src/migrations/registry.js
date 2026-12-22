@@ -1,6 +1,7 @@
 // @ts-check
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /**
  * Project-owned migrations. `geeknative upgrade` never runs these; `geeknative migrate` does.
@@ -29,7 +30,224 @@ export const MIGRATIONS = [
     title: 'Point the web shell at the generated favicon.ico',
     run: pointWebShellAtFavicon,
   },
+  {
+    id: 'logic-log-plugin',
+    since: '0.1.1',
+    kind: 'scripted',
+    title: 'Print shared-logic errors in the web dev server',
+    run: addLogicLogPlugin,
+  },
+  {
+    id: 'dev-error-overlay',
+    since: '0.1.1',
+    kind: 'scripted',
+    title: 'Show shared-logic and rebuild errors on the debug screen',
+    run: addDevErrorOverlay,
+  },
 ]
+
+const LOGIC_LOG_IMPORT = "import { geeknativeLogicLog } from './logic-log-plugin.ts'\n"
+const WASM_IMPORT = "import { geeknativeWasm } from './wasm-plugin.ts'\n"
+
+/**
+ * Inserts the dev-server logic log plugin into an untouched Vite config.
+ * A config that already has it, or that no longer calls `geeknativeWasm()`, is left alone.
+ * @param {string} root
+ * @param {{ dryRun: boolean }} options
+ * @returns {{ changed: string[] }}
+ */
+function addLogicLogPlugin(root, { dryRun }) {
+  const configRel = 'apps/web/vite.config.ts'
+  const pluginRel = 'apps/web/logic-log-plugin.ts'
+  const configPath = path.join(root, configRel)
+  const pluginPath = path.join(root, pluginRel)
+  if (!existsSync(configPath)) return { changed: [] }
+  const text = readFileSync(configPath, 'utf8')
+  if (text.includes('geeknativeLogicLog')) return { changed: [] }
+  if (!text.includes(WASM_IMPORT.trim()) || !text.includes('geeknativeWasm()')) {
+    console.error(
+      'logic-log-plugin: apps/web/vite.config.ts does not match the template, so browser logic errors stay in the browser console until geeknativeLogicLog() is added.',
+    )
+    return { changed: [] }
+  }
+  const plugin = `import type { Plugin } from 'vite'
+
+/** Prints shared-logic errors forwarded from the browser during \`make run-web\`. */
+export function geeknativeLogicLog(): Plugin {
+  return {
+    name: 'geeknative-logic-log',
+    apply: 'serve',
+    configureServer(server) {
+      server.ws.on('geeknative:logic-error', (line: unknown) => {
+        if (typeof line !== 'string' || line.length === 0) return
+        server.config.logger.error(line)
+      })
+    },
+  }
+}
+`
+  if (!dryRun) {
+    writeFileSync(pluginPath, plugin)
+    const next = text
+      .replace(WASM_IMPORT, `${LOGIC_LOG_IMPORT}${WASM_IMPORT}`)
+      .replace('geeknativeWasm(),', 'geeknativeWasm(), geeknativeLogicLog(),')
+    writeFileSync(configPath, next)
+  }
+  return { changed: [configRel, pluginRel] }
+}
+
+const DEV_ERROR_FILES = [
+  'apps/ios/App/Core/DevErrorOverlay.swift',
+  'apps/android/app/src/debug/kotlin/app/core/DevErrorOverlay.kt',
+  'apps/android/app/src/release/kotlin/app/core/DevErrorOverlay.kt',
+  'apps/web/src/core/DevErrorOverlay.tsx',
+]
+
+const DEV_ERROR_BUNDLE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dev-error')
+
+/**
+ * Copies the debug overlay into a project that does not have it, and mounts it when the
+ * app roots still match the template. A root that has drifted is left alone.
+ * @param {string} root
+ * @param {{ dryRun: boolean }} options
+ * @returns {{ changed: string[] }}
+ */
+function addDevErrorOverlay(root, { dryRun }) {
+  /** @type {string[]} */
+  const changed = []
+  let copiedOverlay = false
+  for (const relative of DEV_ERROR_FILES) {
+    const dest = path.join(root, relative)
+    if (existsSync(dest)) continue
+    copiedOverlay = true
+    changed.push(relative)
+    if (!dryRun) {
+      mkdirSync(path.dirname(dest), { recursive: true })
+      writeFileSync(dest, readFileSync(path.join(DEV_ERROR_BUNDLE, relative)))
+    }
+  }
+  changed.push(
+    ...patchDevError(root, 'apps/web/src/routes/__root.tsx', dryRun, (text) => {
+      if (text.includes('DevErrorOverlay')) return text
+      if (!text.includes("from '#/core/AppearanceEffect'") || !text.includes('<AppearanceEffect />')) {
+        console.error(
+          'dev-error-overlay: apps/web/src/routes/__root.tsx does not match the template. Mount <DevErrorOverlay /> once in the shell.',
+        )
+        return text
+      }
+      return text
+        .replace("from '#/core/AppearanceEffect'\n", "from '#/core/AppearanceEffect'\nimport { DevErrorOverlay } from '#/core/DevErrorOverlay'\n")
+        .replace('<AppearanceEffect />', '<DevErrorOverlay />\n      <AppearanceEffect />')
+    }),
+  )
+  changed.push(
+    ...patchDevError(root, 'apps/ios/App/Core/RootView.swift', dryRun, (text) => {
+      if (text.includes('DevErrorOverlay')) return text
+      const anchor = 'path = (note.object as? String) == "settings" ? [.settings] : []\n        }\n    }'
+      if (!text.includes(anchor)) {
+        console.error(
+          'dev-error-overlay: apps/ios/App/Core/RootView.swift does not match the template. Add .overlay { DevErrorOverlay() } on the root.',
+        )
+        return text
+      }
+      return text.replace(
+        anchor,
+        'path = (note.object as? String) == "settings" ? [.settings] : []\n        }\n        .overlay(alignment: .bottom) { DevErrorOverlay() }\n    }',
+      )
+    }),
+  )
+  changed.push(
+    ...patchDevError(root, 'apps/ios/App/Core/LogicSdk.swift', dryRun, (text) => {
+      if (text.includes('DevErrorSupport.start()')) return text
+      const anchor = 'storage: UserDefaultsPlatformStorage(defaults: defaults)\n        )\n    }'
+      if (!text.includes(anchor)) {
+        console.error(
+          'dev-error-overlay: apps/ios/App/Core/LogicSdk.swift does not match the template. Call DevErrorSupport.start() after configureLogicSdk in configureLive.',
+        )
+        return text
+      }
+      return text.replace(anchor, 'storage: UserDefaultsPlatformStorage(defaults: defaults)\n        )\n        DevErrorSupport.start()\n    }')
+    }),
+  )
+  changed.push(
+    ...patchDevError(root, 'apps/android/app/src/main/kotlin/app/MainActivity.kt', dryRun, (text) => {
+      if (text.includes('DevErrorOverlay()')) return text
+      if (!text.includes('AppNavigation()')) {
+        console.error(
+          'dev-error-overlay: MainActivity.kt does not match the template. Call DevErrorOverlay() beside AppNavigation().',
+        )
+        return text
+      }
+      let next = text.replace('AppNavigation()', 'AppNavigation()\n                        DevErrorOverlay()')
+      if (!next.includes('import app.core.DevErrorOverlay')) {
+        next = next.replace('import app.core.LocalAppContainer', 'import app.core.DevErrorOverlay\nimport app.core.LocalAppContainer')
+      }
+      return next
+    }),
+  )
+  changed.push(
+    ...patchDevError(root, 'apps/android/app/src/main/kotlin/app/core/LogicSdk.kt', dryRun, (text) => {
+      if (text.includes('DevErrorSupport.start()')) return text
+      const anchor = 'storage = DataStorePlatformStorage(context.applicationContext.logicDataStore),\n            )\n        } catch'
+      if (!text.includes(anchor)) {
+        console.error(
+          'dev-error-overlay: LogicSdk.kt does not match the template. Call DevErrorSupport.start() after configureLogicSdk in configureLive.',
+        )
+        return text
+      }
+      return text.replace(
+        anchor,
+        'storage = DataStorePlatformStorage(context.applicationContext.logicDataStore),\n            )\n            DevErrorSupport.start()\n        } catch',
+      )
+    }),
+  )
+  if (copiedOverlay) changed.push(...ensureDevErrorStrings(root, dryRun))
+  return { changed: changed.filter(Boolean) }
+}
+
+/**
+ * The overlay reads these keys. Add them when the panel is copied into a project that
+ * does not have them yet.
+ * @param {string} root
+ * @param {boolean} dryRun
+ * @returns {string[]}
+ */
+function ensureDevErrorStrings(root, dryRun) {
+  const relative = 'contracts/strings/en.json'
+  const file = path.join(root, relative)
+  if (!existsSync(file)) return []
+  let text = readFileSync(file, 'utf8')
+  const keys = [
+    ['"devError.dismiss"', '  "devError.dismiss": "Dismiss"'],
+    ['"devError.inLocation"', '  "devError.inLocation": "in {at}"'],
+  ]
+  let changed = false
+  for (const [needle, line] of keys) {
+    if (text.includes(needle)) continue
+    text = text.replace(/\n}\s*$/, `,\n${line}\n}`)
+    changed = true
+  }
+  if (!changed) return []
+  if (!dryRun) writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`)
+  return [relative]
+}
+
+/**
+ * @param {string} root
+ * @param {string} relative
+ * @param {boolean} dryRun
+ * @param {(text: string) => string} edit
+ * @returns {string[]}
+ */
+function patchDevError(root, relative, dryRun, edit) {
+  const file = path.join(root, relative)
+  if (!existsSync(file)) return []
+  const text = readFileSync(file, 'utf8')
+  const next = edit(text)
+  if (next === text) return []
+  if (!dryRun) writeFileSync(file, next)
+  return [relative]
+}
 
 const OLD_FAVICON_LINK = `{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }`
 const NEW_FAVICON_LINK = `{ rel: 'icon', href: '/favicon.ico' }`

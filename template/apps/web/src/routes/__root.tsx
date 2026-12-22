@@ -3,6 +3,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { HeadContent, Outlet, ScriptOnce, Scripts, createRootRouteWithContext, useRouteContext } from '@tanstack/react-router'
 import type { AppContainer } from '#/core/AppContainer'
 import { AppearanceEffect, appearanceScript } from '#/core/AppearanceEffect'
+import { DevErrorOverlay } from '#/core/DevErrorOverlay'
 import { SiteHeader } from '#/core/navigation/SiteHeader'
 import { registerWebPush } from '#/features/notifications/registerWebPush'
 import { AppIdentity } from '#/generated/app'
@@ -55,6 +56,7 @@ function AppShell() {
 
   return (
     <>
+      <DevErrorOverlay />
       <AppearanceEffect />
       <SiteHeader />
       <main className="px-lg py-xl md:px-xl">

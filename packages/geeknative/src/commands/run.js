@@ -13,6 +13,9 @@ import { CliError, color, log } from '../lib/log.js'
 import { createProgress, GRADLE_PHASES, XCODE_PHASES } from '../lib/progress.js'
 import { activeAndroidAbi, adb, emulator, findAndroidSdk, pickSimulator, writeLocalProperties, XCODE_AGENT_SETTINGS } from '../lib/toolchains.js'
 import { gen } from './gen.js'
+import { DEV_ERROR_PORT, createReportFilter, isLogicLogLine, reportBuildFailure } from './dev-error.js'
+
+export { isLogicLogLine }
 
 const ANDROID_AGENT_ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../assets/android-hotreload-agent')
 
@@ -140,7 +143,10 @@ export async function runIos(root, environment, { hot = false, background = fals
   ]
   const build = await runLogged('xcodebuild', buildArgs, { cwd: iosDir, logFile, onLine: progress.onLine })
   progress.stop()
-  if (build.code !== 0) throw new CliError(`Build failed. Run \`make check-ios\` for details (log: ${path.relative(root, logFile)}).`)
+  if (build.code !== 0) {
+    await reportBuildFailure(logFile)
+    throw new CliError(`Build failed. Run \`make check-ios\` for details (log: ${path.relative(root, logFile)}).`)
+  }
 
   const app = path.join(iosDir, derivedDataRel, 'Build', 'Products', 'Debug-iphonesimulator', 'App.app')
   if ((await captureAsync('xcrun', ['simctl', 'install', simulator.udid, app])) === null) {
@@ -148,11 +154,13 @@ export async function runIos(root, environment, { hot = false, background = fals
   }
 
   if (!hot) {
-    if ((await captureAsync('xcrun', ['simctl', 'launch', simulator.udid, id])) === null) {
-      throw new CliError(`Could not launch ${id}.`)
-    }
-    log.ok('ios', `running on ${simulator.name} (${simulator.runtime})`)
-    return
+    log.ok(
+      'ios',
+      background
+        ? `running on ${simulator.name} (${simulator.runtime}). App logs stream in this terminal.`
+        : `running on ${simulator.name} (${simulator.runtime}). Streaming app logs. Ctrl-C stops the app.`,
+    )
+    return streamIosConsole({ udid: simulator.udid, bundleId: id, background })
   }
 
   const buildLog = latestXcactivityLog(path.join(iosDir, derivedDataRel, 'Logs', 'Build'))
@@ -178,6 +186,7 @@ export async function runIos(root, environment, { hot = false, background = fals
       env: {
         SIMCTL_CHILD_GEEKNATIVE_HOT_RELOAD: '1',
         SIMCTL_CHILD_INJECTION_DIRECTORIES: path.join(iosDir, 'App'),
+        SIMCTL_CHILD_RUST_BACKTRACE: '1',
       },
     },
   )
@@ -253,12 +262,24 @@ export async function runAndroid(root, environment, { hot = false, background = 
       onLine: progress.onLine,
     })
     progress.stop()
-    if (install.code !== 0) throw new CliError(`Install failed. Run \`make check-android\` for details (log: ${path.relative(root, logFile)}).`)
+    if (install.code !== 0) {
+      await reportBuildFailure(logFile)
+      throw new CliError(`Install failed. Run \`make check-android\` for details (log: ${path.relative(root, logFile)}).`)
+    }
     // -W waits until the app has drawn its first frame, so "running" means it's on screen.
     const launch = await captureAsync(adbPath, ['shell', 'am', 'start', '-W', '-n', `${id}/app.MainActivity`], { timeout: 120_000 })
     if (launch === null || /Error|Status: (?!ok)/.test(launch)) throw new CliError(`Could not launch ${id}.${launch ? `\n${launch}` : ''}`)
     const shown = launch.match(/TotalTime: (\d+)/)?.[1]
-    log.ok('android', `running ${id}${shown ? ` (on screen after ${(Number(shown) / 1000).toFixed(1)}s)` : ''}`)
+    const shownText = shown ? ` (on screen after ${(Number(shown) / 1000).toFixed(1)}s)` : ''
+    log.ok(
+      'android',
+      background
+        ? `running ${id}${shownText}. Logic errors stream in this terminal.`
+        : `running ${id}${shownText}. Streaming logic errors. Ctrl-C stops the app.`,
+    )
+    const logs = await followAndroidLogicLogs(adbPath, id, { prefix: background ? 'android  ' : '' })
+    if (background) return logs
+    await untilSignal(logs.stop)
     return
   }
 
@@ -311,7 +332,10 @@ export async function runAndroid(root, environment, { hot = false, background = 
       },
     )
     progress.stop()
-    if (install.code !== 0) throw new CliError(`Install failed. Run \`make check-android\` for details (log: ${path.relative(root, logFile)}).`)
+    if (install.code !== 0) {
+      await reportBuildFailure(logFile)
+      throw new CliError(`Install failed. Run \`make check-android\` for details (log: ${path.relative(root, logFile)}).`)
+    }
 
     const launch = await captureAsync(adbPath, ['-s', serial, 'shell', 'am', 'start', '-W', '-n', `${id}/app.MainActivity`], { timeout: 120_000 })
     if (launch === null || /Error|Status: (?!ok)/.test(launch)) throw new CliError(`Could not launch ${id}.${launch ? `\n${launch}` : ''}`)
@@ -459,6 +483,7 @@ async function runIosHotSession(session) {
 
   let offset = existsSync(simHotLog) ? readFileSync(simHotLog).length : 0
   let remainder = ''
+  const keep = createReportFilter()
   while (!stopped) {
     if (existsSync(simHotLog)) {
       const buf = readFileSync(simHotLog)
@@ -470,6 +495,7 @@ async function runIosHotSession(session) {
         remainder = parts.pop() ?? ''
         for (const line of parts) {
           if (line.includes('🔥')) log.detail(line.trim())
+          if (keep(line)) process.stdout.write(`${line}\n`)
           if (iosHotReloadNeedsRebuild(line)) schedule()
         }
       }
@@ -516,6 +542,7 @@ async function rebuildIosHotApp(session) {
   const build = await runLogged('xcodebuild', buildArgs, { cwd: iosDir, logFile, onLine: progress.onLine })
   progress.stop()
   if (build.code !== 0) {
+    await reportBuildFailure(logFile)
     log.step('ios', 'rebuild failed; hot reload keeps the previous app')
     return
   }
@@ -542,6 +569,7 @@ async function rebuildIosHotApp(session) {
       env: {
         SIMCTL_CHILD_GEEKNATIVE_HOT_RELOAD: '1',
         SIMCTL_CHILD_INJECTION_DIRECTORIES: appDir,
+        SIMCTL_CHILD_RUST_BACKTRACE: '1',
       },
     },
   )
@@ -593,6 +621,15 @@ function runAndroidHotSession(session) {
 
   return new Promise((resolve) => {
     let stopped = false
+    /** @type {{ stop: () => void, close: () => void } | null} */
+    let logs = null
+    const attachLogs = () => {
+      void followAndroidLogicLogs(adbPath, id).then((handle) => {
+        if (stopped) handle.close()
+        else logs = handle
+      })
+    }
+    attachLogs()
     let reinstalling = false
     let queued = false
     /** @type {import('node:child_process').ChildProcess | null} */
@@ -673,12 +710,16 @@ function runAndroidHotSession(session) {
       )
       progress.stop()
       if (install.code !== 0) {
+        await reportBuildFailure(logFile)
         log.step('android', `reinstall failed; hot reload keeps watching the previous build (log: ${path.relative(root, logFile)})`)
       } else {
         const launch = await captureAsync(adbPath, ['-s', serial, 'shell', 'am', 'start', '-W', '-n', `${id}/app.MainActivity`], { timeout: 120_000 })
         if (launch === null || /Error|Status: (?!ok)/.test(launch)) {
           log.step('android', `could not relaunch ${id}; hot reload keeps watching`)
         } else {
+          logs?.close()
+          logs = null
+          attachLogs()
           log.ok('android', 'hot reload reattached')
         }
       }
@@ -715,6 +756,7 @@ function runAndroidHotSession(session) {
     }
 
     onStop = () => {
+      logs?.stop()
       killChild()
       finish(130)
     }
@@ -734,6 +776,131 @@ function debounce(fn, ms) {
     if (timer) clearTimeout(timer)
     timer = setTimeout(fn, ms)
   }
+}
+
+/**
+ * Launches the iOS app and keeps its stdout and stderr.
+ * Foreground waits until the app exits. Background returns a stop handle for `run all`.
+ * @param {{ udid: string, bundleId: string, background: boolean }} options
+ * @returns {Promise<{ stop: () => void } | void>}
+ */
+function streamIosConsole({ udid, bundleId, background }) {
+  const child = spawn(
+    'xcrun',
+    ['simctl', 'launch', '--console', '--terminate-running-process', udid, bundleId],
+    {
+      stdio: background ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+      env: { ...process.env, SIMCTL_CHILD_RUST_BACKTRACE: '1' },
+    },
+  )
+  const stop = () => {
+    if (child.exitCode === null && !child.killed) {
+      try {
+        child.kill('SIGTERM')
+      } catch {
+        // already exited
+      }
+    }
+  }
+  if (!background) {
+    return new Promise((resolve, reject) => {
+      child.on('error', reject)
+      child.on('close', () => resolve())
+    })
+  }
+  const write = prefixedLines('ios  ')
+  child.stdout?.on('data', write)
+  child.stderr?.on('data', write)
+  child.on('error', (error) => log.fail('ios', error.message))
+  return Promise.resolve({ stop })
+}
+
+/**
+ * Follows one app's logcat and prints logic failures and Android fatals.
+ * @param {string} adbPath
+ * @param {string} appId
+ * @param {{ prefix?: string }} [options]
+ * @returns {Promise<{ stop: () => void, close: () => void }>}
+ */
+async function followAndroidLogicLogs(adbPath, appId, { prefix = '' } = {}) {
+  const pidOut = await captureAsync(adbPath, ['shell', 'pidof', appId])
+  const pid = pidOut?.trim().split(/\s+/).find(Boolean)
+  if (!pid) {
+    log.warn('android', 'could not read the app process, so logic errors stay in Logcat')
+    return { stop() {}, close() {} }
+  }
+  const serial = firstConnectedSerial(adbPath)
+  if (serial) await forwardDevErrorPort(adbPath, serial)
+  const child = spawn(adbPath, ['logcat', `--pid=${pid}`, '-v', 'brief'], { stdio: ['ignore', 'pipe', 'pipe'] })
+  const write = filteredLines(prefix)
+  child.stdout?.on('data', write)
+  child.stderr?.on('data', write)
+  const close = () => {
+    if (child.exitCode === null && !child.killed) {
+      try {
+        child.kill('SIGTERM')
+      } catch {
+        // already exited
+      }
+    }
+  }
+  return {
+    close,
+    stop() {
+      close()
+      if (serial) void clearDevErrorPort(adbPath, serial)
+      spawn(adbPath, ['shell', 'am', 'force-stop', appId], { stdio: 'ignore' }).unref()
+    },
+  }
+}
+
+/** @param {() => void} stop */
+function untilSignal(stop) {
+  return new Promise((resolve) => {
+    const finish = () => {
+      process.off('SIGINT', finish)
+      process.off('SIGTERM', finish)
+      stop()
+      resolve(undefined)
+    }
+    process.on('SIGINT', finish)
+    process.on('SIGTERM', finish)
+  })
+}
+
+/** @param {string} prefix */
+function prefixedLines(prefix) {
+  let pending = ''
+  return (/** @type {Buffer} */ chunk) => {
+    pending += chunk.toString()
+    const parts = pending.split('\n')
+    pending = parts.pop() ?? ''
+    for (const line of parts) process.stdout.write(`${prefix}${line}\n`)
+  }
+}
+
+/** @param {string} prefix */
+function filteredLines(prefix) {
+  let pending = ''
+  const keep = createReportFilter()
+  return (/** @type {Buffer} */ chunk) => {
+    pending += chunk.toString()
+    const parts = pending.split('\n')
+    pending = parts.pop() ?? ''
+    for (const line of parts) {
+      if (keep(line)) process.stdout.write(`${prefix}${line}\n`)
+    }
+  }
+}
+
+/** @param {string} adbPath @param {string} serial */
+function forwardDevErrorPort(adbPath, serial) {
+  return captureAsync(adbPath, ['-s', serial, 'reverse', `tcp:${DEV_ERROR_PORT}`, `tcp:${DEV_ERROR_PORT}`])
+}
+
+/** @param {string} adbPath @param {string} serial */
+function clearDevErrorPort(adbPath, serial) {
+  return captureAsync(adbPath, ['-s', serial, 'reverse', '--remove', `tcp:${DEV_ERROR_PORT}`])
 }
 
 /** @param {string} root */

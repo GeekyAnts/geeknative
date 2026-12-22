@@ -210,6 +210,7 @@ pub fn configure_logic_sdk(
     http: Option<std::sync::Arc<dyn PlatformHttp>>,
     storage: Option<std::sync::Arc<dyn PlatformStorage>>,
 ) {
+    app::sdk::install_panic_hook();
     app::sdk::install_runtime(
         app::sdk::SdkConfig {
             environment: config.environment,
@@ -233,6 +234,19 @@ pub fn configure_logic_plugins(plugin: Option<std::sync::Arc<dyn PlatformPlugin>
             std::sync::Arc::new(UniffiPluginAdapter { inner })
         }),
     );
+}
+
+#[uniffi::export(with_foreign)]
+pub trait LogicErrorObserver: Send + Sync {
+    fn on_error(&self, report_json: String);
+}
+
+#[uniffi::export]
+pub fn set_logic_error_observer(observer: Option<std::sync::Arc<dyn LogicErrorObserver>>) {
+    app::sdk::set_error_observer(observer.map(|inner| {
+        std::sync::Arc::new(move |json: String| inner.on_error(json))
+            as std::sync::Arc<dyn Fn(String) + Send + Sync>
+    }));
 }
 
 #[uniffi::export]

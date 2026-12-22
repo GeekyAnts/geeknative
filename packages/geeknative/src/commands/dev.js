@@ -232,8 +232,8 @@ export async function dev(root, { hot = false } = {}) {
       const androidAbi = platform === 'android' ? androidAbiForRun(root) : undefined
       gen(root, { quiet: true, platforms: [platform], active: true, androidAbi })
       const session = platform === 'ios'
-        ? await runIos(root, environment, { hot, background: hot })
-        : await runAndroid(root, environment, { hot, background: hot })
+        ? await runIos(root, environment, { hot, background: true })
+        : await runAndroid(root, environment, { hot, background: true })
       if (session?.stop) stops.set(platform, session.stop)
       launched.add(platform)
     } catch (error) {

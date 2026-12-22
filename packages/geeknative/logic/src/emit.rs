@@ -1028,6 +1028,9 @@ fn native_method(object: &Object, method: &Method) -> String {
         .unwrap_or_default();
     let call = format!("guard.{}({call_args})", method.name);
     let body = match &method.ret {
+        Some(Type::Result { ok, err }) => {
+            logged_result(&call, ok, err, LoggedResult::Native, &format!("{}::{}", object.name, method.name))
+        }
         Some(ty) => expr_from(&call, ty),
         None => call,
     };
@@ -1086,10 +1089,7 @@ fn web_method(object: &Object, method: &Method) -> String {
     let (ret, body) = match &method.ret {
         Some(Type::Result { ok, err }) => (
             format!(" -> Result<{}, JsValue>", wasm_ty(ok)),
-            format!(
-                "{call}.map(|value| {}).map_err(|err| JsValue::from_str(&format!(\"{{:?}}\", {err}::from_logic(err))))",
-                expr_from("value", ok)
-            ),
+            logged_result(&call, ok, err, LoggedResult::JsDebug, &format!("{}::{}", object.name, method.name)),
         ),
         Some(ty) => (format!(" -> {}", wasm_ty(ty)), expr_from(&call, ty)),
         None => (String::new(), call),
@@ -1125,6 +1125,7 @@ fn native_fn(func: &Function) -> String {
     let await_suffix = if func.is_async { ".await" } else { "" };
     let call = format!("{target}({call_args}){await_suffix}");
     let body = match &func.ret {
+        Some(Type::Result { ok, err }) => logged_result(&call, ok, err, LoggedResult::Native, &func.name),
         Some(ty) => expr_from(&call, ty),
         None => call,
     };
@@ -1453,10 +1454,7 @@ fn web_fn(func: &Function) -> String {
     let (ret, body) = match &func.ret {
         Some(Type::Result { ok, err }) => (
             format!(" -> Result<{}, JsValue>", wasm_ty(ok)),
-            format!(
-                "{call}.map(|value| {}).map_err(|err| {err}::from_logic(err).into_js_error())",
-                expr_from("value", ok)
-            ),
+            logged_result(&call, ok, err, LoggedResult::JsError, &func.name),
         ),
         Some(ty) => (format!(" -> {}", wasm_ty(ty)), expr_from(&call, ty)),
         None => (String::new(), call),
@@ -1533,6 +1531,25 @@ fn expr_into(expr: &str, ty: &Type) -> String {
             expr_into("value", ok)
         ),
     }
+}
+
+enum LoggedResult {
+    Native,
+    JsError,
+    JsDebug,
+}
+
+/// Converts a `Result` at the bridge and logs it once for the `make run` terminal.
+fn logged_result(call: &str, ok: &Type, err: &str, kind: LoggedResult, at: &str) -> String {
+    let ok_expr = expr_from("value", ok);
+    let tail = match kind {
+        LoggedResult::Native => "mapped",
+        LoggedResult::JsError => "mapped.into_js_error()",
+        LoggedResult::JsDebug => "JsValue::from_str(&format!(\"{:?}\", mapped))",
+    };
+    format!(
+        "{call}.map(|value| {ok_expr}).map_err(|err| {{ let mapped = {err}::from_logic(err); app::sdk::note_boundary(&mapped, \"{at}\"); {tail} }})"
+    )
 }
 
 fn expr_from(expr: &str, ty: &Type) -> String {

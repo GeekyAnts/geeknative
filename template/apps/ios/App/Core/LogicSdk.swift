@@ -14,6 +14,7 @@ nonisolated enum LogicSdk {
             http: URLSessionPlatformHttp(session: session),
             storage: UserDefaultsPlatformStorage(defaults: defaults)
         )
+        DevErrorSupport.start()
     }
 
     static func configurePreview(

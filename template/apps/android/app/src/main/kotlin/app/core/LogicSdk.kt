@@ -40,6 +40,7 @@ object LogicSdk {
                 http = HttpUrlPlatformHttp(),
                 storage = DataStorePlatformStorage(context.applicationContext.logicDataStore),
             )
+            DevErrorSupport.start()
         } catch (_: Throwable) {
             // Host JVM unit tests or Compose previews before `make gen` fall back gracefully unless logic FFI is called directly.
         }

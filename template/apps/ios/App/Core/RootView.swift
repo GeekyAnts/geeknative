@@ -26,6 +26,7 @@ struct RootView: View {
             // A tap already opened this app. Show the screen the row points at.
             path = (note.object as? String) == "settings" ? [.settings] : []
         }
+        .overlay(alignment: .bottom) { DevErrorOverlay() }
     }
 
     /// Overrides the style on the windows themselves, so sheets and alerts follow too.
