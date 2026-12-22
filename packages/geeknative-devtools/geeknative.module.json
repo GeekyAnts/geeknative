@@ -1,0 +1,16 @@
+{
+  "id": "devtools",
+  "rust": { "crate": "geeknative-devtools", "version": "0.1.0", "sdkCore": "0.1.0" },
+  "npm": { "name": "@geeknative/devtools", "version": "0.1.0" },
+  "ios": {
+    "url": "https://github.com/GeekyAnts/geeknative-devtools",
+    "from": "0.1.0",
+    "product": "GeeknativeDevTools",
+    "type": "DevToolsPlugin"
+  },
+  "android": {
+    "coordinate": "dev.geeknative:devtools:0.1.0",
+    "type": "dev.geeknative.devtools.DevToolsPlugin"
+  },
+  "methods": ["snapshot", "reset", "pause", "resume"]
+}
