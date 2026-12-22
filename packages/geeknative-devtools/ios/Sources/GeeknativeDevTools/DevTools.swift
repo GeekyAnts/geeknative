@@ -39,6 +39,10 @@ public enum DevTools {
         reason: String = "unknown",
         @ViewBuilder content: () -> Content
     ) -> Content {
-        measure(component, instanceId: instanceId, reason: reason, content: content)
+        let start = CFAbsoluteTimeGetCurrent()
+        let value = content()
+        let durationMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+        track(component, instanceId: instanceId, durationMs: durationMs, reason: reason)
+        return value
     }
 }

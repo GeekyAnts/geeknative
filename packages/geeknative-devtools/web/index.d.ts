@@ -1,3 +1,5 @@
+import type { ReactElement } from 'react'
+
 export type UpdateReason = 'initial' | 'state_update' | 'parent_update' | 'hot_reload' | 'unknown'
 
 export type TrackOptions = {
@@ -56,4 +58,5 @@ export declare function record(event: {
 export declare function setEnabled(next: boolean): void
 export declare function track(component: string, options?: TrackOptions): void
 export declare function measure<T>(component: string, content: () => T, options?: MeasureOptions): T
+export declare function DebugOverlay(): ReactElement | null
 export declare function devtoolsPlugin(method: string, payloadJson: string): Promise<string>
