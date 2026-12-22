@@ -5,7 +5,7 @@ import { useNotificationPreference } from '#/features/settings/notificationPrefe
 import { AppIdentity } from '#/generated/app'
 import { Appearance, appearanceId, appearanceOptions } from '#/generated/logic/logic'
 import { strings } from '#/generated/strings'
-import { useSettingsViewModel } from '#/features/settings/settingsViewModel'
+import { SettingsViewModelProvider, useSettingsActions, useSettingsState } from '#/features/settings/settingsViewModel'
 
 /** Contract copy for an appearance id. The choice itself comes from Rust. */
 function appearanceLabel(appearance: Appearance) {
@@ -22,7 +22,16 @@ function appearanceLabel(appearance: Appearance) {
 }
 
 export function SettingsScreen() {
-  const viewModel = useSettingsViewModel()
+  return (
+    <SettingsViewModelProvider>
+      <SettingsPage />
+    </SettingsViewModelProvider>
+  )
+}
+
+function SettingsPage() {
+  const appearance = useSettingsState((state) => state.appearance)
+  const { selectAppearance } = useSettingsActions()
   const notifications = useNotificationPreference()
   const options = appearanceOptions().map((choice) => ({
     appearance: choice,
@@ -47,8 +56,8 @@ export function SettingsScreen() {
                   type="radio"
                   name="appearance"
                   value={option.id}
-                  checked={viewModel.appearance === option.appearance}
-                  onChange={() => void viewModel.selectAppearance(option.appearance)}
+                  checked={appearance === option.appearance}
+                  onChange={() => void selectAppearance(option.appearance)}
                   className="size-4 accent-primary"
                 />
                 <span className="text-body">{option.label}</span>

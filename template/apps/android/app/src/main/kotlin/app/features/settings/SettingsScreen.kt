@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, notifications: NotificationsRepository, onBack: () -> Unit) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val appearance by viewModel.appearance.collectAsStateWithLifecycle()
     val notificationsEnabled by notifications.enabled.collectAsStateWithLifecycle(false)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -67,7 +67,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, notifications: NotificationsRep
         InstallRegistry.sync(context, granted)
     }
     SettingsContent(
-        appearance = state.appearance,
+        appearance = appearance,
         notificationsEnabled = notificationsEnabled,
         onSelectAppearance = viewModel::selectAppearance,
         onNotificationsEnabled = { enabled ->

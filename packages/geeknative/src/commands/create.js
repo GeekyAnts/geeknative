@@ -374,7 +374,7 @@ function rewriteAgents(text, platforms, logic = 'shared') {
       'Each app\'s `<Name>ViewModel`.',
     )
     next = next.replace(
-      'When `logic` is `shared`, it also reads `core/crates/app/src/lib.rs` and the feature modules it re-exports and, through the geeknative-logic SDK, writes the bindings under `core/bindings` and stamps that SDK version, then `Logic.kt`, `Logic.swift`, and the web glue under `apps/web/src/generated/logic/`. One crate still builds one library. For each `<Name>Store` it writes `<Name>ViewModel` and the `<Name>Repository` interface (`use<Name>ViewModel` on web) beside that feature\'s screen. ',
+      'When `logic` is `shared`, it also reads `core/crates/app/src/lib.rs` and the feature modules it re-exports and, through the geeknative-logic SDK, writes the bindings under `core/bindings` and stamps that SDK version, then `Logic.kt`, `Logic.swift`, and the web glue under `apps/web/src/generated/logic/`. One crate still builds one library. For each `<Name>Store` it writes `<Name>ViewModel` and the `<Name>Repository` interface (`<Name>ViewModelProvider`, `use<Name>State`, and `use<Name>Actions` on web) beside that feature\'s screen. ',
       '',
     )
     next = next.replace(', or, when `logic` is `shared`, the Rust', '')

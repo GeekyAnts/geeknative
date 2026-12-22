@@ -34,7 +34,7 @@ Same names and responsibilities as the Android and web apps.
 | Concept | iOS |
 |---|---|
 | Screen | `struct NotesScreen: View` in Features/Notes/ |
-| State and actions | Generated `@Observable final class NotesViewModel` in `Features/Notes/`, held in `@State` by its screen. It owns `NotesStore`, copies `state()` after `dispatch`, and performs `NotesEffect`s. It does not compute the next state. |
+| State and actions | Generated `@Observable final class NotesViewModel` in `Features/Notes/`, held in `@State` by its screen. It owns `NotesStore`, copies each field from `state()` after `dispatch`, and writes a field only when that value changed. It performs `NotesEffect`s. It does not compute the next state. A view updates only for the fields it reads. |
 | Data | `protocol NotesRepository`, plus implementations such as `UserDefaultsNotesRepository` and `InMemoryNotesRepository` |
 | Dependencies | `AppContainer`, read with `@Environment(AppContainer.self)`; `.live()` for the app, `.preview()` for previews and tests |
 | Navigation | Add a case to `Route` and handle it in RootView's `navigationDestination` |

@@ -44,6 +44,29 @@ export const MIGRATIONS = [
     title: 'Show shared-logic and rebuild errors on the debug screen',
     run: addDevErrorOverlay,
   },
+  {
+    id: 'selective-view-models',
+    since: '0.1.1',
+    kind: 'agent-assisted',
+    title: 'Read generated view models by field instead of the all-fields web hook',
+    platforms: ['web', 'android'],
+    objective:
+      'After make gen, web screens call the generated provider, selector, and actions. Hot Android screens collect per-field StateFlows. iOS screens keep reading view model properties.',
+    changes: [
+      'On web, replace every `use<Name>ViewModel()` call. Wrap the screen in `<Name>ViewModelProvider`. Read fields with `use<Name>State((state) => state.field)`. Call actions from `use<Name>Actions()`.',
+      'Keep `perform<Name>Action`, the repository interface, and stored-input queries. Those exports stay.',
+      'A selector returns a field or a primitive. Do not return a new object from the selector.',
+      'Keep high-frequency data such as animation frames out of React state. Draw that data from a loop, and subscribe only to the fields the tree displays.',
+      'On Android, a hot screen collects the generated field `StateFlow`s. Collecting `uiState` still recomposes when any field changes. Simple screens may keep collecting `uiState`.',
+      'iOS screens keep reading `viewModel.field`. The generated view model now stores each field, so a view updates only for the fields it reads.',
+    ],
+    validation: [
+      '`make gen` leaves no unexpected generated diffs after the screen edits.',
+      '`make check` passes on every platform in `contracts/app.json`.',
+    ],
+    guide:
+      'Generated view models are replaced by `make gen`. Screens, tests, and hand-written bridges are project-owned. Delete a local selector bridge once the screen uses the generated hooks.',
+  },
 ]
 
 const LOGIC_LOG_IMPORT = "import { geeknativeLogicLog } from './logic-log-plugin.ts'\n"

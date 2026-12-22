@@ -264,7 +264,13 @@ function swiftStore(store) {
       return `    func ${effect.method}(${params})`
     })
     .join('\n')
-  const fields = store.fields.map((field) => `    var ${field.camel}: ${typeName(field.ty, 'swift')} { snapshot.${field.camel} }`).join('\n\n')
+  const fields = store.fields
+    .map((field) => `    private(set) var ${field.camel}: ${typeName(field.ty, 'swift')}`)
+    .join('\n')
+  const initFields = store.fields.map((field) => `        self.${field.camel} = snapshot.${field.camel}`).join('\n')
+  const applyFields = store.fields
+    .map((field) => `        if ${field.camel} != next.${field.camel} { ${field.camel} = next.${field.camel} }`)
+    .join('\n')
   const ctorArgs = store.inputs.map((input) => `${input.camel}: repository.${input.camel}`).join(', ')
   const actions = store.actions
     .map((action) => {
@@ -284,13 +290,13 @@ function swiftStore(store) {
       return `
     func ${action.method}(${params}) {
         let effects = store.dispatch(action: App.${action.factory}(${call}))
-        snapshot = store.state()
+        apply(store.state())
 ${perform}    }`
     })
     .join('\n')
   return `import Observation
 
-/// Owns the Rust ${store.feature} store, publishes its snapshot, and performs its effects.
+/// Owns the Rust ${store.feature} store, publishes each field, and performs its effects.
 /// The repository interface is generated with it. Implementations stay in the app.
 protocol ${store.feature}Repository: AnyObject {
 ${inputs}${inputs && effects ? '\n' : ''}${effects}
@@ -300,16 +306,20 @@ ${inputs}${inputs && effects ? '\n' : ''}${effects}
 final class ${store.feature}ViewModel {
     @ObservationIgnored private let repository: any ${store.feature}Repository
     @ObservationIgnored private let store: ${store.store}
-    private var snapshot: ${store.state}
+${fields}
 
     init(repository: any ${store.feature}Repository) {
         self.repository = repository
         let store = ${store.store}(${ctorArgs})
         self.store = store
-        self.snapshot = store.state()
+        let snapshot = store.state()
+${initFields}
     }
 
-${fields}${actions}
+    private func apply(_ next: ${store.state}) {
+${applyFields}
+    }
+${actions}
 }
 `
 }
@@ -351,12 +361,12 @@ function kotlinStore(store, folder) {
 ${seedReads}
             ${store.store}(${seedArgs}).also {
                 store = it
-                snapshot.value = ${store.camelFeature}UiState(it.state())
+                publish(it.state())
             }
         }`
     : `        store ?: ${store.store}().also {
             store = it
-            snapshot.value = ${store.camelFeature}UiState(it.state())
+            publish(it.state())
         }`
   const referenced = new Set([store.effect, store.state, store.store])
   const extraImports = []
@@ -388,7 +398,7 @@ ${arms}
         viewModelScope.launch {
             val current = seed()
             val effects = current.dispatch(app.generated.${action.factory}(${call}))
-            snapshot.value = ${store.camelFeature}UiState(current.state())${perform}
+            publish(current.state())${perform}
         }
     }`
     })
@@ -398,6 +408,16 @@ ${arms}
 import kotlinx.coroutines.flow.first
 `
     : ''
+  const fieldFlows = store.fields
+    .map((field) => {
+      const type = typeName(field.ty, 'kotlin')
+      return `    private val ${field.camel}State = MutableStateFlow(${store.load}(${nulls}).${field.camel})
+    val ${field.camel}: StateFlow<${type}> = ${field.camel}State.asStateFlow()`
+    })
+    .join('\n')
+  const publishFields = store.fields
+    .map((field) => `        if (${field.camel}State.value != next.${field.camel}) ${field.camel}State.value = next.${field.camel}`)
+    .join('\n')
   return `package app.features.${folder}
 
 import androidx.lifecycle.ViewModel
@@ -422,15 +442,22 @@ interface ${store.feature}Repository {
 ${reads}${reads && writes ? '\n' : ''}${writes}
 }
 
-/** Owns the Rust ${store.feature} store, publishes its snapshot, and performs its effects. */
+/** Owns the Rust ${store.feature} store, publishes each field, and performs its effects. */
 class ${store.feature}ViewModel(private val repository: ${store.feature}Repository) : ViewModel() {
     private var store: ${store.store}? = null
     private val gate = Mutex()
     private val snapshot = MutableStateFlow(${store.camelFeature}UiState(${store.load}(${nulls})))
     val uiState: StateFlow<${store.feature}UiState> = snapshot.asStateFlow()
+${fieldFlows}
 
     private suspend fun seed(): ${store.store} = gate.withLock {
 ${seed}
+    }
+
+    private fun publish(state: ${store.state}) {
+        val next = ${store.camelFeature}UiState(state)
+${publishFields}
+        if (snapshot.value != next) snapshot.value = next
     }
 ${actions}
 
@@ -459,6 +486,7 @@ function typescriptStore(store) {
     ...new Set([
       store.action,
       store.effect,
+      store.state,
       ...[...store.fields, ...store.actions.flatMap((action) => action.fields), ...store.effects.flatMap((effect) => effect.fields)].flatMap((field) => [...definedTypes(field.ty)]),
     ]),
   ]
@@ -483,12 +511,6 @@ function typescriptStore(store) {
   })`
     })
     .join('\n\n')
-  const handleFields = store.fields.map((field) => `  ${field.camel}: ${typeName(field.ty, 'ts')}`).join('\n')
-  const copyFields = store.fields.map((field) => `  let ${field.camel} = store.state().${field.camel}`).join('\n')
-  const publish = store.fields.map((field) => `      ${field.camel} = next.${field.camel}`).join('\n')
-  const handleReturn = store.fields
-    .map((field) => `    get ${field.camel}() {\n      return ${field.camel}\n    },`)
-    .join('\n')
   const ctorParams = store.inputs.map((input) => `${input.camel}: ${typeName(input.ty, 'ts')}`).join(', ')
   const ctorPass = store.inputs.map((input) => input.camel).join(', ')
   const arms = store.effects
@@ -525,29 +547,25 @@ ${locals}
     .join('\n')
   const readyTerms = ['hydrated', ...store.inputs.map((input) => `${input.camel}Query.isSuccess`)]
   const createArgs = store.inputs.map((input) => `${input.camel}Query.data ?? null`).join(', ')
-  const subscriptions = store.fields
-    .map((field) => {
-      return `  const ${field.camel} = useSyncExternalStore(
-    subscribe,
-    () => handle.current?.${field.camel} ?? ${store.load}(${store.inputs.map(() => 'null').join(', ')}).${field.camel},
-    () => ${store.load}(${store.inputs.map(() => 'null').join(', ')}).${field.camel},
-  )`
+  const actionFields = store.actions
+    .map((action) => {
+      const params = action.fields.map((field) => `${field.camel}: ${typeName(field.ty, 'ts')}`).join(', ')
+      return `  ${action.method}: (${params}) => Promise<void>`
     })
-    .join('\n\n')
+    .join('\n')
   const actionFns = store.actions
     .map((action) => {
       const params = action.fields.map((field) => `${field.camel}: ${typeName(field.ty, 'ts')}`).join(', ')
       const call = action.fields.map((field) => field.camel).join(', ')
       const clientArg = store.inputs.length ? 'queryClient, ' : ''
-      return `    ${action.method}: (${params}) => {
-      const action = ${action.factory}(${call})
-      const current = handle.current
-      if (!current) return perform${store.feature}Action(${clientArg}repository, action)
-      return performEffects(${clientArg}repository, current.dispatch(action))
-    },`
+      return `      ${action.method}: (${params}) => {
+        const action = ${action.factory}(${call})
+        const current = handle.current
+        if (!current) return perform${store.feature}Action(${clientArg}repository, action)
+        return performEffects(${clientArg}repository, current.dispatch(action))
+      },`
     })
     .join('\n')
-  const returned = store.fields.map((field) => `    ${field.camel},`).join('\n')
   const readInputs = store.inputs.map((input) => `await repository.${input.getter}()`).join(', ')
   const queryImport = store.inputs.length
     ? `import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'\n`
@@ -557,8 +575,10 @@ ${locals}
   const clientParam = store.inputs.length ? 'queryClient: QueryClient, ' : ''
   const clientArg = store.inputs.length ? 'queryClient, ' : ''
   const queryClientLine = store.inputs.length ? '  const queryClient = useQueryClient()\n' : ''
+  const loadArgs = store.inputs.map(() => 'null').join(', ')
+  const actionDeps = store.inputs.length ? '[handle, queryClient, repository]' : '[handle, repository]'
   return `${queryImport}import { useRouteContext } from '@tanstack/react-router'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ${typeImports.join(', ')} } from '#/generated/logic/logic'
 import { useHydrated } from '#/generated/hydrated'
 
@@ -570,7 +590,7 @@ ${reads}${reads && writes ? '\n' : ''}${writes}
 ${queries}
 
 interface ${store.feature}Handle {
-${handleFields}
+  getSnapshot: () => ${store.state}
   subscribe: (listener: () => void) => () => void
   dispatch: (action: ${store.action}) => ${store.effect}[]
   free: () => void
@@ -578,18 +598,19 @@ ${handleFields}
 
 function create${store.feature}Handle(${ctorParams}): ${store.feature}Handle {
   const store = new ${store.store}(${ctorPass})
-${copyFields}
+  let snapshot = store.state()
   const listeners = new Set<() => void>()
   return {
-${handleReturn}
+    getSnapshot() {
+      return snapshot
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
     dispatch(action) {
       const effects = store.dispatch(action)
-      const next = store.state()
-${publish}
+      snapshot = store.state()
       for (const listener of listeners) listener()
       return effects
     },
@@ -619,9 +640,28 @@ export async function perform${store.feature}Action(${clientParam}repository: ${
 }
 
 const subscribeToNothing = () => () => {}
+const unloaded = ${store.load}(${loadArgs})
 
-/** State and actions for the ${store.feature} screen. */
-export function use${store.feature}ViewModel() {
+export type ${store.feature}Actions = {
+${actionFields}
+}
+
+type ${store.feature}Runtime = {
+  subscribe: (listener: () => void) => () => void
+  getSnapshot: () => ${store.state}
+  actions: ${store.feature}Actions
+}
+
+const ${store.feature}ViewModelContext = createContext<${store.feature}Runtime | null>(null)
+
+function use${store.feature}Runtime() {
+  const current = useContext(${store.feature}ViewModelContext)
+  if (!current) throw new Error('${store.feature}ViewModelProvider is missing')
+  return current
+}
+
+/** Owns the ${store.feature} store. Children read fields with use${store.feature}State and send actions with use${store.feature}Actions. */
+export function ${store.feature}ViewModelProvider({ children }: { children: ReactNode }) {
   const { container } = useRouteContext({ from: '__root__' })
   const repository = container.${store.camelFeature}Repository
 ${queryClientLine}${queryHooks}
@@ -653,12 +693,39 @@ ${queryClientLine}${queryHooks}
     [generation],
   )
 
-${subscriptions}
+  const getSnapshot = useCallback(() => handle.current?.getSnapshot() ?? unloaded, [generation])
 
-  return {
-${returned}
+  const actions = useMemo<${store.feature}Actions>(
+    () => ({
 ${actionFns}
-  }
+    }),
+    ${actionDeps},
+  )
+
+  const runtime = useMemo(
+    () => ({ subscribe, getSnapshot, actions }),
+    [subscribe, getSnapshot, actions],
+  )
+
+  return createElement(${store.feature}ViewModelContext.Provider, { value: runtime }, children)
+}
+
+/**
+ * Reads the selected ${store.feature} field. The component re-renders only when that selection changes.
+ * Return a field or a primitive. A selector that allocates a new object re-renders on every store update.
+ */
+export function use${store.feature}State<Selected>(selector: (state: ${store.state}) => Selected): Selected {
+  const runtime = use${store.feature}Runtime()
+  return useSyncExternalStore(
+    runtime.subscribe,
+    () => selector(runtime.getSnapshot()),
+    () => selector(unloaded),
+  )
+}
+
+/** Actions for the ${store.feature} screen. Does not subscribe to any field. */
+export function use${store.feature}Actions(): ${store.feature}Actions {
+  return use${store.feature}Runtime().actions
 }
 `
 }

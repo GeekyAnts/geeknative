@@ -55,7 +55,7 @@ const TRIAGE = ["Product", "Feature", "Behavior", "Design", "Copy", "Bug", "Plat
 const APPS = [
   { y: 96, dir: "apps/ios", stack: "SwiftUI", files: ["NotesScreen.swift", "NotesViewModel.swift"] },
   { y: 262, dir: "apps/android", stack: "Jetpack Compose", files: ["NotesScreen.kt", "NotesViewModel.kt"] },
-  { y: 428, dir: "apps/web", stack: "TanStack Start", files: ["NotesScreen.tsx", "useNotesViewModel.ts"] },
+  { y: 428, dir: "apps/web", stack: "TanStack Start", files: ["NotesScreen.tsx", "notesViewModel.ts"] },
 ];
 
 export function ArchitectureDiagram({ className = "" }: { className?: string }) {

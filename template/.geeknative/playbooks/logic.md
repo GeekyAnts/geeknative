@@ -29,7 +29,7 @@ For a feature `<name>`, export these as `pub` items from `core/crates/modules/<n
 - `<Name>State`, `<Name>Action`, `<Name>Effect`, `<Name>Step`, `<Name>Store`
 - `<name>_load` and `<name>_reduce`
 
-`load` interprets stored input. `reduce` is the only place a user event changes state. Both are pure and synchronous. `<Name>Store` keeps the current snapshot: private fields, `new` calls `load`, `state` returns the snapshot, and `dispatch` calls `reduce` and returns the effects. Effects are the only outputs that cause I/O or navigation. The view model copies `state()` into its observable after `dispatch`, matches on the effects, and calls the repository or the router. It does not compute the next state.
+`load` interprets stored input. `reduce` is the only place a user event changes state. Both are pure and synchronous. `<Name>Store` keeps the current snapshot: private fields, `new` calls `load`, `state` returns the snapshot, and `dispatch` calls `reduce` and returns the effects. Effects are the only outputs that cause I/O or navigation. The view model copies each field from `state()` after `dispatch`, writes a field only when that value changed, matches on the effects, and calls the repository or the router. It does not compute the next state. On web, screens wrap with `<Name>ViewModelProvider`, read fields with `use<Name>State(selector)`, and send actions with `use<Name>Actions()`.
 
 Screens render `State` and send `Action`. Repositories stay the storage boundary and store raw values. Rust never touches UserDefaults, DataStore, or localStorage. Strings, tokens, and icons stay in `contracts/`. Rust returns ids.
 

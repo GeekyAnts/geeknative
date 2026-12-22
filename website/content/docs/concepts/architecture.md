@@ -10,7 +10,7 @@ Each app is idiomatic for its platform, but all three share one structure and on
 | Concept | iOS | Android | Web |
 |---|---|---|---|
 | Screen | `struct NotesScreen: View` | `@Composable fun NotesScreen(...)` | `NotesScreen` component, rendered by `routes/notes.tsx` |
-| State and actions | `@Observable final class NotesViewModel` publishing `NotesStore.state()` | `NotesViewModel : ViewModel()` with `uiState: StateFlow<NotesUiState>` copied from `NotesStore` | `useNotesViewModel()` hook publishing `NotesStore` through `useSyncExternalStore` |
+| State and actions | `@Observable final class NotesViewModel` publishing each field from `NotesStore.state()` | `NotesViewModel : ViewModel()` with `uiState` and one `StateFlow` per field | `NotesViewModelProvider`, `useNotesState(selector)`, and `useNotesActions()` |
 | Data | `protocol NotesRepository` | `interface NotesRepository` | `interface NotesRepository` |
 | Dependencies | `AppContainer`, from `@Environment(AppContainer.self)` | `AppContainer`, from `LocalAppContainer.current` | `AppContainer`, from router context |
 | Navigation | A case in the `Route` enum | An object in the `Route` sealed interface | A file in `routes/` |
@@ -32,7 +32,7 @@ The starter Settings screen (appearance and app version) is built the same way o
 | Model | `Appearance` from `core/crates/modules/settings`, via `Logic.swift` | `Appearance` from `core/crates/modules/settings`, via `Logic.kt` | `Appearance` from `core/crates/modules/settings`, via the wasm module |
 | Tests | `AppTests/SettingsTests.swift` | `SettingsTest.kt` | `settings.test.ts` |
 
-The stored data matches too: every app stores the appearance under the key `settings.appearance`, as `system`, `light` or `dark`. `settings_load` and `settings_reduce` in `core/crates/modules/settings` decide the default, the selection, and the value to save. `SettingsStore` keeps the current snapshot. `lib.rs` re-exports that module, and `make gen` still builds one library. It writes each view model beside that feature's screen. The view models call `dispatch`, copy `state()`, and perform the effects. They do not parse the stored string themselves. Screens call that generated view model.
+The stored data matches too: every app stores the appearance under the key `settings.appearance`, as `system`, `light` or `dark`. `settings_load` and `settings_reduce` in `core/crates/modules/settings` decide the default, the selection, and the value to save. `SettingsStore` keeps the current snapshot. `lib.rs` re-exports that module, and `make gen` still builds one library. It writes each view model beside that feature's screen. The view models call `dispatch`, copy each field from `state()`, write a field only when that value changed, and perform the effects. They do not parse the stored string themselves. Screens call that generated view model.
 
 ## Dependencies: a hand-written AppContainer
 

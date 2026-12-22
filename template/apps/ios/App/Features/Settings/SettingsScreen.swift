@@ -15,10 +15,11 @@ struct SettingsScreen: View {
     }
 
     var body: some View {
+        let appearance = viewModel.appearance
         Form {
             Section(Strings.settingsAppearanceTitle) {
                 Picker(Strings.settingsAppearanceTitle, selection: Binding(
-                    get: { viewModel.appearance },
+                    get: { appearance },
                     set: { viewModel.selectAppearance(appearance: $0) }
                 )) {
                     ForEach(appearanceOptions(), id: \.self) { option in

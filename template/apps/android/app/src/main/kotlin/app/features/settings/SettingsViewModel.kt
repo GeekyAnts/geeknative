@@ -27,28 +27,36 @@ interface SettingsRepository {
     suspend fun persistAppearance(id: String)
 }
 
-/** Owns the Rust Settings store, publishes its snapshot, and performs its effects. */
+/** Owns the Rust Settings store, publishes each field, and performs its effects. */
 class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
     private var store: SettingsStore? = null
     private val gate = Mutex()
     private val snapshot = MutableStateFlow(settingsUiState(settingsLoad(null)))
     val uiState: StateFlow<SettingsUiState> = snapshot.asStateFlow()
+    private val appearanceState = MutableStateFlow(settingsLoad(null).appearance)
+    val appearance: StateFlow<Appearance> = appearanceState.asStateFlow()
 
     private suspend fun seed(): SettingsStore = gate.withLock {
         store ?: run {
             val stored = repository.stored.first()
             SettingsStore(stored).also {
                 store = it
-                snapshot.value = settingsUiState(it.state())
+                publish(it.state())
             }
         }
+    }
+
+    private fun publish(state: SettingsState) {
+        val next = settingsUiState(state)
+        if (appearanceState.value != next.appearance) appearanceState.value = next.appearance
+        if (snapshot.value != next) snapshot.value = next
     }
 
     fun selectAppearance(appearance: Appearance) {
         viewModelScope.launch {
             val current = seed()
             val effects = current.dispatch(app.generated.selectAppearance(appearance))
-            snapshot.value = settingsUiState(current.state())
+            publish(current.state())
             effects.forEach { effect ->
                 when (effect) {
                     is SettingsEffect.PersistAppearance -> repository.persistAppearance(effect.id)
