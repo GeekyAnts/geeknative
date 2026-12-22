@@ -131,7 +131,7 @@ test('add-package writes crates.io, npm, Swift, and Maven coordinates and gen re
 
     const iosPath = posixRelative('apps/ios/GeeknativePackages', `${packagePath}/ios`)
     const swift = readFileSync(path.join(root, 'apps', 'ios', 'GeeknativePackages', 'Package.swift'), 'utf8')
-    assert.match(swift, new RegExp(`\\.package\\(path: "${iosPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\)`))
+    assert.match(swift, new RegExp(`\\.package\\(name: "geeknative-location", path: "${iosPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\)`))
     assert.match(swift, /product\(name: "GeeknativeLocation", package: "geeknative-location"\)/)
     const exportsSwift = readFileSync(
       path.join(root, 'apps', 'ios', 'GeeknativePackages', 'Sources', 'GeeknativePackages', 'Exports.swift'),

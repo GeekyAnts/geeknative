@@ -13,8 +13,12 @@
     "directory": "packages/geeknative-devtools"
   },
   "exports": {
-    ".": "./web/index.js"
+    ".": {
+      "types": "./web/index.d.ts",
+      "default": "./web/index.js"
+    }
   },
+  "types": "./web/index.d.ts",
   "files": [
     "geeknative.module.json",
     "web",

@@ -93,6 +93,7 @@ function edgeProblem(role, rel, name, target) {
     return `depends on ${name} (${target}). platform depends only on shared.`
   }
   if (role === 'services' && target !== 'crates/shared' && target !== 'crates/platform') {
+    if (name === 'geeknative-sdk-core') return ''
     return `depends on ${name} (${target}). services depends only on shared and platform.`
   }
   if (role === 'binding' && target !== 'crates/app') {

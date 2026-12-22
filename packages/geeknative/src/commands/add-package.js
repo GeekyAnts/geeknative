@@ -333,7 +333,7 @@ export function renderPackageSwift(packages) {
     .map((pkg) => {
       if (pkg.local?.package) {
         const rel = posixRelative('apps/ios/GeeknativePackages', `${pkg.local.package}/ios`)
-        return `        .package(path: ${JSON.stringify(rel)}),`
+        return `        .package(name: ${JSON.stringify(pkg.rust.crate)}, path: ${JSON.stringify(rel)}),`
       }
       return `        .package(url: ${JSON.stringify(pkg.ios.url)}, from: ${JSON.stringify(pkg.ios.from)}),`
     })

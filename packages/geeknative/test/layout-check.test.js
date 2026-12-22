@@ -25,6 +25,24 @@ test('a module that depends on another module fails the layout check', () => {
   )
 })
 
+test('services may depend on geeknative-sdk-core', () => {
+  const root = path.join(tmpdir(), `geeknative-layout-sdk-${Date.now()}`)
+  const services = path.join(root, 'core', 'crates', 'services')
+  mkdirSync(services, { recursive: true })
+  mkdirSync(path.join(root, 'core', 'crates', 'shared'), { recursive: true })
+  mkdirSync(path.join(root, 'core', 'crates', 'platform'), { recursive: true })
+  writeFileSync(path.join(root, 'core', 'crates', 'shared', 'Cargo.toml'), '[package]\nname = "shared"\nversion = "0.1.0"\n')
+  writeFileSync(
+    path.join(root, 'core', 'crates', 'platform', 'Cargo.toml'),
+    '[package]\nname = "platform"\nversion = "0.1.0"\n\n[dependencies]\nshared = { path = "../shared" }\n',
+  )
+  writeFileSync(
+    path.join(services, 'Cargo.toml'),
+    '[package]\nname = "services"\nversion = "0.1.0"\n\n[dependencies]\ngeeknative-sdk-core = { version = "0.1.0", path = "../../../../packages/geeknative/logic/sdk-core" }\nshared = { path = "../shared" }\nplatform = { path = "../platform" }\n',
+  )
+  checkCoreLayout(root)
+})
+
 test('bindings that depend on services fail the layout check', () => {
   const root = path.join(tmpdir(), `geeknative-layout-bind-${Date.now()}`)
   const ffi = path.join(root, 'core', 'bindings', 'ffi')
