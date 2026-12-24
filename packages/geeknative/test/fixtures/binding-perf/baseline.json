@@ -1,0 +1,119 @@
+{
+  "recordedAt": "2026-12-24T08:14:49.608Z",
+  "host": "darwin-arm64",
+  "notes": [
+    "Shared Settings currently crosses the bridge twice per action: dispatch, then state().",
+    "Native Settings assigns appearance in process and makes no FFI call.",
+    "The catalog fixture holds 1000 products and lives only under packages/geeknative/test/fixtures.",
+    "Dispatch times are host measurements. Full UI frame time still depends on SwiftUI, Compose, and the browser.",
+    "rssKb is the measure binary resident set after the Rust samples.",
+    "Web Settings appearance clicks stayed on a 60 Hz cadence with no frames over 20 ms.",
+    "iOS and Android UI sessions were not running; their shared-logic slice is the wasm/in-process dispatch time, which is far below 16.67 ms for Settings and for one catalog tick."
+  ],
+  "nativeSettingsJs": {
+    "p50Ns": 42,
+    "p95Ns": 167,
+    "p99Ns": 208,
+    "allocBytesP50": 224
+  },
+  "rust": {
+    "settingsNativeNs": 41,
+    "settingsSharedInProcess": {
+      "p50Ns": 83,
+      "p95Ns": 84,
+      "p99Ns": 125,
+      "allocBytesP50": 28
+    },
+    "catalogSelect": {
+      "p50Ns": 104709,
+      "p95Ns": 116541,
+      "p99Ns": 140000,
+      "allocBytesP50": 141664
+    },
+    "catalogSearch": {
+      "p50Ns": 1127375,
+      "p95Ns": 1180042,
+      "p99Ns": 1186584,
+      "allocBytesP50": 1840629
+    },
+    "catalogTick": {
+      "p50Ns": 86042,
+      "p95Ns": 97875,
+      "p99Ns": 136000,
+      "allocBytesP50": 141590
+    },
+    "catalogBurst60": {
+      "p50Ns": 5208209,
+      "p95Ns": 5336250,
+      "p99Ns": 5344250,
+      "allocBytesP50": 8495400
+    },
+    "nativeCatalogTickNs": 0,
+    "nativeCatalogReduceClone": {
+      "p50Ns": 42875,
+      "p95Ns": 43959,
+      "p99Ns": 45292,
+      "allocBytesP50": 70780
+    },
+    "rssKb": 2304,
+    "ffiCallsPerSharedAction": 2
+  },
+  "wasm": {
+    "wasmBytes": 29385,
+    "catalogLoadMs": 0.14820800000006784,
+    "products": 1000,
+    "settingsSharedDispatchThenState": {
+      "p50Ns": 167,
+      "p95Ns": 208,
+      "p99Ns": 250,
+      "allocBytesP50": 224
+    },
+    "catalogSelect": {
+      "p50Ns": 97250,
+      "p95Ns": 109416,
+      "p99Ns": 115250,
+      "allocBytesP50": 224
+    },
+    "catalogSearch": {
+      "p50Ns": 1337834,
+      "p95Ns": 1392375,
+      "p99Ns": 1427625,
+      "allocBytesP50": 992
+    },
+    "catalogTick": {
+      "p50Ns": 97041,
+      "p95Ns": 100833,
+      "p99Ns": 112208,
+      "allocBytesP50": 32
+    },
+    "catalogBurst60": {
+      "p50Ns": 5827250,
+      "p95Ns": 6204250,
+      "p99Ns": 6213500,
+      "allocBytesP50": 32
+    },
+    "ffiCallsPerSharedAction": 2,
+    "frameBudgetNs": {
+      "hz60": 16670000,
+      "hz120": 8330000
+    }
+  },
+  "webSettingsUi": {
+    "url": "http://localhost:3000/settings",
+    "idleFrameP50Ms": 16.7,
+    "idleFrameP95Ms": 17.4,
+    "activeFrameP50Ms": 16.7,
+    "activeFrameP95Ms": 17.5,
+    "framesOver20Ms": 0,
+    "clickP50Ms": 1.7,
+    "clickP95Ms": 2.2,
+    "clickMaxMs": 2.4,
+    "heapBytes": 42329521
+  },
+  "gates": {
+    "phase2": "Proceed. Shared Settings still makes two bridge calls per action.",
+    "phase3": "Catalog tick copies about 142 KB and stays near 0.1 ms P50. Recheck after Phase 2 before adding patches.",
+    "phase4": "Settings and one catalog tick stay well under the 16.67 ms frame budget on this host.",
+    "phase5": "Settings web subscribers are few. Recheck JNA and web fan-out only if later screens miss frames."
+  }
+}
