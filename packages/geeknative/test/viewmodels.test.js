@@ -95,6 +95,8 @@ test('a store becomes a view model and repository interface on each platform', (
   assert.match(web, /const next = step\.state/)
   assert.match(web, /const effects = step\.effects/)
   assert.match(web, /snapshot = next/)
+  assert.doesNotMatch(web, /type SettingsStep/)
+  assert.doesNotMatch(kotlin, /import app\.generated\.SettingsStep/)
   assert.ok(outputs.some((output) => output.path.endsWith('generated/hydrated.ts')))
   assert.match(web, /#\/generated\/hydrated/)
 })

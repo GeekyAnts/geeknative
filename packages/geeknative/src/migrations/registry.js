@@ -67,6 +67,27 @@ export const MIGRATIONS = [
     guide:
       'Generated view models are replaced by `make gen`. Screens, tests, and hand-written bridges are project-owned. Delete a local selector bridge once the screen uses the generated hooks.',
   },
+  {
+    id: 'dispatch-returns-step',
+    since: '0.1.1',
+    kind: 'agent-assisted',
+    title: 'Return the step from each store dispatch',
+    platforms: ['ios', 'android', 'web'],
+    objective:
+      'Each `<Name>Store.dispatch` returns `<Name>Step`. `make gen` then writes view models that apply `step.state` and perform `step.effects`.',
+    changes: [
+      'In every feature store, change `dispatch` to return `<Name>Step` instead of `Vec<<Name>Effect>`. Keep the snapshot update: `self.state = step.state`, then return `step`.',
+      'Update store tests that compared `dispatch` to `step.effects`. Compare the returned step, and assert `store.state()` equals `step.state`.',
+      'Run `make gen`. Generated view models, UniFFI bindings, and wasm glue are replaced. Do not edit those files.',
+      'Screens keep calling the generated view model. They do not call `store.dispatch`.',
+    ],
+    validation: [
+      '`make gen` leaves no unexpected generated diffs after the store edits.',
+      '`make check` passes on every platform in `contracts/app.json`.',
+    ],
+    guide:
+      'Store source is project-owned. Generated view models and bindings are replaced by `make gen`. A store that still returns only effects fails gen.',
+  },
 ]
 
 const LOGIC_LOG_IMPORT = "import { geeknativeLogicLog } from './logic-log-plugin.ts'\n"

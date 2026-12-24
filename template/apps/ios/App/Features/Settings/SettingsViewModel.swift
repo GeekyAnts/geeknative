@@ -27,9 +27,9 @@ final class SettingsViewModel {
     }
 
     func selectAppearance(appearance: Appearance) {
-        let effects = store.dispatch(action: App.selectAppearance(appearance: appearance))
-        apply(store.state())
-        for effect in effects {
+        let step = store.dispatch(action: App.selectAppearance(appearance: appearance))
+        apply(step.state)
+        for effect in step.effects {
             switch effect {
             case let .persistAppearance(id):
                 repository.persistAppearance(id: id)

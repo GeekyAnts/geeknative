@@ -380,7 +380,7 @@ ${seedReads}
             store = it
             publish(it.state())
         }`
-  const referenced = new Set([store.effect, store.state, store.store, store.step])
+  const referenced = new Set([store.effect, store.state, store.store])
   const extraImports = []
   for (const field of [...store.fields, ...store.actions.flatMap((action) => action.fields), ...store.effects.flatMap((effect) => effect.fields), ...store.inputs]) {
     for (const name of definedTypes(field.ty)) {
@@ -436,7 +436,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.generated.${store.effect}
 import app.generated.${store.state}
-import app.generated.${store.step}
 import app.generated.${store.store}
 import app.generated.${store.load}
 ${extraImports.length ? `${extraImports.join('\n')}\n` : ''}import kotlinx.coroutines.flow.MutableStateFlow
@@ -500,7 +499,6 @@ function typescriptStore(store) {
       store.action,
       store.effect,
       store.state,
-      store.step,
       ...[...store.fields, ...store.actions.flatMap((action) => action.fields), ...store.effects.flatMap((effect) => effect.fields)].flatMap((field) => [...definedTypes(field.ty)]),
     ]),
   ]
