@@ -1,0 +1,20 @@
+{
+  "recordedAt": "2026-12-24T08:37:00.000Z",
+  "host": "darwin-arm64",
+  "decision": "Skip background dispatch. Settings and one catalog tick stay well under the 16.67 ms frame budget, and web Settings clicks dropped no frames.",
+  "evidence": {
+    "wasmSettingsDispatchP95Ns": 166,
+    "wasmCatalogTickP95Ns": 107750,
+    "rustCatalogTickP95Ns": 91083,
+    "webActiveFrameP50Ms": 16.7,
+    "webFramesOver20Ms": 0,
+    "frameBudgetNs": { "hz60": 16670000, "hz120": 8330000 }
+  },
+  "notes": [
+    "iOS Settings still calls dispatch on the calling thread, then applies step.state.",
+    "Android Settings still launches one viewModelScope coroutine per action. That scope starts on the main thread.",
+    "load, reduce, and store methods stay synchronous. HTTP and storage stay in effects and repositories.",
+    "Web stays on the JS thread. A wasm Worker is out of scope while Settings frames stay at 60 Hz.",
+    "Generated view models keep publishing on the calling thread. Ordered background dispatch is unused."
+  ]
+}
