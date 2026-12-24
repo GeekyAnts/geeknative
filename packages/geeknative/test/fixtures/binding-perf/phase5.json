@@ -1,0 +1,29 @@
+{
+  "recordedAt": "2026-12-24T08:38:00.000Z",
+  "host": "darwin-arm64",
+  "decision": "Skip JNA replacement, iOS lift work, and web subscriber filtering. Settings has one web field subscriber, catalog lift stays near 0.05 ms, and frames did not miss.",
+  "android": {
+    "uniffi": "0.33.0",
+    "jna": "5.17.0",
+    "dispatchPath": "SettingsStore.dispatch lowers the action, calls uniffi_logic_fn_method_settingsstore_dispatch through JNA, and lifts SettingsStep.",
+    "note": "One JNA call per action after Phase 2. A JNA replacement stays an SDK investigation while Settings and catalog ticks stay under a frame."
+  },
+  "ios": {
+    "dispatchPath": "SettingsStore.dispatch lowers the action, calls uniffi_logic_fn_method_settingsstore_dispatch, and lifts SettingsStep.",
+    "settingsLift": "SettingsState is one Appearance enum. Lift cost sits inside the wasm/in-process Settings dispatch, which stays under 1 µs P95 on this host.",
+    "catalogLiftP50Ns": 47792,
+    "catalogLiftP95Ns": 55583,
+    "note": "Lifting the 1,000-product catalog snapshot costs about 0.05 ms. The template Settings screen does not lift that record."
+  },
+  "web": {
+    "settingsFieldSubscribers": 1,
+    "selector": "useSettingsState((state) => state.appearance)",
+    "wasmSettingsDispatchP50Ns": 208,
+    "wasmCatalogTickP50Ns": 97875,
+    "note": "Each dispatch notifies every listener, then each selector re-reads. Settings has one field subscriber, so fan-out stays unused."
+  },
+  "notes": [
+    "Wasm Step getters still clone state and effects. Generated web view models read each field once.",
+    "No platform leftover moved a frame budget on the measured Settings workload."
+  ]
+}
