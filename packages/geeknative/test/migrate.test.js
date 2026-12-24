@@ -205,6 +205,12 @@ test('setLockMigrationState leaves hashes and version alone', () => {
   assert.deepEqual(after?.migrationsPrepared, ['prep'])
 })
 
+test('the dispatch step migration is agent-assisted', () => {
+  const migration = MIGRATIONS.find((item) => item.id === 'dispatch-returns-step')
+  assert.equal(migration?.kind, 'agent-assisted')
+  assert.match(migration?.objective ?? '', /<Name>Step/)
+})
+
 test('the logic release profile migration inserts the profile once', () => {
   const migration = MIGRATIONS.find((item) => item.id === 'logic-release-profile')
   assert.ok(migration?.run)

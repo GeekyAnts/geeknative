@@ -74,6 +74,27 @@ export const MIGRATIONS = [
     title: 'Build shared Rust app libraries with the release profile',
     run: addLogicReleaseProfile,
   },
+  {
+    id: 'dispatch-returns-step',
+    since: '0.1.1',
+    kind: 'agent-assisted',
+    title: 'Return the next snapshot from store dispatch',
+    platforms: ['ios', 'android', 'web'],
+    objective:
+      'Each `<Name>Store.dispatch` returns `<Name>Step` with `state` and `effects`. `make gen` then writes view models that apply that step in one bridge call.',
+    changes: [
+      'In every `core/crates/modules/<name>` store, change `dispatch` to return `<Name>Step`. Call `reduce`, store `step.state`, and return the step. Keep `state()` for construction.',
+      'Update crate tests that compared `dispatch` to `step.effects`. Compare the whole `<Name>Step` instead.',
+      'Run `make gen`. Do not edit generated view models, `Logic.swift`, `Logic.kt`, or `apps/web/src/generated/logic/`.',
+      'Hand-written callers of `store.dispatch` must read `step.state` and `step.effects`. Generated view models already do that after gen.',
+    ],
+    validation: [
+      '`make gen` succeeds and leaves generated view models calling `dispatch` once per action.',
+      '`make check` passes on every platform in `contracts/app.json`.',
+    ],
+    guide:
+      'Settings in a newly generated project already returns `SettingsStep`. Existing features copy that store. Native projects with no `core/` skip this migration.',
+  },
 ]
 
 const LOGIC_RELEASE_PROFILE = `
