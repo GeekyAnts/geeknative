@@ -29,6 +29,7 @@ import { OUT, assertIdentifier } from './util.js'
  *   state: string,
  *   action: string,
  *   effect: string,
+ *   step: string,
  *   load: string,
  *   inputs: (Named & { getter: string })[],
  *   fields: Named[],
@@ -116,11 +117,21 @@ function storeFromObject(object, abi) {
   if (!state) throw new CliError(`${where}: state() returns ${stateName}, which is not a public record`)
 
   const dispatch = /** @type {AbiMethod} */ (methods.get('dispatch'))
-  if (dispatch.args.length !== 1 || dispatch.args[0].ty.kind !== 'enum' || dispatch.ret?.kind !== 'vec' || dispatch.ret.inner.kind !== 'enum') {
-    throw new CliError(`${where}: dispatch takes one action enum and returns Vec of an effect enum`)
+  if (dispatch.args.length !== 1 || dispatch.args[0].ty.kind !== 'enum' || dispatch.ret?.kind !== 'record') {
+    throw new CliError(`${where}: dispatch takes one action enum and returns ${feature}Step`)
   }
   const actionName = dispatch.args[0].ty.name
-  const effectName = dispatch.ret.inner.name
+  const stepName = dispatch.ret.name
+  if (stepName !== `${feature}Step`) {
+    throw new CliError(`${where}: dispatch takes one action enum and returns ${feature}Step`)
+  }
+  const step = abi.structs.find((item) => item.name === stepName)
+  const stateField = step?.fields.find((field) => field.name === 'state')
+  const effectsField = step?.fields.find((field) => field.name === 'effects')
+  if (!step || stateField?.ty.kind !== 'record' || stateField.ty.name !== stateName || effectsField?.ty.kind !== 'vec' || effectsField.ty.inner.kind !== 'enum') {
+    throw new CliError(`${where}: ${stepName} has state: ${stateName} and effects: Vec of an effect enum`)
+  }
+  const effectName = effectsField.ty.inner.name
   const action = abi.enums.find((item) => item.name === actionName)
   const effect = abi.enums.find((item) => item.name === effectName)
   if (!action) throw new CliError(`${where}: dispatch takes ${actionName}, which is not a public enum`)
@@ -140,6 +151,7 @@ function storeFromObject(object, abi) {
     state: stateName,
     action: actionName,
     effect: effectName,
+    step: stepName,
     load: camel(loadName),
     inputs: inputs.map((input) => ({ ...input, getter: `get${pascal(input.camel)}` })),
     fields: state.fields.map((field) => named(field, where)),
@@ -285,12 +297,12 @@ function swiftStore(store) {
         })
         .join('\n')
       const perform = store.effects.length
-        ? `        for effect in effects {\n            switch effect {\n${arms}\n            }\n        }\n`
+        ? `        for effect in step.effects {\n            switch effect {\n${arms}\n            }\n        }\n`
         : ''
       return `
     func ${action.method}(${params}) {
-        let effects = store.dispatch(action: App.${action.factory}(${call}))
-        apply(store.state())
+        let step = store.dispatch(action: App.${action.factory}(${call}))
+        apply(step.state)
 ${perform}    }`
     })
     .join('\n')
@@ -368,7 +380,7 @@ ${seedReads}
             store = it
             publish(it.state())
         }`
-  const referenced = new Set([store.effect, store.state, store.store])
+  const referenced = new Set([store.effect, store.state, store.store, store.step])
   const extraImports = []
   for (const field of [...store.fields, ...store.actions.flatMap((action) => action.fields), ...store.effects.flatMap((effect) => effect.fields), ...store.inputs]) {
     for (const name of definedTypes(field.ty)) {
@@ -387,7 +399,7 @@ ${seedReads}
         .join('\n')
       const perform = store.effects.length
         ? `
-            effects.forEach { effect ->
+            step.effects.forEach { effect ->
                 when (effect) {
 ${arms}
                 }
@@ -397,8 +409,8 @@ ${arms}
     fun ${action.method}(${params}) {
         viewModelScope.launch {
             val current = seed()
-            val effects = current.dispatch(app.generated.${action.factory}(${call}))
-            publish(current.state())${perform}
+            val step = current.dispatch(app.generated.${action.factory}(${call}))
+            publish(step.state)${perform}
         }
     }`
     })
@@ -424,6 +436,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.generated.${store.effect}
 import app.generated.${store.state}
+import app.generated.${store.step}
 import app.generated.${store.store}
 import app.generated.${store.load}
 ${extraImports.length ? `${extraImports.join('\n')}\n` : ''}import kotlinx.coroutines.flow.MutableStateFlow
@@ -487,6 +500,7 @@ function typescriptStore(store) {
       store.action,
       store.effect,
       store.state,
+      store.step,
       ...[...store.fields, ...store.actions.flatMap((action) => action.fields), ...store.effects.flatMap((effect) => effect.fields)].flatMap((field) => [...definedTypes(field.ty)]),
     ]),
   ]
@@ -609,8 +623,10 @@ function create${store.feature}Handle(${ctorParams}): ${store.feature}Handle {
       return () => listeners.delete(listener)
     },
     dispatch(action) {
-      const effects = store.dispatch(action)
-      snapshot = store.state()
+      const step = store.dispatch(action)
+      const next = step.state
+      const effects = step.effects
+      snapshot = next
       for (const listener of listeners) listener()
       return effects
     },
@@ -634,7 +650,7 @@ ${refresh}
 /** Runs one action outside the screen, for tests and for a hook that has no store yet. */
 export async function perform${store.feature}Action(${clientParam}repository: ${store.feature}Repository, action: ${store.action}) {
   const store = new ${store.store}(${readInputs})
-  const effects = store.dispatch(action)
+  const effects = store.dispatch(action).effects
   store.free()
   await performEffects(${clientArg}repository, effects)
 }
