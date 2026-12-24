@@ -27,7 +27,7 @@ pub struct SettingsStep {
 }
 
 /// The current Settings snapshot. The generated view model owns one of these,
-/// copies `state` after `dispatch`, and performs the effects. Fields stay
+/// copies `state` from the `dispatch` step, and performs the effects. Fields stay
 /// private so the bridge exports the object instead of a record.
 pub struct SettingsStore {
     state: SettingsState,
@@ -43,11 +43,11 @@ impl SettingsStore {
         self.state
     }
 
-    /// Applies one action and returns the effects, in order. Does not run them.
-    pub fn dispatch(&mut self, action: SettingsAction) -> Vec<SettingsEffect> {
+    /// Applies one action and returns the next snapshot and the effects, in order. Does not run them.
+    pub fn dispatch(&mut self, action: SettingsAction) -> SettingsStep {
         let step = settings_reduce(self.state, action);
         self.state = step.state;
-        step.effects
+        step
     }
 }
 

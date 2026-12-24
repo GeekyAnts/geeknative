@@ -23,7 +23,7 @@ fn store_loads_once_and_dispatch_matches_reduce() {
     assert_eq!(store.state(), settings_load(None));
     let action = select_appearance(Appearance::Dark);
     let step = settings_reduce(store.state(), action);
-    assert_eq!(store.dispatch(action), step.effects);
+    assert_eq!(store.dispatch(action), step);
     assert_eq!(store.state(), step.state);
 
     let restored = SettingsStore::new(Some("light".into()));
