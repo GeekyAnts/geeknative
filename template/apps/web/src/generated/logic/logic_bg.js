@@ -361,15 +361,13 @@ export class SettingsStore {
     }
     /**
      * @param {SettingsAction} action
-     * @returns {SettingsEffect[]}
+     * @returns {SettingsStep}
      */
     dispatch(action) {
         _assertClass(action, SettingsAction);
         var ptr0 = action.__destroy_into_raw();
         const ret = wasm.settingsstore_dispatch(this.__wbg_ptr, ptr0);
-        var v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v2;
+        return SettingsStep.__wrap(ret);
     }
     /**
      * @param {string | null} [stored]

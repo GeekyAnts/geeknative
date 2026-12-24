@@ -27,6 +27,7 @@ import { OUT, assertIdentifier } from './util.js'
  *   camelFeature: string,
  *   store: string,
  *   state: string,
+ *   step: string,
  *   action: string,
  *   effect: string,
  *   load: string,
@@ -116,15 +117,26 @@ function storeFromObject(object, abi) {
   if (!state) throw new CliError(`${where}: state() returns ${stateName}, which is not a public record`)
 
   const dispatch = /** @type {AbiMethod} */ (methods.get('dispatch'))
-  if (dispatch.args.length !== 1 || dispatch.args[0].ty.kind !== 'enum' || dispatch.ret?.kind !== 'vec' || dispatch.ret.inner.kind !== 'enum') {
-    throw new CliError(`${where}: dispatch takes one action enum and returns Vec of an effect enum`)
+  const stepName = `${feature}Step`
+  if (dispatch.args.length !== 1 || dispatch.args[0].ty.kind !== 'enum' || dispatch.ret?.kind !== 'record' || dispatch.ret.name !== stepName) {
+    throw new CliError(`${where}: dispatch takes one action enum and returns ${stepName}`)
   }
   const actionName = dispatch.args[0].ty.name
-  const effectName = dispatch.ret.inner.name
   const action = abi.enums.find((item) => item.name === actionName)
-  const effect = abi.enums.find((item) => item.name === effectName)
   if (!action) throw new CliError(`${where}: dispatch takes ${actionName}, which is not a public enum`)
-  if (!effect) throw new CliError(`${where}: dispatch returns ${effectName}, which is not a public enum`)
+  const step = abi.structs.find((item) => item.name === stepName)
+  if (!step) throw new CliError(`${where}: dispatch returns ${stepName}, which is not a public record`)
+  const stepState = step.fields.find((field) => field.name === 'state')
+  const stepEffects = step.fields.find((field) => field.name === 'effects')
+  if (stepState?.ty.kind !== 'record' || stepState.ty.name !== stateName) {
+    throw new CliError(`${where}: ${stepName}.state must be ${stateName}`)
+  }
+  if (stepEffects?.ty.kind !== 'vec' || stepEffects.ty.inner.kind !== 'enum') {
+    throw new CliError(`${where}: ${stepName}.effects must be Vec of an effect enum`)
+  }
+  const effectName = stepEffects.ty.inner.name
+  const effect = abi.enums.find((item) => item.name === effectName)
+  if (!effect) throw new CliError(`${where}: ${stepName}.effects uses ${effectName}, which is not a public enum`)
 
   const loadName = `${snake(feature)}_load`
   const load = abi.functions.find((fn) => fn.name === loadName)
@@ -138,6 +150,7 @@ function storeFromObject(object, abi) {
     camelFeature,
     store: object.name,
     state: stateName,
+    step: stepName,
     action: actionName,
     effect: effectName,
     load: camel(loadName),
@@ -289,8 +302,9 @@ function swiftStore(store) {
         : ''
       return `
     func ${action.method}(${params}) {
-        let effects = store.dispatch(action: App.${action.factory}(${call}))
-        apply(store.state())
+        let step = store.dispatch(action: App.${action.factory}(${call}))
+        apply(step.state)
+        let effects = step.effects
 ${perform}    }`
     })
     .join('\n')
@@ -397,8 +411,9 @@ ${arms}
     fun ${action.method}(${params}) {
         viewModelScope.launch {
             val current = seed()
-            val effects = current.dispatch(app.generated.${action.factory}(${call}))
-            publish(current.state())${perform}
+            val step = current.dispatch(app.generated.${action.factory}(${call}))
+            publish(step.state)
+            val effects = step.effects${perform}
         }
     }`
     })
@@ -609,8 +624,10 @@ function create${store.feature}Handle(${ctorParams}): ${store.feature}Handle {
       return () => listeners.delete(listener)
     },
     dispatch(action) {
-      const effects = store.dispatch(action)
-      snapshot = store.state()
+      const step = store.dispatch(action)
+      snapshot = step.state
+      const effects = step.effects
+      step.free()
       for (const listener of listeners) listener()
       return effects
     },
@@ -634,7 +651,9 @@ ${refresh}
 /** Runs one action outside the screen, for tests and for a hook that has no store yet. */
 export async function perform${store.feature}Action(${clientParam}repository: ${store.feature}Repository, action: ${store.action}) {
   const store = new ${store.store}(${readInputs})
-  const effects = store.dispatch(action)
+  const step = store.dispatch(action)
+  const effects = step.effects
+  step.free()
   store.free()
   await performEffects(${clientArg}repository, effects)
 }

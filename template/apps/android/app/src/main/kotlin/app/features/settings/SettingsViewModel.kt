@@ -55,8 +55,9 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun selectAppearance(appearance: Appearance) {
         viewModelScope.launch {
             val current = seed()
-            val effects = current.dispatch(app.generated.selectAppearance(appearance))
-            publish(current.state())
+            val step = current.dispatch(app.generated.selectAppearance(appearance))
+            publish(step.state)
+            val effects = step.effects
             effects.forEach { effect ->
                 when (effect) {
                     is SettingsEffect.PersistAppearance -> repository.persistAppearance(effect.id)

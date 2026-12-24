@@ -62,7 +62,7 @@ export class SettingsStep {
 export class SettingsStore {
     free(): void;
     [Symbol.dispose](): void;
-    dispatch(action: SettingsAction): SettingsEffect[];
+    dispatch(action: SettingsAction): SettingsStep;
     constructor(stored?: string | null);
     state(): SettingsState;
 }

@@ -385,9 +385,9 @@ impl SettingsStore {
         SettingsState::from_logic(guard.state())
     }
 
-    pub fn dispatch(&self, action: SettingsAction) -> Vec<SettingsEffect> {
+    pub fn dispatch(&self, action: SettingsAction) -> SettingsStep {
         let mut guard = self.inner.lock().expect("logic store");
-        guard.dispatch(SettingsAction::into_logic(action)).into_iter().map(|value| SettingsEffect::from_logic(value)).collect()
+        SettingsStep::from_logic(guard.dispatch(SettingsAction::into_logic(action)))
     }
 
 }

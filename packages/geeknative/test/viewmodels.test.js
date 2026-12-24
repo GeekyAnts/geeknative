@@ -12,7 +12,16 @@ const settingsAbi = {
     { name: 'settings_load', args: [{ name: 'stored', ty: optionalString }], ret: { kind: 'record', name: 'SettingsState' } },
     { name: 'select_appearance', args: [{ name: 'appearance', ty: appearance }], ret: { kind: 'enum', name: 'SettingsAction' } },
   ],
-  structs: [{ name: 'SettingsState', fields: [{ name: 'appearance', ty: appearance }] }],
+  structs: [
+    { name: 'SettingsState', fields: [{ name: 'appearance', ty: appearance }] },
+    {
+      name: 'SettingsStep',
+      fields: [
+        { name: 'state', ty: { kind: 'record', name: 'SettingsState' } },
+        { name: 'effects', ty: { kind: 'vec', inner: { kind: 'enum', name: 'SettingsEffect' } } },
+      ],
+    },
+  ],
   enums: [
     { name: 'Appearance', variants: [{ name: 'System', fields: [] }, { name: 'Light', fields: [] }, { name: 'Dark', fields: [] }], error: false },
     { name: 'SettingsAction', variants: [{ name: 'SelectAppearance', fields: [{ name: 'appearance', ty: appearance }] }], error: false },
@@ -28,7 +37,7 @@ const settingsAbi = {
           name: 'dispatch',
           kind: 'mut',
           args: [{ name: 'action', ty: { kind: 'enum', name: 'SettingsAction' } }],
-          ret: { kind: 'vec', inner: { kind: 'enum', name: 'SettingsEffect' } },
+          ret: { kind: 'record', name: 'SettingsStep' },
         },
       ],
     },
@@ -45,7 +54,10 @@ test('a store becomes a view model and repository interface on each platform', (
   assert.match(swift, /App\.selectAppearance\(appearance: appearance\)/)
   assert.match(swift, /private\(set\) var appearance: Appearance/)
   assert.match(swift, /if appearance != next\.appearance \{ appearance = next\.appearance \}/)
-  assert.match(swift, /apply\(store\.state\(\)\)/)
+  assert.match(swift, /let step = store\.dispatch\(action: App\.selectAppearance\(appearance: appearance\)\)/)
+  assert.match(swift, /apply\(step\.state\)/)
+  assert.match(swift, /let effects = step\.effects/)
+  assert.doesNotMatch(swift, /apply\(store\.state\(\)\)/)
   assert.doesNotMatch(swift, /var appearance: Appearance \{ snapshot\.appearance \}/)
   assert.match(swift, /repository\.persistAppearance\(id: id\)/)
 
@@ -64,7 +76,10 @@ test('a store becomes a view model and repository interface on each platform', (
   assert.match(kotlin, /val uiState: StateFlow<SettingsUiState>/)
   assert.match(kotlin, /val appearance: StateFlow<Appearance>/)
   assert.match(kotlin, /if \(appearanceState\.value != next\.appearance\) appearanceState\.value = next\.appearance/)
-  assert.match(kotlin, /publish\(current\.state\(\)\)/)
+  assert.match(kotlin, /val step = current\.dispatch\(app\.generated\.selectAppearance\(appearance\)\)/)
+  assert.match(kotlin, /publish\(step\.state\)/)
+  assert.match(kotlin, /val effects = step\.effects/)
+  assert.doesNotMatch(kotlin, /publish\(current\.state\(\)\)/)
 
   const web = outputOf(outputs, 'settingsViewModel.ts')
   assert.match(web, /export function SettingsViewModelProvider/)
@@ -78,8 +93,20 @@ test('a store becomes a view model and repository interface on each platform', (
   assert.match(web, /container\.settingsRepository/)
   assert.match(web, /case 'PersistAppearance'/)
   assert.match(web, /export const settingsStoredQuery/)
+  assert.match(web, /const step = store\.dispatch\(action\)/)
+  assert.match(web, /snapshot = step\.state/)
+  assert.match(web, /step\.free\(\)/)
+  assert.doesNotMatch(web, /const effects = store\.dispatch\(action\)\n      snapshot = store\.state\(\)/)
   assert.ok(outputs.some((output) => output.path.endsWith('generated/hydrated.ts')))
   assert.match(web, /#\/generated\/hydrated/)
+})
+
+test('a store whose dispatch returns only effects fails gen', () => {
+  const broken = structuredClone(settingsAbi)
+  broken.objects[0].methods = broken.objects[0].methods.map((method) =>
+    method.name === 'dispatch' ? { ...method, ret: { kind: 'vec', inner: { kind: 'enum', name: 'SettingsEffect' } } } : method,
+  )
+  assert.throws(() => storesFromAbi(broken), /SettingsStore: dispatch takes one action enum and returns SettingsStep/)
 })
 
 test('a store that is missing dispatch fails gen', () => {

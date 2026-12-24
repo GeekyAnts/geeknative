@@ -38,8 +38,10 @@ function createSettingsHandle(stored: string | null): SettingsHandle {
       return () => listeners.delete(listener)
     },
     dispatch(action) {
-      const effects = store.dispatch(action)
-      snapshot = store.state()
+      const step = store.dispatch(action)
+      snapshot = step.state
+      const effects = step.effects
+      step.free()
       for (const listener of listeners) listener()
       return effects
     },
@@ -68,7 +70,9 @@ async function performEffects(queryClient: QueryClient, repository: SettingsRepo
 /** Runs one action outside the screen, for tests and for a hook that has no store yet. */
 export async function performSettingsAction(queryClient: QueryClient, repository: SettingsRepository, action: SettingsAction) {
   const store = new SettingsStore(await repository.getStored())
-  const effects = store.dispatch(action)
+  const step = store.dispatch(action)
+  const effects = step.effects
+  step.free()
   store.free()
   await performEffects(queryClient, repository, effects)
 }

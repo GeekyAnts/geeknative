@@ -1673,7 +1673,7 @@ nonisolated public func FfiConverterTypePlatformStorage_lift(_ handle: UInt64) t
 
 nonisolated public protocol SettingsStoreProtocol: AnyObject, Sendable {
     
-    func dispatch(action: SettingsAction)  -> [SettingsEffect]
+    func dispatch(action: SettingsAction)  -> SettingsStep
     
     func state()  -> SettingsState
     
@@ -1742,8 +1742,8 @@ public convenience init(stored: String?) {
     
 
     
-open func dispatch(action: SettingsAction) -> [SettingsEffect]  {
-    return try!  FfiConverterSequenceTypeSettingsEffect.lift(try! rustCall() {
+open func dispatch(action: SettingsAction) -> SettingsStep  {
+    return try!  FfiConverterTypeSettingsStep_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_logic_fn_method_settingsstore_dispatch(
             self.uniffiCloneHandle(),
@@ -3061,7 +3061,7 @@ nonisolated private let initializationResult: InitializationResult = {
     if (uniffi_logic_checksum_method_platformstorage_clear() != 22862) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_logic_checksum_method_settingsstore_dispatch() != 40364) {
+    if (uniffi_logic_checksum_method_settingsstore_dispatch() != 40093) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_logic_checksum_method_settingsstore_state() != 34003) {
