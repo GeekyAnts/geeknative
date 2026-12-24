@@ -32,7 +32,7 @@ The starter Settings screen (appearance and app version) is built the same way o
 | Model | `Appearance` from `core/crates/modules/settings`, via `Logic.swift` | `Appearance` from `core/crates/modules/settings`, via `Logic.kt` | `Appearance` from `core/crates/modules/settings`, via the wasm module |
 | Tests | `AppTests/SettingsTests.swift` | `SettingsTest.kt` | `settings.test.ts` |
 
-The stored data matches too: every app stores the appearance under the key `settings.appearance`, as `system`, `light` or `dark`. `settings_load` and `settings_reduce` in `core/crates/modules/settings` decide the default, the selection, and the value to save. `SettingsStore` keeps the current snapshot. `lib.rs` re-exports that module, and `make gen` still builds one library. It writes each view model beside that feature's screen. The view models call `dispatch`, copy each field from `state()`, write a field only when that value changed, and perform the effects. They do not parse the stored string themselves. Screens call that generated view model.
+The stored data matches too: every app stores the appearance under the key `settings.appearance`, as `system`, `light` or `dark`. `settings_load` and `settings_reduce` in `core/crates/modules/settings` decide the default, the selection, and the value to save. `SettingsStore` keeps the current snapshot. `lib.rs` re-exports that module, and `make gen` still builds one library. It writes each view model beside that feature's screen. The view models call `dispatch`, copy each field from the returned step, write a field only when that value changed, and perform the effects. They do not parse the stored string themselves. Screens call that generated view model.
 
 ## Dependencies: a hand-written AppContainer
 

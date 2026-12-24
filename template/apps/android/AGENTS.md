@@ -37,7 +37,7 @@ Same names and responsibilities as the iOS and web apps.
 | Concept | Android |
 |---|---|
 | Screen | `@Composable fun NotesScreen(...)` in features/notes/, plus a stateless `NotesContent` for previews |
-| State and actions | Generated `NotesViewModel : ViewModel()` in `features/notes/`, exposing `uiState: StateFlow<NotesUiState>` and one `StateFlow` per field. It owns `NotesStore`, copies `state()` after `dispatch`, writes a field flow only when that value changed, and performs `NotesEffect`s. The view model does not compute the next state. A hot screen collects the field flows. Collecting `uiState` recomposes when any field changes. |
+| State and actions | Generated `NotesViewModel : ViewModel()` in `features/notes/`, exposing `uiState: StateFlow<NotesUiState>` and one `StateFlow` per field. It owns `NotesStore`, copies `state` from the `dispatch` step, writes a field flow only when that value changed, and performs `NotesEffect`s. The view model does not compute the next state. A hot screen collects the field flows. Collecting `uiState` recomposes when any field changes. |
 | Data | `interface NotesRepository`, plus implementations such as `DataStoreNotesRepository` and `InMemoryNotesRepository` |
 | Dependencies | `AppContainer` from `LocalAppContainer.current`; ViewModels are created with `viewModel { NotesViewModel(container.notesRepository) }` |
 | Navigation | Add a `Route` object and an `entry<Route.Notes>` in AppNavigation; push with `backStack.add(Route.Notes)` |

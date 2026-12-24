@@ -11,9 +11,9 @@
 //! `<Name>Step`, `<Name>Store`, `<name>_load`, and `<name>_reduce`. `load`
 //! interprets stored input. `reduce` is the only place a user event changes
 //! state. Both are pure. `<Name>Store` keeps the current snapshot: `new` calls
-//! `load`, `dispatch` calls `reduce` and returns the effects. `make gen` writes
+//! `load`, `dispatch` calls `reduce` and returns `<Name>Step`. `make gen` writes
 //! the view model next to that feature's screen. The view model copies
-//! `state()` and performs the effects. It does not compute the next state.
+//! `state` from that step and performs the effects. It does not compute the next state.
 //!
 //! Screens, navigation chrome, and storage stay in the apps. `make gen` also
 //! writes the repository interface: one read per `new` argument, one method per

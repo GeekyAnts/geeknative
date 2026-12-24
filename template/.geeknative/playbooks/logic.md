@@ -8,7 +8,7 @@ When `.geeknative/logic-previous/` exists, port every saved feature, then delete
 
 For each saved view model under `.geeknative/logic-previous/`:
 
-1. Write `core/crates/modules/<name>`. Export `<Name>State`, `<Name>Action`, `<Name>Effect`, `<Name>Step`, `<Name>Store`, `<name>_load`, and `<name>_reduce`. `load` interprets stored input. `reduce` is the only place a user event changes state. `<Name>Store` keeps the snapshot: `new` calls `load`, and `dispatch` calls `reduce` and returns the effects.
+1. Write `core/crates/modules/<name>`. Export `<Name>State`, `<Name>Action`, `<Name>Effect`, `<Name>Step`, `<Name>Store`, `<name>_load`, and `<name>_reduce`. `load` interprets stored input. `reduce` is the only place a user event changes state. `<Name>Store` keeps the snapshot: `new` calls `load`, and `dispatch` calls `reduce` and returns `<Name>Step`.
 2. Re-export the crate from `core/crates/app/src/lib.rs` (`pub use <name>::*`). Add the crate to the workspace members and to the app crate's dependencies.
 3. Run `make gen`. It replaces `<Name>ViewModel` in each app. Do not keep a second reducer in Swift, Kotlin, or TypeScript.
 
@@ -29,7 +29,7 @@ For a feature `<name>`, export these as `pub` items from `core/crates/modules/<n
 - `<Name>State`, `<Name>Action`, `<Name>Effect`, `<Name>Step`, `<Name>Store`
 - `<name>_load` and `<name>_reduce`
 
-`load` interprets stored input. `reduce` is the only place a user event changes state. Both are pure and synchronous. `<Name>Store` keeps the current snapshot: private fields, `new` calls `load`, `state` returns the snapshot, and `dispatch` calls `reduce` and returns the effects. Effects are the only outputs that cause I/O or navigation. The view model copies each field from `state()` after `dispatch`, writes a field only when that value changed, matches on the effects, and calls the repository or the router. It does not compute the next state. On web, screens wrap with `<Name>ViewModelProvider`, read fields with `use<Name>State(selector)`, and send actions with `use<Name>Actions()`.
+`load` interprets stored input. `reduce` is the only place a user event changes state. Both are pure and synchronous. `<Name>Store` keeps the current snapshot: private fields, `new` calls `load`, `state` returns the snapshot, and `dispatch` calls `reduce` and returns `<Name>Step`. Effects are the only outputs that cause I/O or navigation. The view model copies each field from the step's `state`, writes a field only when that value changed, matches on the step's effects, and calls the repository or the router. It does not compute the next state. On web, screens wrap with `<Name>ViewModelProvider`, read fields with `use<Name>State(selector)`, and send actions with `use<Name>Actions()`.
 
 Screens render `State` and send `Action`. Repositories stay the storage boundary and store raw values. Rust never touches UserDefaults, DataStore, or localStorage. Strings, tokens, and icons stay in `contracts/`. Rust returns ids.
 
