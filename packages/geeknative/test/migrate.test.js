@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { migrate } from '../src/commands/migrate.js'
 import { readLock, setLockMigrationState, writeLock } from '../src/lib/managed.js'
 import { PENDING_MIGRATION_DOC } from '../src/migrations/pending-doc.js'
+import { MIGRATIONS } from '../src/migrations/registry.js'
 import { packageVersion } from '../src/lib/project.js'
 import { tempDir, tempProject } from './helpers.js'
 
@@ -202,4 +203,24 @@ test('setLockMigrationState leaves hashes and version alone', () => {
   assert.deepEqual(after?.blocks, before?.blocks)
   assert.deepEqual(after?.migrations, ['kept'])
   assert.deepEqual(after?.migrationsPrepared, ['prep'])
+})
+
+test('the logic release profile migration inserts the profile once', () => {
+  const migration = MIGRATIONS.find((item) => item.id === 'logic-release-profile')
+  assert.ok(migration?.run)
+  const dir = tempDir()
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
+  const relative = 'core/Cargo.toml'
+  const file = path.join(dir, relative)
+  mkdirSync(path.dirname(file), { recursive: true })
+  const original = '[workspace]\nmembers = []\n\n[profile.dev]\ndebug = "line-tables-only"\n'
+  writeFileSync(file, original)
+  assert.deepEqual(migration.run(dir, { dryRun: true }).changed, [relative])
+  assert.equal(readFileSync(file, 'utf8'), original)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [relative])
+  const next = readFileSync(file, 'utf8')
+  assert.match(next, /\[profile\.release\]/)
+  assert.match(next, /lto = "thin"/)
+  assert.match(next, /debug = "line-tables-only"/)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
 })
