@@ -67,7 +67,44 @@ export const MIGRATIONS = [
     guide:
       'Generated view models are replaced by `make gen`. Screens, tests, and hand-written bridges are project-owned. Delete a local selector bridge once the screen uses the generated hooks.',
   },
+  {
+    id: 'logic-release-profile',
+    since: '0.1.1',
+    kind: 'scripted',
+    title: 'Build shared Rust app libraries with the release profile',
+    run: addLogicReleaseProfile,
+  },
 ]
+
+const LOGIC_RELEASE_PROFILE = `
+# App libraries are built with --release. Line tables keep panic file and line.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+strip = "debuginfo"
+`
+
+/**
+ * Adds the release profile used for app libraries. A workspace that already has
+ * `[profile.release]` is left alone. Native projects have no `core/Cargo.toml`.
+ * @param {string} root
+ * @param {{ dryRun: boolean }} options
+ * @returns {{ changed: string[] }}
+ */
+function addLogicReleaseProfile(root, { dryRun }) {
+  const relative = 'core/Cargo.toml'
+  const file = path.join(root, relative)
+  if (!existsSync(file)) return { changed: [] }
+  const text = readFileSync(file, 'utf8')
+  if (/^\[profile\.release\]/m.test(text)) return { changed: [] }
+  if (!dryRun) {
+    const prefix = text.endsWith('\n') ? text : `${text}\n`
+    writeFileSync(file, `${prefix}${LOGIC_RELEASE_PROFILE}`)
+  }
+  return { changed: [relative] }
+}
 
 const LOGIC_LOG_IMPORT = "import { geeknativeLogicLog } from './logic-log-plugin.ts'\n"
 const WASM_IMPORT = "import { geeknativeWasm } from './wasm-plugin.ts'\n"
