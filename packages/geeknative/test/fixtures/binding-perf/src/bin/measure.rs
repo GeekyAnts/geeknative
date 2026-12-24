@@ -31,40 +31,35 @@ fn main() {
     });
     let settings_shared = sample(2_000, || {
         let mut store = SettingsStore::new();
-        let effects = store.dispatch(SettingsAction::SelectAppearance {
+        let step = store.dispatch(SettingsAction::SelectAppearance {
             appearance: Appearance::Dark,
         });
-        let state = store.state();
-        std::hint::black_box((effects, state));
+        std::hint::black_box(step);
     });
 
     let mut catalog = CatalogStore::new();
     let catalog_select = sample(200, || {
-        let effects = catalog.dispatch(CatalogAction::Select { id: "p0".into() });
-        let state = catalog.state();
-        std::hint::black_box((effects, state.selected_id, state.products.len()));
+        let step = catalog.dispatch(CatalogAction::Select { id: "p0".into() });
+        std::hint::black_box((step.effects, step.state.selected_id, step.state.products.len()));
     });
     let catalog_search = sample(200, || {
         let mut query = String::new();
         for ch in "running shoes".chars() {
             query.push(ch);
-            catalog.dispatch(CatalogAction::SetQuery {
+            let step = catalog.dispatch(CatalogAction::SetQuery {
                 query: query.clone(),
             });
-            let state = catalog.state();
-            std::hint::black_box(state.products.len());
+            std::hint::black_box(step.state.products.len());
         }
     });
     let catalog_tick = sample(200, || {
-        let effects = catalog.dispatch(CatalogAction::Tick);
-        let state = catalog.state();
-        std::hint::black_box((effects, state.revision, state.products.len()));
+        let step = catalog.dispatch(CatalogAction::Tick);
+        std::hint::black_box((step.effects, step.state.revision, step.state.products.len()));
     });
     let catalog_burst = sample(50, || {
         for _ in 0..60 {
-            catalog.dispatch(CatalogAction::Tick);
-            let state = catalog.state();
-            std::hint::black_box(state.revision);
+            let step = catalog.dispatch(CatalogAction::Tick);
+            std::hint::black_box(step.state.revision);
         }
     });
 
@@ -81,7 +76,7 @@ fn main() {
 
     let rss_kb = rss_kb();
     println!(
-        "{{\n  \"settingsNativeNs\": {},\n  \"settingsSharedInProcess\": {},\n  \"catalogSelect\": {},\n  \"catalogSearch\": {},\n  \"catalogTick\": {},\n  \"catalogBurst60\": {},\n  \"nativeCatalogTickNs\": {},\n  \"nativeCatalogReduceClone\": {},\n  \"rssKb\": {},\n  \"ffiCallsPerSharedAction\": 2\n}}",
+        "{{\n  \"settingsNativeNs\": {},\n  \"settingsSharedInProcess\": {},\n  \"catalogSelect\": {},\n  \"catalogSearch\": {},\n  \"catalogTick\": {},\n  \"catalogBurst60\": {},\n  \"nativeCatalogTickNs\": {},\n  \"nativeCatalogReduceClone\": {},\n  \"rssKb\": {},\n  \"ffiCallsPerSharedAction\": 1\n}}",
         settings_native.p50,
         stats_json(&settings_shared),
         stats_json(&catalog_select),

@@ -1,0 +1,127 @@
+{
+  "recordedAt": "2026-12-24T08:33:23.571Z",
+  "host": "darwin-arm64",
+  "notes": [
+    "Shared Settings crosses the bridge once per action: dispatch returns the step.",
+    "Generated iOS, Android, and web Settings view models call dispatch once and apply step.state. state() remains for the snapshot after new and for seed.",
+    "Native Settings assigns appearance in process and makes no FFI call.",
+    "The catalog fixture holds 1000 products and lives only under packages/geeknative/test/fixtures.",
+    "Dispatch times are host measurements. Full UI frame time still depends on SwiftUI, Compose, and the browser.",
+    "rssKb is the measure binary resident set after the Rust samples.",
+    "Web Settings appearance clicks stayed on a 60 Hz cadence with no frames over 20 ms.",
+    "Catalog tick still copies about 142 KB in process. Wasm catalog tick stays near 0.1 ms P50.",
+    "iOS and Android UI sessions were not running; their shared-logic slice is the wasm/in-process dispatch time, which is far below 16.67 ms for Settings and for one catalog tick."
+  ],
+  "nativeSettingsJs": {
+    "p50Ns": 125,
+    "p95Ns": 167,
+    "p99Ns": 375,
+    "allocBytesP50": 464
+  },
+  "rust": {
+    "settingsNativeNs": 42,
+    "settingsSharedInProcess": {
+      "p50Ns": 292,
+      "p95Ns": 334,
+      "p99Ns": 417,
+      "allocBytesP50": 28
+    },
+    "catalogSelect": {
+      "p50Ns": 181000,
+      "p95Ns": 394791,
+      "p99Ns": 460250,
+      "allocBytesP50": 141664
+    },
+    "catalogSearch": {
+      "p50Ns": 1126209,
+      "p95Ns": 1206000,
+      "p99Ns": 1287084,
+      "allocBytesP50": 1840629
+    },
+    "catalogTick": {
+      "p50Ns": 86542,
+      "p95Ns": 91083,
+      "p99Ns": 102666,
+      "allocBytesP50": 141590
+    },
+    "catalogBurst60": {
+      "p50Ns": 5212375,
+      "p95Ns": 5373334,
+      "p99Ns": 5468917,
+      "allocBytesP50": 8495400
+    },
+    "nativeCatalogTickNs": 0,
+    "nativeCatalogReduceClone": {
+      "p50Ns": 42792,
+      "p95Ns": 46041,
+      "p99Ns": 56042,
+      "allocBytesP50": 70780
+    },
+    "rssKb": 2416,
+    "ffiCallsPerSharedAction": 1
+  },
+  "wasm": {
+    "wasmBytes": 29110,
+    "catalogLoadMs": 0.16229100000009566,
+    "products": 1000,
+    "settingsSharedDispatch": {
+      "p50Ns": 125,
+      "p95Ns": 166,
+      "p99Ns": 167,
+      "allocBytesP50": 224
+    },
+    "catalogSelect": {
+      "p50Ns": 97625,
+      "p95Ns": 109917,
+      "p99Ns": 118125,
+      "allocBytesP50": 224
+    },
+    "catalogSearch": {
+      "p50Ns": 1262458,
+      "p95Ns": 1425875,
+      "p99Ns": 1471917,
+      "allocBytesP50": 992
+    },
+    "catalogTick": {
+      "p50Ns": 97041,
+      "p95Ns": 107750,
+      "p99Ns": 115666,
+      "allocBytesP50": 32
+    },
+    "catalogBurst60": {
+      "p50Ns": 5829000,
+      "p95Ns": 6254875,
+      "p99Ns": 6432958,
+      "allocBytesP50": 32
+    },
+    "ffiCallsPerSharedAction": 1,
+    "frameBudgetNs": {
+      "hz60": 16670000,
+      "hz120": 8330000
+    }
+  },
+  "webSettingsUi": {
+    "url": "http://localhost:3000/settings",
+    "idleFrameP50Ms": 16.7,
+    "idleFrameP95Ms": 17.4,
+    "activeFrameP50Ms": 16.7,
+    "activeFrameP95Ms": 17.2,
+    "framesOver20Ms": 0,
+    "clickP50Ms": 2,
+    "clickP95Ms": 2.8,
+    "clickMaxMs": 7,
+    "heapBytes": 55729696
+  },
+  "comparedWithBaseline": {
+    "ffiCallsPerSharedAction": { "before": 2, "after": 1 },
+    "wasmSettingsP50Ns": { "before": 167, "after": 125 },
+    "wasmCatalogTickP50Ns": { "before": 97041, "after": 97041 },
+    "rustCatalogTickAllocBytesP50": { "before": 141590, "after": 141590 }
+  },
+  "gates": {
+    "phase2": "Met. One FFI call per dispatch. Wasm Settings P50 moved from 167 ns to 125 ns.",
+    "phase3": "Catalog tick still copies about 142 KB and stays near 0.1 ms P50/P95, far below 16.67 ms. Recheck whether patches are worth it.",
+    "phase4": "Settings and one catalog tick stay well under the 16.67 ms frame budget on this host.",
+    "phase5": "Settings web subscribers are few. Frames stayed at 60 Hz. Recheck JNA and web fan-out only if later screens miss frames."
+  }
+}

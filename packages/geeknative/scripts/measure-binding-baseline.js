@@ -13,7 +13,7 @@ import { performance } from 'node:perf_hooks'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const fixture = path.resolve(here, '../test/fixtures/binding-perf')
-const outFile = path.join(fixture, 'baseline.json')
+const outFile = path.join(fixture, process.argv[2] || 'baseline.json')
 const wasmDir = path.join(fixture, 'wasm-node')
 const targetRoot = process.env.CARGO_TARGET_DIR || path.join(fixture, 'target')
 
@@ -81,7 +81,6 @@ async function wasmWorkloads() {
 
   const settingsShared = sample(2_000, () => {
     settings.dispatch_dark()
-    settings.appearance()
   })
   const catalogSelect = sample(200, () => {
     catalog.select_first()
@@ -106,12 +105,12 @@ async function wasmWorkloads() {
     wasmBytes: readFileSync(path.join(wasmDir, 'binding_perf_bg.wasm')).length,
     catalogLoadMs,
     products,
-    settingsSharedDispatchThenState: settingsShared,
+    settingsSharedDispatch: settingsShared,
     catalogSelect,
     catalogSearch,
     catalogTick,
     catalogBurst60: catalogBurst,
-    ffiCallsPerSharedAction: 2,
+    ffiCallsPerSharedAction: 1,
     frameBudgetNs: { hz60: 16_670_000, hz120: 8_330_000 },
   }
 }
@@ -124,7 +123,7 @@ const baseline = {
   recordedAt: new Date().toISOString(),
   host: `${process.platform}-${process.arch}`,
   notes: [
-    'Shared Settings currently crosses the bridge twice per action: dispatch, then state().',
+    'Shared Settings crosses the bridge once per action: dispatch returns the step.',
     'Native Settings assigns appearance in process and makes no FFI call.',
     'The catalog fixture holds 1000 products and lives only under packages/geeknative/test/fixtures.',
     'Dispatch times are host measurements. Full UI frame time still depends on SwiftUI, Compose, and the browser.',

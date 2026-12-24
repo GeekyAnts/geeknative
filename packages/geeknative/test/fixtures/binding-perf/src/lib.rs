@@ -48,10 +48,10 @@ impl SettingsStore {
         self.state
     }
 
-    pub fn dispatch(&mut self, action: SettingsAction) -> Vec<SettingsEffect> {
+    pub fn dispatch(&mut self, action: SettingsAction) -> SettingsStep {
         let step = settings_reduce(self.state, action);
         self.state = step.state;
-        step.effects
+        step
     }
 }
 
@@ -133,10 +133,10 @@ impl CatalogStore {
         self.state.clone()
     }
 
-    pub fn dispatch(&mut self, action: CatalogAction) -> Vec<CatalogEffect> {
+    pub fn dispatch(&mut self, action: CatalogAction) -> CatalogStep {
         let step = catalog_reduce(self.state.clone(), action);
-        self.state = step.state;
-        step.effects
+        self.state = step.state.clone();
+        step
     }
 }
 
@@ -203,15 +203,10 @@ mod wasm {
         }
 
         pub fn dispatch_dark(&mut self) -> u32 {
-            self.inner
-                .dispatch(SettingsAction::SelectAppearance {
-                    appearance: Appearance::Dark,
-                })
-                .len() as u32
-        }
-
-        pub fn appearance(&self) -> u32 {
-            match self.inner.state().appearance {
+            let step = self.inner.dispatch(SettingsAction::SelectAppearance {
+                appearance: Appearance::Dark,
+            });
+            match step.state.appearance {
                 Appearance::System => 0,
                 Appearance::Light => 1,
                 Appearance::Dark => 2,
@@ -234,20 +229,23 @@ mod wasm {
         }
 
         pub fn tick(&mut self) -> i32 {
-            self.inner.dispatch(CatalogAction::Tick);
-            self.inner.state().revision
+            self.inner.dispatch(CatalogAction::Tick).state.revision
         }
 
         pub fn set_query(&mut self, query: String) -> usize {
-            self.inner.dispatch(CatalogAction::SetQuery { query });
-            self.inner.state().products.len()
+            self.inner
+                .dispatch(CatalogAction::SetQuery { query })
+                .state
+                .products
+                .len()
         }
 
         pub fn select_first(&mut self) -> usize {
-            self.inner.dispatch(CatalogAction::Select {
-                id: "p0".into(),
-            });
-            self.inner.state().products.len()
+            self.inner
+                .dispatch(CatalogAction::Select { id: "p0".into() })
+                .state
+                .products
+                .len()
         }
 
         pub fn product_count(&self) -> usize {
@@ -272,8 +270,9 @@ mod tests {
         let action = SettingsAction::SelectAppearance {
             appearance: Appearance::Dark,
         };
-        let step = settings_reduce(store.state(), action);
-        assert_eq!(store.dispatch(action), step.effects);
+        let expected = settings_reduce(store.state(), action);
+        let step = store.dispatch(action);
+        assert_eq!(step, expected);
         assert_eq!(store.state(), step.state);
     }
 }
