@@ -63,6 +63,20 @@ fn main() {
         }
     });
 
+    let catalog_state = catalog.state();
+    let clone_products = sample(200, || {
+        std::hint::black_box(catalog_state.products.clone());
+    });
+    let clone_query = sample(2_000, || {
+        std::hint::black_box(catalog_state.query.clone());
+    });
+    let clone_selected = sample(2_000, || {
+        std::hint::black_box(catalog_state.selected_id.clone());
+    });
+    let clone_state = sample(200, || {
+        std::hint::black_box(catalog_state.clone());
+    });
+
     let mut native_catalog = binding_perf::catalog_load();
     let native_tick = sample(2_000, || {
         native_catalog_tick(&mut native_catalog);
@@ -76,13 +90,17 @@ fn main() {
 
     let rss_kb = rss_kb();
     println!(
-        "{{\n  \"settingsNativeNs\": {},\n  \"settingsSharedInProcess\": {},\n  \"catalogSelect\": {},\n  \"catalogSearch\": {},\n  \"catalogTick\": {},\n  \"catalogBurst60\": {},\n  \"nativeCatalogTickNs\": {},\n  \"nativeCatalogReduceClone\": {},\n  \"rssKb\": {},\n  \"ffiCallsPerSharedAction\": 1\n}}",
+        "{{\n  \"settingsNativeNs\": {},\n  \"settingsSharedInProcess\": {},\n  \"catalogSelect\": {},\n  \"catalogSearch\": {},\n  \"catalogTick\": {},\n  \"catalogBurst60\": {},\n  \"cloneCatalogProducts\": {},\n  \"cloneCatalogQuery\": {},\n  \"cloneCatalogSelectedId\": {},\n  \"cloneCatalogState\": {},\n  \"nativeCatalogTickNs\": {},\n  \"nativeCatalogReduceClone\": {},\n  \"rssKb\": {},\n  \"ffiCallsPerSharedAction\": 1\n}}",
         settings_native.p50,
         stats_json(&settings_shared),
         stats_json(&catalog_select),
         stats_json(&catalog_search),
         stats_json(&catalog_tick),
         stats_json(&catalog_burst),
+        stats_json(&clone_products),
+        stats_json(&clone_query),
+        stats_json(&clone_selected),
+        stats_json(&clone_state),
         native_tick.p50,
         stats_json(&native_reduce_tick),
         rss_kb

@@ -1,0 +1,21 @@
+{
+  "recordedAt": "2026-12-24T08:36:00.000Z",
+  "host": "darwin-arm64",
+  "decision": "Skip patches. Catalog tick still copies the product list, and that copy is the dispatch cost, but P95 stays near 0.1 ms, far below the 16.67 ms frame budget.",
+  "profile": {
+    "cloneCatalogProducts": { "p50Ns": 43083, "p95Ns": 43209, "p99Ns": 48292, "allocBytesP50": 70780 },
+    "cloneCatalogQuery": { "p50Ns": 41, "p95Ns": 42, "p99Ns": 42, "allocBytesP50": 13 },
+    "cloneCatalogSelectedId": { "p50Ns": 41, "p95Ns": 42, "p99Ns": 42, "allocBytesP50": 2 },
+    "cloneCatalogState": { "p50Ns": 43125, "p95Ns": 45625, "p99Ns": 49959, "allocBytesP50": 70795 },
+    "catalogTick": { "p50Ns": 86625, "p95Ns": 89542, "p99Ns": 96875, "allocBytesP50": 141590 },
+    "nativeCatalogReduceClone": { "p50Ns": 42791, "p95Ns": 43041, "p99Ns": 49291, "allocBytesP50": 70780 },
+    "wasmCatalogTickP95Ns": 107750
+  },
+  "notes": [
+    "The expensive catalog field is products. Query and selected_id clone in about 40 ns.",
+    "A tick changes revision beside the 1,000-product Vec. Dispatch clones that Vec into reduce, then again into the returned step, about 142 KB.",
+    "Wasm glue from_logic also clones the lifted record. That cost is already inside the ~0.1 ms wasm tick.",
+    "Settings state is one enum. Patches stay off for Settings-sized stores.",
+    "Phase 3 stays gated. No patch records, and generated view models keep applying the full step.state."
+  ]
+}
