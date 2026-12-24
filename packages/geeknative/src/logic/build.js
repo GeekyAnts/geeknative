@@ -269,14 +269,7 @@ export function cleanCrateArtifacts(targetRoot, crateNames) {
   const pkgSet = new Set(crateNames)
   const idents = [...new Set(crateNames.map((name) => name.replaceAll('-', '_')))]
   /** @type {string[]} */
-  const profileDirs = []
-  const hostDebug = path.join(targetRoot, 'debug')
-  if (existsSync(hostDebug)) profileDirs.push(hostDebug)
-  for (const entry of readdirSync(targetRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name === 'debug' || entry.name === 'tmp') continue
-    const crossDebug = path.join(targetRoot, entry.name, 'debug')
-    if (existsSync(crossDebug)) profileDirs.push(crossDebug)
-  }
+  const profileDirs = cargoProfileDirs(targetRoot)
   for (const profileDir of profileDirs) {
     const buildSubdir = path.join(profileDir, 'build')
     if (existsSync(buildSubdir)) {
@@ -315,6 +308,24 @@ export function cleanCrateArtifacts(targetRoot, crateNames) {
       }
     }
   }
+}
+
+/** Host and cross-target `debug/` and `release/` directories under a Cargo target root. @param {string} targetRoot */
+function cargoProfileDirs(targetRoot) {
+  /** @type {string[]} */
+  const profileDirs = []
+  for (const profile of ['debug', 'release']) {
+    const host = path.join(targetRoot, profile)
+    if (existsSync(host)) profileDirs.push(host)
+  }
+  for (const entry of readdirSync(targetRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === 'debug' || entry.name === 'release' || entry.name === 'tmp') continue
+    for (const profile of ['debug', 'release']) {
+      const cross = path.join(targetRoot, entry.name, profile)
+      if (existsSync(cross)) profileDirs.push(cross)
+    }
+  }
+  return profileDirs
 }
 
 /**
@@ -500,10 +511,13 @@ function cargoCacheRoot() {
   return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'geeknative', 'logic')
 }
 
+/** Cargo profile for every library the apps link. Tests stay on the debug profile. */
+export const APP_LIB_PROFILE = 'release'
+
 /** Host cdylib that UniFFI reads metadata from. @param {string} root */
 export function hostLibrary(root) {
   const file = process.platform === 'darwin' ? 'liblogic.dylib' : process.platform === 'win32' ? 'logic.dll' : 'liblogic.so'
-  return path.join(targetDir(root), 'debug', file)
+  return path.join(targetDir(root), APP_LIB_PROFILE, file)
 }
 
 /**
@@ -531,10 +545,10 @@ function buildAndroid(root, timer, only) {
   const link = androidLinkEnv()
   for (const [triple, abi] of selectedTargets(ANDROID_TARGETS, only, 'Android ABI')) {
     timePhase(timer, `android ${abi}`, () => {
-      runCargo(root, ['build', '-p', 'logic-ffi', '--lib', '--target', triple], link)
-      const from = path.join(targetDir(root), triple, 'debug', 'liblogic.so')
+      runCargo(root, ['build', '-p', 'logic-ffi', '--lib', '--release', '--target', triple], link)
+      const from = path.join(targetDir(root), triple, APP_LIB_PROFILE, 'liblogic.so')
       const rel = androidLib(abi)
-      copyIfChanged(from, abs(root, rel))
+      installAndroidLib(from, abs(root, rel))
       written.push(rel)
     })
   }
@@ -554,8 +568,8 @@ function buildIos(root, timer, only) {
   const written = []
   for (const [triple, dest] of selectedTargets(IOS_TARGETS, only, 'iOS slice')) {
     timePhase(timer, `ios ${dest}`, () => {
-      runCargo(root, ['build', '-p', 'logic-ffi', '--lib', '--target', triple])
-      const from = path.join(targetDir(root), triple, 'debug', 'liblogic.a')
+      runCargo(root, ['build', '-p', 'logic-ffi', '--lib', '--release', '--target', triple])
+      const from = path.join(targetDir(root), triple, APP_LIB_PROFILE, 'liblogic.a')
       const rel = IOS_LIBS[/** @type {'device' | 'simulator'} */ (dest)]
       copyIfChanged(from, abs(root, rel))
       written.push(rel)
@@ -581,10 +595,7 @@ function selectedTargets(targets, only, label) {
 /** Linker and compiler for the Android NDK, keyed the way Cargo expects. */
 function androidLinkEnv() {
   const ndk = findNdk()
-  const hosts = readdirSync(path.join(ndk, 'toolchains', 'llvm', 'prebuilt'))
-  const host = hosts[0]
-  if (!host) throw new CliError(`logic: the Android NDK at ${ndk} has no LLVM toolchain.`)
-  const bin = path.join(ndk, 'toolchains', 'llvm', 'prebuilt', host, 'bin')
+  const bin = androidNdkBin()
   const api = '24'
   // Cargo's target triple and the NDK's clang prefix differ for 32-bit ARM.
   const clangPrefix = {
@@ -620,15 +631,50 @@ function findNdk() {
 
 /**
  * wasm32 compile only. wasm-bindgen glue is produced by bindings.js, which needs this artifact.
- * The workspace's dev profile strips debuginfo for native app links. That profile also
- * changes the wasm artifact on Linux (`split-debuginfo = "unpacked"`), so the committed
- * glue would not match `make check`. The wasm build keeps Cargo's default debuginfo.
+ * App wasm uses the release profile so the committed glue matches `make check`.
  * @param {string} root
  */
 export function wasmLibrary(root) {
-  runCargo(root, ['build', '-p', 'logic-wasm', '--lib', '--target', 'wasm32-unknown-unknown'], {
-    CARGO_PROFILE_DEV_DEBUG: '2',
-    CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: 'off',
-  })
-  return path.join(targetDir(root), 'wasm32-unknown-unknown', 'debug', 'logic_wasm.wasm')
+  runCargo(root, ['build', '-p', 'logic-wasm', '--lib', '--release', '--target', 'wasm32-unknown-unknown'])
+  return path.join(targetDir(root), 'wasm32-unknown-unknown', APP_LIB_PROFILE, 'logic_wasm.wasm')
+}
+
+/**
+ * Copies a Cargo `.so` into jniLibs after stripping debuginfo with the NDK llvm-strip.
+ * Staging keeps `copyIfChanged` stable: the Cargo artifact and the stripped dest differ.
+ * @param {string} from
+ * @param {string} dest
+ */
+function installAndroidLib(from, dest) {
+  mkdirSync(path.dirname(dest), { recursive: true })
+  const staged = `${dest}.strip`
+  copyFileSync(from, staged)
+  try {
+    stripAndroidDebug(staged)
+    copyIfChanged(staged, dest)
+  } finally {
+    rmSync(staged, { force: true })
+  }
+}
+
+/** @param {string} file */
+function stripAndroidDebug(file) {
+  const strip = path.join(androidNdkBin(), process.platform === 'win32' ? 'llvm-strip.exe' : 'llvm-strip')
+  if (!existsSync(strip)) {
+    throw new CliError(`logic: llvm-strip was not found at ${strip}. Install the Android NDK.`)
+  }
+  const result = spawnSync(strip, ['--strip-debug', file], { encoding: 'utf8' })
+  if (result.status !== 0) {
+    const detail = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim()
+    throw new CliError(`logic: llvm-strip failed for ${file}.${detail ? `\n${detail}` : ''}`)
+  }
+}
+
+/** LLVM tools directory for the selected Android NDK. */
+function androidNdkBin() {
+  const ndk = findNdk()
+  const hosts = readdirSync(path.join(ndk, 'toolchains', 'llvm', 'prebuilt'))
+  const host = hosts[0]
+  if (!host) throw new CliError(`logic: the Android NDK at ${ndk} has no LLVM toolchain.`)
+  return path.join(ndk, 'toolchains', 'llvm', 'prebuilt', host, 'bin')
 }

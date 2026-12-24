@@ -3,7 +3,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, utimesSync
 import path from 'node:path'
 import { test } from 'node:test'
 import { gen } from '../src/commands/gen.js'
-import { cacheTargetDir, claimTargetDir, hostLibrary, runCargo, rustTargetsFor, withTargetLock } from '../src/logic/build.js'
+import { APP_LIB_PROFILE, cacheTargetDir, claimTargetDir, hostLibrary, runCargo, rustTargetsFor, withTargetLock } from '../src/logic/build.js'
 import { mobileBindings, prebuiltWasmBindgenTarget } from '../src/logic/bindings.js'
 import { withBanner } from '../src/logic/layout.js'
 import { sdkManifest } from '../src/logic/manifest.js'
@@ -30,6 +30,12 @@ test('cargo output stays outside the project', () => {
   const cache = cacheTargetDir(dir)
   assert.ok(!cache.startsWith(dir))
   assert.ok(!cache.includes(`${path.sep}logic${path.sep}target`))
+})
+
+test('app libraries are read from the release profile', () => {
+  const dir = tempProject()
+  assert.equal(APP_LIB_PROFILE, 'release')
+  assert.ok(hostLibrary(dir).includes(`${path.sep}release${path.sep}`))
 })
 
 test('rust targets follow the apps this project builds', () => {
@@ -258,13 +264,13 @@ test('shared Cargo target invalidates workspace crates when another project buil
     withTargetLock(sharedTarget, () => {
       prepareGlue(dirB, [])
       const commitB = claimTargetDir(dirB, sharedTarget)
-      runCargo(dirB, ['build', '-p', 'logic-ffi', '--lib'])
+      runCargo(dirB, ['build', '-p', 'logic-ffi', '--lib', '--release'])
       commitB()
     })
 
     withTargetLock(sharedTarget, () => {
       const commitA = claimTargetDir(dirA, sharedTarget)
-      runCargo(dirA, ['build', '-p', 'logic-ffi', '--lib'])
+      runCargo(dirA, ['build', '-p', 'logic-ffi', '--lib', '--release'])
       const [{ content: kt }] = mobileBindings(dirA, hostLibrary(dirA), { kotlin: true, swift: false })
       commitA()
       assert.match(kt, /fun `helloFromOlderMtime`/)

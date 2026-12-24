@@ -130,7 +130,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
         const commitOwner = claimTargetDir(root, dir)
         ranTests = runLogicTests(root, check, cached.tested, inputs, timer)
         if (check && includeAndroid && !existsSync(hostLibrary(root))) {
-          timer.time('host', () => runCargo(root, ['build', '-p', 'logic-ffi', '--lib']))
+          timer.time('host', () => runCargo(root, ['build', '-p', 'logic-ffi', '--lib', '--release']))
         }
         if (cached.missing.ios.length) built.push(...buildPlatform(root, 'ios', timer, cached.missing.ios))
         if (cached.missing.android.length) built.push(...buildPlatform(root, 'android', timer, cached.missing.android))
@@ -212,7 +212,7 @@ export function orchestrate(root, { platforms = [], quiet = false, check = false
         /** @type {{ path: string, content: string }[]} */
         let mobile = []
         if (includeIos || includeAndroid) {
-          timer.time('host', () => runCargo(root, ['build', '-p', 'logic-ffi', '--lib']))
+          timer.time('host', () => runCargo(root, ['build', '-p', 'logic-ffi', '--lib', '--release']))
           mobile = mobileBindings(root, hostLibrary(root), { kotlin: includeAndroid, swift: includeIos, timer })
         }
         sources = [...bridge, ...mobile, ...viewModels]
