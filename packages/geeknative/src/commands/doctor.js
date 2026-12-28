@@ -138,7 +138,7 @@ export async function doctor(root, { fix = false }) {
 
   // Secrets: warnings only, so CI and fresh clones without secrets still pass.
   checkSecrets(root, fix)
-  checkFirebase(root)
+  checkFirebase(root, platforms)
 
   // iOS
   if (!platforms.includes('ios')) {
@@ -199,17 +199,36 @@ export async function doctor(root, { fix = false }) {
   }
 }
 
-/** Warns when this project has not connected Firebase yet. The apps still run without it. @param {string} root */
-function checkFirebase(root) {
-  const missing = [
-    ['.firebase/service-account.json', path.join(root, '.firebase', 'service-account.json')],
-    ['apps/android/app/google-services.json', path.join(root, 'apps', 'android', 'app', 'google-services.json')],
-    ['apps/web/.env.local', path.join(root, 'apps', 'web', '.env.local')],
-  ].filter(([, file]) => !existsSync(file)).map(([label]) => label)
+/**
+ * Firebase config files this project needs, from `contracts/app.json` `platforms`.
+ * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ * @returns {[string, string[]][]}
+ */
+export function firebaseConfigFiles(platforms) {
+  /** @type {[string, string[]][]} */
+  const files = [['.firebase/service-account.json', ['.firebase', 'service-account.json']]]
+  if (platforms.includes('ios')) files.push(['apps/ios/App/GoogleService-Info.plist', ['apps', 'ios', 'App', 'GoogleService-Info.plist']])
+  if (platforms.includes('android')) files.push(['apps/android/app/google-services.json', ['apps', 'android', 'app', 'google-services.json']])
+  if (platforms.includes('web')) files.push(['apps/web/.env.local', ['apps', 'web', '.env.local']])
+  return files
+}
+
+/**
+ * Warns when this project has not connected Firebase yet. The apps still run without it.
+ * @param {string} root
+ * @param {readonly import('../codegen/app.js').PlatformId[]} platforms
+ */
+function checkFirebase(root, platforms) {
+  const missing = firebaseConfigFiles(platforms)
+    .filter(([, parts]) => !existsSync(path.join(root, ...parts)))
+    .map(([label]) => label)
   const plist = path.join(root, 'apps/ios/App/GoogleService-Info.plist')
-  if (existsSync(plist)) {
+  if (platforms.includes('ios') && existsSync(plist)) {
     log.warn('firebase', 'iOS push still needs an APNs authentication key (.p8) in Firebase Cloud Messaging')
-    log.detail('Android and web can deliver without that key. Upload the key, then use a physical iPhone.')
+    const others = platforms.filter((platform) => platform !== 'ios')
+    log.detail(others.length
+      ? `${others.map((platform) => platform[0].toUpperCase() + platform.slice(1)).join(' and ')} can deliver without that key. Upload the key, then use a physical iPhone.`
+      : 'Upload the key, then use a physical iPhone.')
   }
   if (missing.length === 0) return log.ok('firebase', 'configured')
   log.warn('firebase', `not connected (${missing.join(', ')})`)

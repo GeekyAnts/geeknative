@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const app = JSON.parse(readFileSync(path.join(root, 'contracts', 'app.json'), 'utf8'))
+const platforms = projectPlatforms(app)
 const firebaseDir = path.join(root, '.firebase')
 const projectFile = path.join(firebaseDir, 'project.json')
 
@@ -25,23 +26,41 @@ await enable(token, projectId, [
 ])
 await addFirebase(token, projectId)
 
-const android = await ensureApp(token, projectId, 'androidApps', { packageName: app.id, displayName: app.name })
-const ios = await ensureApp(token, projectId, 'iosApps', { bundleId: app.id, displayName: app.name })
-const web = await ensureApp(token, projectId, 'webApps', { displayName: app.name })
-
-writeFileSync(path.join(root, 'apps/android/app/google-services.json'), await sdkFile(token, projectId, 'androidApps', android.appId))
-writeFileSync(path.join(root, 'apps/ios/App/GoogleService-Info.plist'), await sdkFile(token, projectId, 'iosApps', ios.appId))
-const webConfig = JSON.parse(await sdkFile(token, projectId, 'webApps', web.appId))
-const vapid = await webPushKey(token, projectId, web.appId)
-writeFileSync(path.join(root, 'apps/web/.env.local'), envFile(webConfig, projectId, vapid))
-console.log('Wrote google-services.json, GoogleService-Info.plist, and apps/web/.env.local')
+const wrote = []
+if (platforms.includes('android')) {
+  const android = await ensureApp(token, projectId, 'androidApps', { packageName: app.id, displayName: app.name })
+  writeFileSync(path.join(root, 'apps/android/app/google-services.json'), await sdkFile(token, projectId, 'androidApps', android.appId))
+  wrote.push('apps/android/app/google-services.json')
+}
+if (platforms.includes('ios')) {
+  const ios = await ensureApp(token, projectId, 'iosApps', { bundleId: app.id, displayName: app.name })
+  writeFileSync(path.join(root, 'apps/ios/App/GoogleService-Info.plist'), await sdkFile(token, projectId, 'iosApps', ios.appId))
+  wrote.push('apps/ios/App/GoogleService-Info.plist')
+}
+if (platforms.includes('web')) {
+  const web = await ensureApp(token, projectId, 'webApps', { displayName: app.name })
+  const webConfig = JSON.parse(await sdkFile(token, projectId, 'webApps', web.appId))
+  const vapid = await webPushKey(token, projectId, web.appId)
+  writeFileSync(path.join(root, 'apps/web/.env.local'), envFile(webConfig, projectId, vapid))
+  wrote.push('apps/web/.env.local')
+}
+console.log(`Wrote ${wrote.join(', ')}`)
 
 await ensureFirestore(token, projectId)
 await publishRules(token, projectId)
 await writeServiceAccount(token, projectId)
-console.log('Firebase is connected for Android and web.')
-console.log('iOS push is not ready until you upload an APNs authentication key (.p8) in Firebase Console → Project settings → Cloud Messaging, then run on a physical iPhone.')
-console.log('Register the App Check debug token printed on first launch, and set VITE_FIREBASE_APPCHECK_SITE_KEY for web. Firestore rejects install writes without an App Check token.')
+const names = { ios: 'iOS', android: 'Android', web: 'Web' }
+const ready = platforms.filter((platform) => platform !== 'ios').map((platform) => names[platform])
+if (ready.length) console.log(`Firebase is connected for ${ready.join(' and ')}.`)
+else console.log('Firebase is connected.')
+if (platforms.includes('ios')) {
+  console.log('iOS push is not ready until you upload an APNs authentication key (.p8) in Firebase Console → Project settings → Cloud Messaging, then run on a physical iPhone.')
+}
+if (platforms.includes('web')) {
+  console.log('Register the App Check debug token printed on first launch, and set VITE_FIREBASE_APPCHECK_SITE_KEY for web. Firestore rejects install writes without an App Check token.')
+} else {
+  console.log('Register the App Check debug token printed on first launch. Firestore rejects install writes without an App Check token.')
+}
 console.log('Open the app once. It asks for notification permission a single time. Settings is where that choice changes later.')
 
 async function accessToken() {
@@ -216,6 +235,12 @@ function envFile(config, projectId, vapid) {
     `VITE_FIREBASE_VAPID_KEY=${vapid}`,
     '',
   ].join('\n')
+}
+
+function projectPlatforms(app) {
+  const allowed = ['ios', 'android', 'web']
+  const listed = Array.isArray(app.platforms) ? allowed.filter((platform) => app.platforms.includes(platform)) : []
+  return listed.length ? listed : allowed
 }
 
 function randomId() {

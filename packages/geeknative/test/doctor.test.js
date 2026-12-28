@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { geeknativeSource } from '../src/commands/doctor.js'
-import { tempDir } from './helpers.js'
+import { firebaseConfigFiles, geeknativeSource } from '../src/commands/doctor.js'
+import { MIGRATIONS } from '../src/migrations/registry.js'
+import { TEMPLATE, tempDir } from './helpers.js'
 
 test('doctor: tells a live link to a checkout from a pinned snapshot and an npm version', () => {
   const root = tempDir()
@@ -19,4 +20,81 @@ test('doctor: tells a live link to a checkout from a pinned snapshot and an npm 
   })
   assert.deepEqual(geeknativeSource('^0.1.1', root), { kind: 'registry', target: '^0.1.1' })
   assert.deepEqual(geeknativeSource(undefined, root), { kind: 'missing' })
+})
+
+test('doctor: firebase files follow the platforms in the project', () => {
+  assert.deepEqual(
+    firebaseConfigFiles(['ios', 'android', 'web']).map(([label]) => label),
+    [
+      '.firebase/service-account.json',
+      'apps/ios/App/GoogleService-Info.plist',
+      'apps/android/app/google-services.json',
+      'apps/web/.env.local',
+    ],
+  )
+  assert.deepEqual(
+    firebaseConfigFiles(['android', 'web']).map(([label]) => label),
+    ['.firebase/service-account.json', 'apps/android/app/google-services.json', 'apps/web/.env.local'],
+  )
+  assert.deepEqual(firebaseConfigFiles(['ios']).map(([label]) => label), [
+    '.firebase/service-account.json',
+    'apps/ios/App/GoogleService-Info.plist',
+  ])
+  assert.deepEqual(firebaseConfigFiles(['web']).map(([label]) => label), [
+    '.firebase/service-account.json',
+    'apps/web/.env.local',
+  ])
+})
+
+test('the firebase platforms migration updates an untouched connect script', () => {
+  const migration = MIGRATIONS.find((item) => item.id === 'firebase-project-platforms')
+  assert.ok(migration?.run)
+  const dir = tempDir()
+  mkdirSync(path.join(dir, 'scripts'))
+  mkdirSync(path.join(dir, 'admin'))
+  writeFileSync(
+    path.join(dir, 'scripts/connect-firebase.mjs'),
+    "const ios = await ensureApp(token, projectId, 'iosApps', { bundleId: app.id, displayName: app.name })\n",
+  )
+  writeFileSync(
+    path.join(dir, 'scripts/notify.mjs'),
+    'export function connectionStatus() {\n  if (!existsSync(credentials)) return { connected: false, projectId: null }\n  return { connected: true, projectId }\n}\n',
+  )
+  writeFileSync(path.join(dir, 'admin/index.html'), '<option value="ios">iOS only</option>\n')
+  assert.deepEqual(migration.run(dir, { dryRun: true }).changed, [
+    'scripts/connect-firebase.mjs',
+    'scripts/notify.mjs',
+    'admin/index.html',
+  ])
+  assert.match(readFileSync(path.join(dir, 'scripts/connect-firebase.mjs'), 'utf8'), /iosApps/)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [
+    'scripts/connect-firebase.mjs',
+    'scripts/notify.mjs',
+    'admin/index.html',
+  ])
+  assert.equal(
+    readFileSync(path.join(dir, 'scripts/connect-firebase.mjs'), 'utf8'),
+    readFileSync(path.join(TEMPLATE, 'scripts/connect-firebase.mjs'), 'utf8'),
+  )
+  assert.match(readFileSync(path.join(dir, 'admin/index.html'), 'utf8'), /function applyPlatforms\(\)/)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
+})
+
+test('the admin responsive migration updates a stock dashboard', () => {
+  const migration = MIGRATIONS.find((item) => item.id === 'admin-responsive')
+  assert.ok(migration?.run)
+  const dir = tempDir()
+  mkdirSync(path.join(dir, 'admin'))
+  writeFileSync(
+    path.join(dir, 'admin/index.html'),
+    '<title>geeknative · Notifications</title>\n<form id="composer"></form>\n',
+  )
+  assert.deepEqual(migration.run(dir, { dryRun: true }).changed, ['admin/index.html'])
+  assert.doesNotMatch(readFileSync(path.join(dir, 'admin/index.html'), 'utf8'), /layout:responsive/)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, ['admin/index.html'])
+  assert.equal(
+    readFileSync(path.join(dir, 'admin/index.html'), 'utf8'),
+    readFileSync(path.join(TEMPLATE, 'admin/index.html'), 'utf8'),
+  )
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
 })

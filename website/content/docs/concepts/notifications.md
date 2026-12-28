@@ -49,7 +49,7 @@ When the server is imported with `geeknative import-api` and `apiBaseUrl` is set
 
 ## Connecting Firebase
 
-Each generated project includes `scripts/connect-firebase.mjs` and a local admin server (`admin/server.mjs`) that automate Firebase setup for all three platforms.
+Each generated project includes `scripts/connect-firebase.mjs` and a local admin server (`admin/server.mjs`) that automate Firebase setup for the apps in `contracts/app.json` `platforms`.
 
 1. Sign in to Google once on your machine:
 
@@ -63,7 +63,7 @@ npx firebase-tools login
 npm run admin
 ```
 
-`connect-firebase.mjs` creates a Firebase project (saved in `.firebase/project.json`), enables Cloud Messaging and Firestore, registers the Android, iOS and web apps using `id` and `name` from `contracts/app.json`, writes their config files, provisions the default Firestore database, publishes `firestore.rules`, and generates `.firebase/service-account.json`.
+`connect-firebase.mjs` creates a Firebase project (saved in `.firebase/project.json`), enables Cloud Messaging and Firestore, registers a Firebase app for each platform in `contracts/app.json` using `id` and `name`, writes that platform's config file, provisions the default Firestore database, publishes `firestore.rules`, and generates `.firebase/service-account.json`. A project that keeps only Android and web does not register an iOS app or write `GoogleService-Info.plist`. After `geeknative add` brings in another platform, run Connect Firebase again so that app is registered. An existing project whose connect script still registers every platform picks up the current script with `make migrate`.
 
 | Platform | Config file written |
 |---|---|
@@ -72,7 +72,7 @@ npm run admin
 | Web | `apps/web/.env.local` (includes `VITE_FIREBASE_VAPID_KEY`, falling back to Firebase's default web push key) |
 | Server / CLI | `.firebase/service-account.json` (override with `GOOGLE_APPLICATION_CREDENTIALS`) |
 
- All four credential files are git-ignored. `make doctor` checks whether Firebase is connected and warns (without failing the build) when those files are missing.
+Those credential files are git-ignored. `make doctor` checks whether Firebase is connected and warns (without failing the build) when the service account or a selected platform's config file is missing.
 
 :::note
 iOS push delivery also requires an APNs authentication key (`.p8`) from your Apple Developer account uploaded to Firebase Cloud Messaging settings, and running on a physical iPhone with Push Notifications enabled. Android and web push work immediately after connecting.
@@ -108,7 +108,7 @@ Run `npm run admin` to open the local dashboard at `http://localhost:4010` (set 
 
 - Check Firebase connection status and connect or reconnect the project.
 - View registered devices, filter by search query, platform, permission state or user, and select specific rows.
-- Compose a notification with a live preview and send it to every enabled device, one platform (`android`, `ios`, `web`), or the selected devices.
+- Compose a notification with a live preview and send it to every enabled device, one platform from this project (`android`, `ios`, `web`), or the selected devices.
 - Inspect delivery history stored in `<slug>_data_messages`, including targeted, sent, failed and removed counts plus per-device delivery results.
 
 ### Command line

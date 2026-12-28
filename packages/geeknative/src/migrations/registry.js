@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { templateDir } from '../lib/project.js'
 
 /**
  * Project-owned migrations. `geeknative upgrade` never runs these; `geeknative migrate` does.
@@ -43,6 +44,20 @@ export const MIGRATIONS = [
     kind: 'scripted',
     title: 'Show shared-logic and rebuild errors on the debug screen',
     run: addDevErrorOverlay,
+  },
+  {
+    id: 'firebase-project-platforms',
+    since: '0.1.1',
+    kind: 'scripted',
+    title: 'Connect Firebase only for the platforms in this project',
+    run: updateFirebasePlatforms,
+  },
+  {
+    id: 'admin-responsive',
+    since: '0.1.1',
+    kind: 'scripted',
+    title: 'Make the notifications admin dashboard fit a narrow window',
+    run: updateAdminResponsive,
   },
   {
     id: 'selective-view-models',
@@ -395,6 +410,74 @@ export function pending(lock, cliVersion, list = MIGRATIONS) {
   return list.filter(
     (migration) => !completed.has(migration.id) && compareSemver(migration.since, cliVersion) <= 0,
   )
+}
+
+const FIREBASE_PLATFORM_FILES = [
+  {
+    relative: 'scripts/connect-firebase.mjs',
+    stale: (/** @type {string} */ text) => text.includes("ensureApp(token, projectId, 'iosApps'") && !text.includes("platforms.includes('ios')"),
+  },
+  {
+    relative: 'scripts/notify.mjs',
+    stale: (/** @type {string} */ text) => text.includes('return { connected: false, projectId: null }') && !text.includes('export function projectPlatforms()'),
+  },
+  {
+    relative: 'admin/index.html',
+    stale: (/** @type {string} */ text) => text.includes('<option value="ios">iOS only</option>') && !text.includes('function applyPlatforms()'),
+  },
+]
+
+/**
+ * Replaces the Firebase connect script, notify status, and admin page when they still
+ * register every platform. A file that no longer matches the old template is left alone.
+ * @param {string} root
+ * @param {{ dryRun: boolean }} options
+ * @returns {{ changed: string[] }}
+ */
+function updateFirebasePlatforms(root, { dryRun }) {
+  /** @type {string[]} */
+  const changed = []
+  const template = templateDir()
+  for (const file of FIREBASE_PLATFORM_FILES) {
+    const dest = path.join(root, file.relative)
+    if (!existsSync(dest)) continue
+    const current = readFileSync(dest, 'utf8')
+    if (!file.stale(current)) continue
+    const incoming = path.join(template, file.relative)
+    if (!existsSync(incoming)) {
+      console.error(`firebase-project-platforms: the template is missing ${file.relative}.`)
+      continue
+    }
+    changed.push(file.relative)
+    if (!dryRun) writeFileSync(dest, readFileSync(incoming))
+  }
+  return { changed }
+}
+
+/**
+ * Replaces the admin page when it is still the stock dashboard and does not have the
+ * responsive layout. A page that no longer looks like that dashboard is left alone.
+ * @param {string} root
+ * @param {{ dryRun: boolean }} options
+ * @returns {{ changed: string[] }}
+ */
+function updateAdminResponsive(root, { dryRun }) {
+  const relative = 'admin/index.html'
+  const dest = path.join(root, relative)
+  if (!existsSync(dest)) return { changed: [] }
+  const current = readFileSync(dest, 'utf8')
+  if (current.includes('layout:responsive')) return { changed: [] }
+  if (!current.includes('geeknative · Notifications') || !current.includes('id="composer"')) {
+    console.error('admin-responsive: admin/index.html does not match the template. Make the dashboard layout fit a narrow window.')
+    return { changed: [] }
+  }
+  const incoming = path.join(templateDir(), relative)
+  if (!existsSync(incoming)) {
+    console.error('admin-responsive: the template is missing admin/index.html.')
+    return { changed: [] }
+  }
+  if (!dryRun) writeFileSync(dest, readFileSync(incoming))
+  return { changed: [relative] }
 }
 
 /**

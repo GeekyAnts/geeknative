@@ -20,8 +20,19 @@ export function serviceAccountPath() {
   return path.join(root, '.firebase', 'service-account.json')
 }
 
+function appJson() {
+  return JSON.parse(readFileSync(path.join(root, 'contracts', 'app.json'), 'utf8'))
+}
+
 function appId() {
-  return JSON.parse(readFileSync(path.join(root, 'contracts', 'app.json'), 'utf8')).id
+  return appJson().id
+}
+
+export function projectPlatforms() {
+  const allowed = ['ios', 'android', 'web']
+  const platforms = appJson().platforms
+  const listed = Array.isArray(platforms) ? allowed.filter((platform) => platforms.includes(platform)) : []
+  return listed.length ? listed : allowed
 }
 
 export function openFirestore() {
@@ -50,10 +61,11 @@ export async function pruneInstalls() {
 }
 
 export function connectionStatus() {
+  const platforms = projectPlatforms()
   const credentials = serviceAccountPath()
-  if (!existsSync(credentials)) return { connected: false, projectId: null }
+  if (!existsSync(credentials)) return { connected: false, projectId: null, platforms }
   const projectId = JSON.parse(readFileSync(credentials, 'utf8')).project_id ?? null
-  return { connected: true, projectId }
+  return { connected: true, projectId, platforms }
 }
 
 export async function listMessages() {

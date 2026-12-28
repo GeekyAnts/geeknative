@@ -51,7 +51,7 @@
     }
     button, input, select, textarea { font: inherit; color: inherit; }
     button { cursor: pointer; }
-    .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+    .shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
     aside {
       position: sticky;
       top: 0;
@@ -71,11 +71,11 @@
     nav { display: grid; gap: 4px; }
     nav a { color: var(--muted); text-decoration: none; padding: 8px 10px; border-radius: 999px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
     nav a.active, nav a:hover { background: var(--ink); color: var(--canvas); }
-    main { padding: 22px 24px 32px; display: grid; gap: 16px; align-content: start; }
-    header.top { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+    main { min-width: 0; padding: 22px 24px 32px; display: grid; gap: 16px; align-content: start; }
+    header.top { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
     h1 { margin: 0; font-size: 22px; letter-spacing: -0.03em; }
     .sub { margin: 4px 0 0; color: var(--muted); }
-    .status { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 12px; box-shadow: var(--shadow); }
+    .status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 12px; }
     .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--bad); }
     .status.ok .dot { background: var(--ok); }
     .status button, .btn { border: 0; border-radius: 999px; padding: 8px 14px; background: var(--ink); color: var(--canvas); }
@@ -83,16 +83,18 @@
     .btn.ghost, .status button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line-strong); }
     .btn.ghost:hover, .status button.ghost:hover { background: var(--ink); color: var(--canvas); }
     .btn:disabled { opacity: 0.55; cursor: wait; }
-    .metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-    .metric, .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr)); gap: 10px; }
+    .metric, .panel { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
     .metric { padding: 12px 14px; }
     .metric span { display: block; color: var(--muted); font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
     .metric strong { display: block; margin-top: 4px; font-size: 22px; letter-spacing: -0.03em; }
     .work { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 16px; }
     .panel { padding: 14px; }
     .panel h2 { margin: 0 0 12px; font-size: 15px; }
-    label { display: grid; gap: 6px; margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+    label { display: grid; gap: 6px; margin-bottom: 10px; color: var(--muted); font-size: 12px; min-width: 0; }
+    label select { width: 100%; }
     input, textarea { width: 100%; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--card); }
+    input[type="checkbox"] { width: auto; max-width: none; padding: 0; }
     select {
       width: auto;
       max-width: 100%;
@@ -113,23 +115,26 @@
     .row-actions { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
     .row-actions .btn { flex: 0 0 auto; }
     .preview { border: 1px solid var(--line); border-radius: 16px; padding: 12px; background: var(--canvas); min-height: 92px; }
-    .preview b { display: block; }
-    .preview p { margin: 4px 0 0; color: var(--muted); }
+    .preview b { display: block; overflow-wrap: anywhere; }
+    .preview p { margin: 4px 0 0; color: var(--muted); overflow-wrap: anywhere; }
     .toolbar, .bulk { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-    .toolbar input { width: min(100%, 220px); }
+    .toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+    .toolbar input, .toolbar select { width: 100%; }
+    .bulk[hidden] { display: none; }
     .section-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
     .section-head h2 { margin: 0; }
-    .table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
-    table { width: 100%; border-collapse: collapse; }
+    .table-wrap { max-height: 360px; max-width: 100%; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+    table { width: max-content; min-width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+    td.empty { white-space: normal; }
     th { position: sticky; top: 0; background: var(--canvas); font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
     tr:hover td { background: var(--canvas); }
     .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 8px; font-size: 12px; background: var(--canvas); }
     .pill.on, .pill.delivered { background: var(--ok-soft); color: var(--ok); }
     .pill.off, .pill.failed { background: var(--bad-soft); color: var(--bad); }
     .pill.partial, .pill.pending { background: var(--warn-soft); color: var(--warn); }
-    .pager { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 8px; color: var(--muted); font-size: 12px; }
-    .pager div { display: flex; gap: 6px; align-items: center; }
+    .pager { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; color: var(--muted); font-size: 12px; }
+    .pager div { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     .linkish { background: none; border: 0; color: var(--brand); padding: 0; }
     #toasts { position: fixed; right: 16px; bottom: 16px; z-index: 30; display: grid; gap: 8px; width: min(360px, calc(100% - 32px)); }
     .toast { border-radius: 12px; padding: 12px 14px; background: var(--ink); color: var(--card); box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
@@ -138,20 +143,24 @@
     .toast.wait { background: var(--ink); }
     .drawer { position: fixed; inset: 0; background: rgb(11 11 11 / 0.4); display: none; justify-content: flex-end; }
     .drawer.open { display: flex; }
-    .sheet { width: min(440px, 100%); height: 100%; background: var(--card); color: var(--ink); padding: 18px; overflow: auto; box-shadow: var(--shadow); }
+    .sheet { width: min(440px, 100%); height: 100%; background: var(--card); color: var(--ink); padding: 18px; overflow: auto; }
     .sheet h2 { color: var(--ink); }
     .sheet li { margin: 6px 0; }
     .muted { color: var(--muted); }
     .empty { padding: 18px; color: var(--muted); }
+    /* layout:responsive */
     @media (max-width: 980px) {
-      .shell { grid-template-columns: 1fr; }
-      aside { position: static; height: auto; flex-direction: row; align-items: center; overflow: auto; }
-      nav { grid-auto-flow: column; }
-      .metrics { grid-template-columns: 1fr 1fr; }
-      .work { grid-template-columns: 1fr; }
-      header.top { flex-wrap: wrap; }
-      .toolbar input, .toolbar select { width: 100%; }
+      .shell { grid-template-columns: minmax(0, 1fr); }
+      aside { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; overflow: visible; }
+      #theme { margin-top: 0; margin-left: auto; }
+      nav { display: flex; flex-wrap: wrap; }
+      .work { grid-template-columns: minmax(0, 1fr); }
       main { padding: 16px; }
+    }
+    @media (max-width: 640px) {
+      aside { padding: 14px 12px; }
+      .status { width: 100%; justify-content: space-between; }
+      .section-head { align-items: flex-start; }
     }
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; animation: none !important; }
@@ -272,7 +281,8 @@
     </div>
   </div>
   <script>
-    const state = { installs: [], messages: [], selected: new Set(), devicePage: 1, messagePage: 1, status: { connected: false, projectId: null } }
+    const state = { installs: [], messages: [], selected: new Set(), devicePage: 1, messagePage: 1, status: { connected: false, projectId: null, platforms: ['ios', 'android', 'web'] } }
+    const platformNames = { android: 'Android', ios: 'iOS', web: 'Web' }
     const $ = (id) => document.getElementById(id)
 
     function when(value) { return value ? new Date(value).toLocaleString() : '—' }
@@ -313,6 +323,28 @@
       const current = Math.min(page, pages)
       const start = (current - 1) * size
       return { items: items.slice(start, start + size), current, pages, start }
+    }
+
+    function projectPlatforms() {
+      const listed = Array.isArray(state.status.platforms) ? state.status.platforms : []
+      return listed.length ? listed : ['ios', 'android', 'web']
+    }
+
+    function applyPlatforms() {
+      const platforms = projectPlatforms()
+      const audience = $('audience')
+      const currentAudience = audience.value
+      audience.innerHTML = [
+        '<option value="everyone">Every device with notifications on</option>',
+        ...platforms.map((platform) => `<option value="${platform}">${platformNames[platform] || platform} only</option>`),
+        '<option value="selected">Selected devices</option>',
+      ].join('')
+      audience.value = [...audience.options].some((option) => option.value === currentAudience) ? currentAudience : 'everyone'
+      const filter = $('filter-platform')
+      const currentFilter = filter.value
+      filter.innerHTML = '<option value="">All platforms</option>' + platforms.map((platform) => `<option>${platform}</option>`).join('')
+      filter.value = platforms.includes(currentFilter) ? currentFilter : ''
+      filter.hidden = platforms.length < 2
     }
 
     function renderConnection() {
@@ -444,6 +476,7 @@
       state.status = status
       state.installs = Array.isArray(installs) ? installs : []
       state.messages = Array.isArray(messages) ? messages : []
+      applyPlatforms()
       renderConnection()
       renderMetrics()
       renderDevices()
