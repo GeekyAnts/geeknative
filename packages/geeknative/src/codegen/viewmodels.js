@@ -622,9 +622,9 @@ function create${store.feature}Handle(${ctorParams}): ${store.feature}Handle {
     },
     dispatch(action) {
       const step = store.dispatch(action)
-      const next = step.state
+      snapshot = step.state
       const effects = step.effects
-      snapshot = next
+      step.free()
       for (const listener of listeners) listener()
       return effects
     },
@@ -648,7 +648,9 @@ ${refresh}
 /** Runs one action outside the screen, for tests and for a hook that has no store yet. */
 export async function perform${store.feature}Action(${clientParam}repository: ${store.feature}Repository, action: ${store.action}) {
   const store = new ${store.store}(${readInputs})
-  const effects = store.dispatch(action).effects
+  const step = store.dispatch(action)
+  const effects = step.effects
+  step.free()
   store.free()
   await performEffects(${clientArg}repository, effects)
 }
