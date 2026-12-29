@@ -193,13 +193,15 @@ class ImagePickerHostTest {
     }
 
     @Test
-    fun aLibraryResultReadsTheSystemPickerUri() {
+    fun aLibraryResultCopiesThePickerFileBeforeTheActivityFinishes() {
+        val source = File(context.cacheDir, "picked-source.jpg").apply {
+            writeBytes(jpeg(width = 3, height = 2))
+        }
         val request = PickVisualMediaRequest.Builder()
             .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly)
             .build()
         val launched = ActivityResultContracts.PickVisualMedia().createIntent(context, request)
-        val picked = Uri.parse("content://media/external/images/media/7")
-        launched.data = picked
+        launched.data = Uri.fromFile(source)
         val box = Box()
         ImagePickerSession.begin(
             camera = false,
@@ -218,7 +220,40 @@ class ImagePickerHostTest {
             .get()
         activity.deliverLibraryResult(Activity.RESULT_OK, launched)
         val delivered = box.result as PickerOutcome.Library
-        assertEquals(listOf(picked), delivered.uris)
+        assertEquals(1, delivered.uris.size)
+        assertEquals("file", delivered.uris.single().scheme)
+        val copied = File(delivered.uris.single().path!!)
+        assertTrue(copied.exists())
+        assertTrue(copied.length() > 0L)
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun aLibraryResultThatCannotBeReadIsAFailure() {
+        val request = PickVisualMediaRequest.Builder()
+            .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            .build()
+        val launched = ActivityResultContracts.PickVisualMedia().createIntent(context, request)
+        launched.data = Uri.parse("content://media/picker/0/com.android.providers.media.photopicker/media/29")
+        val box = Box()
+        ImagePickerSession.begin(
+            camera = false,
+            front = false,
+            allowsMultiple = false,
+            selectionLimit = 0,
+            mediaTypes = "images",
+            file = null,
+            libraryIntent = launched,
+            continuation = box,
+        )
+        val activity = Robolectric.buildActivity(ImagePickerActivity::class.java)
+            .create(Bundle())
+            .start()
+            .resume()
+            .get()
+        activity.deliverLibraryResult(Activity.RESULT_OK, launched)
+        val delivered = box.result as PickerOutcome.Failed
+        assertTrue(delivered.message.contains("could not be read"))
     }
 
     @Test

@@ -32,6 +32,7 @@ internal sealed class PickerOutcome {
     data object Canceled : PickerOutcome()
     data class CameraFile(val file: File) : PickerOutcome()
     data class Library(val uris: List<Uri>) : PickerOutcome()
+    data class Failed(val message: String) : PickerOutcome()
 }
 
 internal object ImagePickerSession {

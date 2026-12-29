@@ -125,7 +125,19 @@ class ImagePickerActivity : Activity() {
         } else {
             listOfNotNull(ActivityResultContracts.PickVisualMedia().parseResult(resultCode, data))
         }
-        if (uris.isEmpty()) request.finish(PickerOutcome.Canceled) else request.finish(PickerOutcome.Library(uris))
+        if (uris.isEmpty()) {
+            request.finish(PickerOutcome.Canceled)
+            return
+        }
+        // Photo Picker grants are tied to this activity. Copy while the grant is still held.
+        val cached = uris.mapNotNull { uri ->
+            runCatching { ImagePickerPlugin.copyPickedUri(this, uri) }.getOrNull()
+        }
+        if (cached.isEmpty()) {
+            request.finish(PickerOutcome.Failed("The selected photos could not be read"))
+        } else {
+            request.finish(PickerOutcome.Library(cached.map { Uri.fromFile(it) }))
+        }
     }
 
     private companion object {

@@ -86,14 +86,19 @@ object ImagePickerPlugin {
             val outcome = open(context, options, camera)
             when (outcome) {
                 PickerOutcome.Canceled -> ok(resultJson(canceled = true, JSONArray()))
+                is PickerOutcome.Failed -> err("unavailable", outcome.message)
                 is PickerOutcome.CameraFile -> ok(resultJson(canceled = false, JSONArray().put(assetFromFile(outcome.file, options))))
                 is PickerOutcome.Library -> {
                     val assets = JSONArray()
                     for (uri in outcome.uris) {
-                        val file = copyToCache(context, uri) ?: continue
+                        val file = copyPickedUri(context, uri) ?: continue
                         assets.put(assetFromFile(file, options))
                     }
-                    if (assets.length() == 0) ok(resultJson(canceled = true, assets)) else ok(resultJson(canceled = false, assets))
+                    if (assets.length() == 0) {
+                        throw PickerFailure("The selected photos could not be read")
+                    } else {
+                        ok(resultJson(canceled = false, assets))
+                    }
                 }
             }
         } catch (error: Exception) {
@@ -153,28 +158,34 @@ object ImagePickerPlugin {
     internal fun assetFromFile(file: File, options: PickOptions): JSONObject {
         val mime = mimeFor(file)
         val kind = if (mime.startsWith("video/")) "video" else "image"
-        var bytes = file.readBytes()
         var width = 0
         var height = 0
         var stored = file
+        var size = file.length()
         if (kind == "image") {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
             width = bounds.outWidth.coerceAtLeast(0)
             height = bounds.outHeight.coerceAtLeast(0)
             if (options.quality < 1.0 && width > 0 && height > 0) {
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                val bitmap = BitmapFactory.decodeFile(file.absolutePath)
                 if (bitmap != null) {
                     val encoded = ByteArrayOutputStream()
                     val quality = (options.quality * 100).toInt().coerceIn(0, 100)
                     bitmap.compress(Bitmap.CompressFormat.JPEG, quality, encoded)
                     bitmap.recycle()
-                    bytes = encoded.toByteArray()
+                    val jpegBytes = encoded.toByteArray()
                     val jpeg = File(file.parentFile, "${file.nameWithoutExtension}-q.jpg")
-                    FileOutputStream(jpeg).use { it.write(bytes) }
+                    FileOutputStream(jpeg).use { it.write(jpegBytes) }
                     stored = jpeg
+                    size = jpegBytes.size.toLong()
                 }
             }
+        }
+        val encoded = if (options.includeBase64) {
+            Base64.encodeToString(stored.readBytes(), Base64.NO_WRAP)
+        } else {
+            null
         }
         return JSONObject()
             .put("uri", Uri.fromFile(stored).toString())
@@ -183,33 +194,70 @@ object ImagePickerPlugin {
             .put("mime_type", if (options.quality < 1.0 && kind == "image") "image/jpeg" else mime)
             .put("kind", kind)
             .put("file_name", stored.name)
-            .put("file_size", bytes.size)
+            .put("file_size", size)
             .put("duration_ms", JSONObject.NULL)
-            .put("base64", if (options.includeBase64) Base64.encodeToString(bytes, Base64.NO_WRAP) else JSONObject.NULL)
+            .put("base64", encoded ?: JSONObject.NULL)
     }
 
-    private fun copyToCache(context: Context, uri: Uri): File? {
+    internal fun copyPickedUri(context: Context, uri: Uri): File? {
         if (uri.scheme == "file") {
             val source = File(uri.path ?: return null)
             if (!source.exists()) return null
             return source
         }
         val dir = File(context.cacheDir, "geeknative-image-picker").apply { mkdirs() }
-        val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "pick-${System.currentTimeMillis()}"
-        val dest = File(dir, name)
+        val mime = context.contentResolver.getType(uri)
+        val ext = extensionFor(mime, uri)
+        val dest = File(dir, "pick-${System.nanoTime()}.$ext")
         val stream = context.contentResolver.openInputStream(uri) ?: return null
         stream.use { input -> FileOutputStream(dest).use { input.copyTo(it) } }
-        return dest
+        return dest.takeIf { it.exists() && it.length() > 0L }
     }
 
     private fun mimeFor(file: File): String = when (file.extension.lowercase()) {
         "png" -> "image/png"
         "webp" -> "image/webp"
         "gif" -> "image/gif"
+        "jpg", "jpeg" -> "image/jpeg"
+        "heic" -> "image/heic"
+        "heif" -> "image/heif"
         "mp4" -> "video/mp4"
         "mov" -> "video/quicktime"
         "webm" -> "video/webm"
-        else -> "image/jpeg"
+        else -> sniffMime(file) ?: "image/jpeg"
+    }
+
+    private fun sniffMime(file: File): String? {
+        val header = ByteArray(16)
+        val read = file.inputStream().use { it.read(header) }
+        if (read < 12) return null
+        if (header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() && header[2] == 0xFF.toByte()) return "image/jpeg"
+        if (header[0] == 0x89.toByte() && header[1] == 0x50.toByte() && header[2] == 0x4E.toByte() && header[3] == 0x47.toByte()) {
+            return "image/png"
+        }
+        if (header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() && header[8] == 'W'.code.toByte() && header[9] == 'E'.code.toByte()) {
+            return "image/webp"
+        }
+        if (header[4] == 'f'.code.toByte() && header[5] == 't'.code.toByte() && header[6] == 'y'.code.toByte() && header[7] == 'p'.code.toByte()) {
+            val brand = String(header, 8, 4, Charsets.US_ASCII)
+            return if (brand.startsWith("hei") || brand == "mif1" || brand == "msf1") "image/heic" else "video/mp4"
+        }
+        return null
+    }
+
+    private fun extensionFor(mime: String?, uri: Uri): String {
+        when (mime?.lowercase()) {
+            "image/png" -> return "png"
+            "image/webp" -> return "webp"
+            "image/gif" -> return "gif"
+            "image/heic", "image/heif" -> return "heic"
+            "image/jpeg", "image/jpg" -> return "jpg"
+            "video/mp4" -> return "mp4"
+            "video/quicktime" -> return "mov"
+            "video/webm" -> return "webm"
+        }
+        val fromName = uri.lastPathSegment?.substringAfterLast('.', missingDelimiterValue = "").orEmpty()
+        return fromName.ifBlank { "bin" }
     }
 
     private fun resultJson(canceled: Boolean, assets: JSONArray): JSONObject =
@@ -257,11 +305,13 @@ internal object PickerIntents {
         }
         val request = PickVisualMediaRequest.Builder().setMediaType(mediaType).build()
         val limit = options.selectionLimit
-        return if (options.allowsMultiple && limit != 1) {
+        val intent = if (options.allowsMultiple && limit != 1) {
             ActivityResultContracts.PickMultipleVisualMedia(pickLimit(limit)).createIntent(context, request)
         } else {
             ActivityResultContracts.PickVisualMedia().createIntent(context, request)
         }
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return intent
     }
 
     fun camera(context: Context, uri: Uri, front: Boolean): Intent {
