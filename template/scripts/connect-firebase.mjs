@@ -57,9 +57,9 @@ if (platforms.includes('ios')) {
   console.log('iOS push is not ready until you upload an APNs authentication key (.p8) in Firebase Console → Project settings → Cloud Messaging, then run on a physical iPhone.')
 }
 if (platforms.includes('web')) {
-  console.log('Register the App Check debug token printed on first launch, and set VITE_FIREBASE_APPCHECK_SITE_KEY for web. Firestore rejects install writes without an App Check token.')
+  console.log('Set VITE_FIREBASE_APPCHECK_SITE_KEY for web if you enforce App Check on Firestore. A debug build prints an App Check debug token on first launch.')
 } else {
-  console.log('Register the App Check debug token printed on first launch. Firestore rejects install writes without an App Check token.')
+  console.log('A debug build prints an App Check debug token on first launch.')
 }
 console.log('Open the app once. It asks for notification permission a single time. Settings is where that choice changes later.')
 

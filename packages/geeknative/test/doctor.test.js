@@ -98,3 +98,21 @@ test('the admin responsive migration updates a stock dashboard', () => {
   )
   assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
 })
+
+test('the firestore install rules migration drops the App Check rule check', () => {
+  const migration = MIGRATIONS.find((item) => item.id === 'firestore-install-rules')
+  assert.ok(migration?.run)
+  const dir = tempDir()
+  writeFileSync(
+    path.join(dir, 'firestore.rules'),
+    'function appChecked() {\n  return request.appCheck.token != null;\n}\nallow create, update: if isInstall(collection) && appChecked() && installFields(token);\n',
+  )
+  assert.deepEqual(migration.run(dir, { dryRun: true }).changed, ['firestore.rules'])
+  assert.match(readFileSync(path.join(dir, 'firestore.rules'), 'utf8'), /request\.appCheck/)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, ['firestore.rules'])
+  assert.equal(
+    readFileSync(path.join(dir, 'firestore.rules'), 'utf8'),
+    readFileSync(path.join(TEMPLATE, 'firestore.rules'), 'utf8'),
+  )
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
+})

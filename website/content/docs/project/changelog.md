@@ -5,6 +5,7 @@ description: Release notes for geeknative.
 
 ## Unreleased
 
+- **Install registration:** `firestore.rules` no longer require `request.appCheck.token`. Firestore rules cannot read that field, so every device write was denied and the notifications admin listed no devices. Existing projects pick up the rules with `make migrate`, then Connect Firebase again to publish them.
 - **Notifications dashboard layout:** the admin console keeps the metric cards, compose form, filters, and tables usable on a narrow window. Tables scroll sideways instead of clipping columns, and the selection bar stays hidden until a device is selected. Existing projects pick this up with `make migrate`.
 - **Firebase for the project's apps:** Connect Firebase, `make doctor`, and the notifications admin console use `contracts/app.json` `platforms`. A project that keeps only some of iOS, Android, and web registers those Firebase apps, writes those config files, and lists those platforms when sending. After `geeknative add`, connect again so the new app is registered. Existing projects pick this up with `make migrate`.
 - **Release logic libraries:** `make gen`, `make check`, and `make run` compile the shared Rust libraries the apps link with `--release`. Line tables stay so a panic still names the file and line. Android `.so` files are stripped with the NDK `llvm-strip`. Existing projects add the release profile with `geeknative migrate`.

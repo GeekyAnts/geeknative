@@ -4,9 +4,6 @@ service cloud.firestore {
     function isInstall(collection) {
       return collection.matches('^[a-z0-9_]+_data$');
     }
-    function appChecked() {
-      return request.appCheck.token != null;
-    }
     function installFields(token) {
       return request.resource.data.keys().hasOnly(['token', 'platform', 'deviceLabel', 'enabled', 'userId', 'registeredAt', 'updatedAt'])
         && request.resource.data.token == token
@@ -19,8 +16,8 @@ service cloud.firestore {
     }
     match /{collection}/{token} {
       allow get, list: if false;
-      allow create, update: if isInstall(collection) && appChecked() && installFields(token);
-      allow delete: if isInstall(collection) && appChecked() && resource.data.token == token;
+      allow create, update: if isInstall(collection) && installFields(token);
+      allow delete: if isInstall(collection) && resource.data.token == token;
     }
   }
 }

@@ -60,6 +60,13 @@ export const MIGRATIONS = [
     run: updateAdminResponsive,
   },
   {
+    id: 'firestore-install-rules',
+    since: '0.1.1',
+    kind: 'scripted',
+    title: 'Let a permitted install write its Firestore device row',
+    run: updateFirestoreInstallRules,
+  },
+  {
     id: 'selective-view-models',
     since: '0.1.1',
     kind: 'agent-assisted',
@@ -474,6 +481,28 @@ function updateAdminResponsive(root, { dryRun }) {
   const incoming = path.join(templateDir(), relative)
   if (!existsSync(incoming)) {
     console.error('admin-responsive: the template is missing admin/index.html.')
+    return { changed: [] }
+  }
+  if (!dryRun) writeFileSync(dest, readFileSync(incoming))
+  return { changed: [relative] }
+}
+
+/**
+ * Replaces firestore.rules when they still call the missing App Check helper.
+ * Firestore rules cannot read an App Check token, so that check denied every install write.
+ * @param {string} root
+ * @param {{ dryRun: boolean }} options
+ * @returns {{ changed: string[] }}
+ */
+function updateFirestoreInstallRules(root, { dryRun }) {
+  const relative = 'firestore.rules'
+  const dest = path.join(root, relative)
+  if (!existsSync(dest)) return { changed: [] }
+  const current = readFileSync(dest, 'utf8')
+  if (!current.includes('request.appCheck') && !current.includes('appChecked()')) return { changed: [] }
+  const incoming = path.join(templateDir(), relative)
+  if (!existsSync(incoming)) {
+    console.error('firestore-install-rules: the template is missing firestore.rules.')
     return { changed: [] }
   }
   if (!dryRun) writeFileSync(dest, readFileSync(incoming))
