@@ -64,7 +64,7 @@ export function configOutputs(config, secretValues = {}, { includeLogic = false 
   return outputs
 }
 
-/** The committed template for .env, listing every declared secret. */
+/** The committed template for .env, listing every key with a blank value. */
 export const ENV_EXAMPLE = '.env.example'
 
 /** @param {Config} config */
@@ -300,22 +300,15 @@ ${getters}
 `
 }
 
-/** Writes a public value back into .env form. @param {string | boolean | number} value */
-function exampleValue(value) {
-  const text = String(value)
-  if (text === '' || /[\s#"'\\]/.test(text)) return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`
-  return text
-}
-
 /** @param {Config} config */
 function envExample(config) {
   const publicLines = sortedValues(config).flatMap(([, value]) =>
-    config.environments.map((environment) => `${PUBLIC_PREFIX}${value.envKey}__${environment}=${exampleValue(value.perEnv[environment])}`),
+    config.environments.map((environment) => `${PUBLIC_PREFIX}${value.envKey}__${environment}=`),
   )
   const secretLines = sortedSecrets(config).map(([, secret]) => `${secret.envKey}=`)
   return `# ${banner(SOURCE)}
 # Public values use ${PUBLIC_PREFIX}<NAME>__<environment>. Every other key is a secret.
-# .env overrides this file and is ignored by git. Secret values are left blank here.
+# Copy this file to .env and fill in the values. .env is ignored by git.
 
 ${[...publicLines, ...secretLines].join('\n')}
 `
