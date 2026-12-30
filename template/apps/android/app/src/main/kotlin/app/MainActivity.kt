@@ -17,7 +17,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +33,8 @@ import app.core.designsystem.AppTheme
 import app.core.navigation.AppNavigation
 import app.features.notifications.InstallRegistry
 import app.features.notifications.NOTIFICATION_ROUTE
+import app.features.notifications.NotificationBanner
+import app.features.notifications.NotificationPresentation
 import app.features.notifications.NotificationRoutes
 import app.generated.Appearance
 import app.generated.appearanceIsDark
@@ -78,8 +85,23 @@ class MainActivity : ComponentActivity() {
 
                 CompositionLocalProvider(LocalAppContainer provides container) {
                     AppTheme(darkTheme = dark) {
-                        AppNavigation()
-                        DevErrorOverlay()
+                        val banner by NotificationPresentation.banner.collectAsStateWithLifecycle()
+                        Box(Modifier.fillMaxSize()) {
+                            AppNavigation()
+                            banner?.let { row ->
+                                Box(Modifier.align(Alignment.TopCenter).statusBarsPadding()) {
+                                    NotificationBanner(
+                                        notification = row,
+                                        onOpen = {
+                                            NotificationRoutes.open(row.route, row.routeParams)
+                                            NotificationPresentation.dismissBanner()
+                                        },
+                                        onDismiss = { NotificationPresentation.dismissBanner() },
+                                    )
+                                }
+                            }
+                            DevErrorOverlay()
+                        }
                     }
                 }
             }

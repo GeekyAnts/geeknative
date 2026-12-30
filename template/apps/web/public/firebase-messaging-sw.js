@@ -48,7 +48,7 @@ messaging.onBackgroundMessage((payload) => {
     readAt: null,
     route: data.route || null,
     routeParams: {},
-    deliverAt: null,
+    deliverAt: data.createdAt || new Date().toISOString(),
     deliveredAt: new Date().toISOString(),
   }
   if (data.routeParams) {
@@ -59,5 +59,30 @@ messaging.onBackgroundMessage((payload) => {
       return
     }
   }
-  return remember(row).then(() => self.registration.showNotification(title, { body, data: { route: row.route || '' } }))
+  return remember(row).then(() =>
+    self.registration.showNotification(title, {
+      body,
+      data: { route: row.route || '', routeParams: row.routeParams },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const route = event.notification.data?.route || ''
+  const routeParams = event.notification.data?.routeParams || {}
+  const path = route === 'settings' ? '/settings' : '/'
+  const search = new URLSearchParams(routeParams).toString()
+  const url = search ? `${path}?${search}` : path
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) {
+          client.postMessage({ type: 'geeknative-notification-open', route, routeParams })
+          return client.focus()
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(url)
+    }),
+  )
 })

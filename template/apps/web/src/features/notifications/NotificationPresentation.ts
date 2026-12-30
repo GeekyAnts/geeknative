@@ -1,5 +1,6 @@
 import type { AppNotification } from './Notification'
 import type { NotificationsRepository } from './NotificationsRepository'
+import { openNotificationRoute } from './openNotificationRoute'
 
 type Listener = () => void
 
@@ -62,11 +63,7 @@ function showOs(notification: AppNotification): void {
   const posted = new Notification(notification.title, { body: notification.body, tag: notification.id })
   posted.onclick = () => {
     window.focus()
-    window.dispatchEvent(
-      new CustomEvent('geeknative-notification-open', {
-        detail: { route: notification.route, routeParams: notification.routeParams },
-      }),
-    )
+    openNotificationRoute(notification.route, notification.routeParams)
     posted.close()
   }
 }

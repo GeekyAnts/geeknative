@@ -1,10 +1,12 @@
 import { useEffect, type ReactNode } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
-import { HeadContent, Outlet, ScriptOnce, Scripts, createRootRouteWithContext, useRouteContext } from '@tanstack/react-router'
+import { HeadContent, Outlet, ScriptOnce, Scripts, createRootRouteWithContext, useNavigate, useRouteContext } from '@tanstack/react-router'
 import type { AppContainer } from '#/core/AppContainer'
 import { AppearanceEffect, appearanceScript } from '#/core/AppearanceEffect'
 import { DevErrorOverlay } from '#/core/DevErrorOverlay'
 import { SiteHeader } from '#/core/navigation/SiteHeader'
+import { NotificationBanner } from '#/features/notifications/NotificationBanner'
+import { notificationPath } from '#/features/notifications/openNotificationRoute'
 import { registerWebPush } from '#/features/notifications/registerWebPush'
 import { AppIdentity } from '#/generated/app'
 import appCss from '../styles.css?url'
@@ -50,15 +52,27 @@ function RootDocument({ children }: { children: ReactNode }) {
 
 function AppShell() {
   const { container } = useRouteContext({ from: '__root__' })
+  const navigate = useNavigate()
   useEffect(() => {
     void registerWebPush(container.notificationsRepository).catch((error: unknown) => console.error('FCM', error))
   }, [container])
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.serviceWorker) return
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; route?: string | null; routeParams?: Record<string, string> } | undefined
+      if (data?.type !== 'geeknative-notification-open') return
+      void navigate({ to: notificationPath(data.route ?? null) })
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [navigate])
 
   return (
     <>
       <DevErrorOverlay />
       <AppearanceEffect />
       <SiteHeader />
+      <NotificationBanner />
       <main className="px-lg py-xl md:px-xl">
         <Outlet />
       </main>

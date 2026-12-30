@@ -5,6 +5,7 @@ import UIKit
 struct RootView: View {
     @Environment(AppContainer.self) private var container
     @State private var path: [Route] = []
+    @State private var presentation = NotificationPresentation.shared
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -25,7 +26,19 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .notificationOpened)) { note in
             // A tap already opened this app. Show the screen the row points at.
             let open = note.object as? NotificationOpen
-            path = open?.route == "settings" ? [.settings] : []
+            path = NotificationRoutes.path(for: open?.route, routeParams: open?.routeParams ?? [:])
+        }
+        .overlay(alignment: .top) {
+            if let banner = presentation.banner {
+                NotificationBanner(
+                    notification: banner,
+                    onOpen: {
+                        path = NotificationRoutes.path(for: banner.route, routeParams: banner.routeParams)
+                        presentation.dismissBanner()
+                    },
+                    onDismiss: { presentation.dismissBanner() }
+                )
+            }
         }
         .overlay(alignment: .bottom) { DevErrorOverlay() }
     }
