@@ -1,5 +1,5 @@
 // @ts-check
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { templateDir } from '../lib/project.js'
@@ -65,6 +65,13 @@ export const MIGRATIONS = [
     kind: 'scripted',
     title: 'Let a permitted install write its Firestore device row',
     run: updateFirestoreInstallRules,
+  },
+  {
+    id: 'notification-presenter',
+    since: '0.1.1',
+    kind: 'scripted',
+    title: 'Present due notifications as an in-app banner or an OS notification',
+    run: addNotificationPresenter,
   },
   {
     id: 'selective-view-models',
@@ -507,6 +514,251 @@ function updateFirestoreInstallRules(root, { dryRun }) {
   }
   if (!dryRun) writeFileSync(dest, readFileSync(incoming))
   return { changed: [relative] }
+}
+
+const PRESENTER_NEW_FILES = [
+  'apps/ios/App/Features/Notifications/NotificationPresentation.swift',
+  'apps/ios/App/Features/Notifications/NotificationBanner.swift',
+  'apps/ios/App/Features/Notifications/NotificationRoutes.swift',
+  'apps/android/app/src/main/kotlin/app/features/notifications/NotificationPresentation.kt',
+  'apps/android/app/src/main/kotlin/app/features/notifications/NotificationBanner.kt',
+  'apps/web/src/features/notifications/NotificationPresentation.ts',
+  'apps/web/src/features/notifications/NotificationBanner.tsx',
+  'apps/web/src/features/notifications/openNotificationRoute.ts',
+  'spec/features/notifications.md',
+]
+
+/** @type {{ relative: string, old: string, neu: string, hint: string }[]} */
+const PRESENTER_STOCK_FILES = [
+  {
+    relative: 'apps/ios/App/Features/Notifications/Notifications.swift',
+    old: 'if enabled { scheduler?.schedule(notification) }',
+    neu: 'var presenter:',
+    hint: 'Honor deliverAt and hand due rows to NotificationPresentation.',
+  },
+  {
+    relative: 'apps/ios/App/Features/Notifications/SystemNotifications.swift',
+    old: 'content.userInfo = ["route": route]',
+    neu: 'userInfo["routeParams"]',
+    hint: 'Put route and routeParams on the local notification tap payload.',
+  },
+  {
+    relative: 'apps/ios/App/Features/Notifications/InstallRegistry.swift',
+    old: '"userId": ""',
+    neu: 'func setUserId',
+    hint: 'Add InstallRegistry.setUserId and write the stored id on sync.',
+  },
+  {
+    relative: 'apps/ios/App/Core/AppContainer.swift',
+    old: 'notifications.scheduler = SystemNotificationScheduler.shared',
+    neu: 'notifications.presenter = NotificationPresentation.shared',
+    hint: 'Wire NotificationPresentation on the live notifications repository.',
+  },
+  {
+    relative: 'apps/ios/App/AppMain.swift',
+    old: 'LogicRealtime.foreground()',
+    neu: 'NotificationPresentation.shared.deliverDue',
+    hint: 'Call NotificationPresentation.shared.deliverDue when the app becomes active.',
+  },
+  {
+    relative: 'apps/ios/App/Core/RootView.swift',
+    old: 'path = (note.object as? String) == "settings" ? [.settings] : []',
+    neu: 'NotificationBanner(',
+    hint: 'Mount NotificationBanner on RootView and open NotificationOpen.routeParams.',
+  },
+  {
+    relative: 'apps/android/app/src/main/kotlin/app/features/notifications/Notifications.kt',
+    old: 'if (enabled.first()) scheduler?.schedule(notification)',
+    neu: 'var presenter:',
+    hint: 'Honor deliverAt and hand due rows to NotificationPresentation.',
+  },
+  {
+    relative: 'apps/android/app/src/main/kotlin/app/features/notifications/SystemNotifications.kt',
+    old: 'object NotificationRoutes',
+    neu: 'NOTIFICATION_ROUTE_PARAMS',
+    hint: 'Carry routeParams on the tap intent and NotificationOpen.',
+  },
+  {
+    relative: 'apps/android/app/src/main/kotlin/app/features/notifications/PushMessagingService.kt',
+    old: 'SystemNotificationScheduler.show',
+    neu: 'repository.presenter = NotificationPresentation',
+    hint: 'Upsert the push through the presenter instead of always posting an OS notification.',
+  },
+  {
+    relative: 'apps/android/app/src/main/kotlin/app/features/notifications/InstallRegistry.kt',
+    old: '"userId" to ""',
+    neu: 'fun setUserId',
+    hint: 'Add InstallRegistry.setUserId and write the stored id on sync.',
+  },
+  {
+    relative: 'apps/android/app/src/main/kotlin/app/core/AppContainer.kt',
+    old: 'notifications.scheduler = SystemNotificationScheduler(context.applicationContext)',
+    neu: 'notifications.presenter = NotificationPresentation',
+    hint: 'Wire NotificationPresentation on the live notifications repository.',
+  },
+  {
+    relative: 'apps/android/app/src/main/kotlin/app/App.kt',
+    old: 'LogicRealtime.foreground()',
+    neu: 'NotificationPresentation.deliverDue',
+    hint: 'Call NotificationPresentation.deliverDue when the process starts.',
+  },
+  {
+    relative: 'apps/android/app/src/main/kotlin/app/MainActivity.kt',
+    old: 'AppNavigation()\n                        DevErrorOverlay()',
+    neu: 'NotificationBanner(',
+    hint: 'Mount NotificationBanner beside AppNavigation and read routeParams from the tap intent.',
+  },
+  {
+    relative: 'apps/android/app/src/main/kotlin/app/core/navigation/AppNavigation.kt',
+    old: 'NotificationRoutes.route',
+    neu: 'NotificationRoutes.opened',
+    hint: 'Consume NotificationOpen, including routeParams.',
+  },
+  {
+    relative: 'apps/web/src/features/notifications/LocalNotificationsRepository.ts',
+    old: 'if (await this.isEnabled()) this.scheduler?.schedule(notification)',
+    neu: 'presenter:',
+    hint: 'Honor deliverAt and hand due rows to the presenter.',
+  },
+  {
+    relative: 'apps/web/src/features/notifications/BrowserNotifications.ts',
+    old: 'new Notification(notification.title',
+    neu: 'notificationPresentation.present',
+    hint: 'Schedule future rows only; immediate rows go through the presenter.',
+  },
+  {
+    relative: 'apps/web/src/features/notifications/Notification.ts',
+    old: 'deliverAt: null',
+    neu: 'deliverAt: data.createdAt',
+    hint: 'Set deliverAt on a push row so the presenter can show it.',
+  },
+  {
+    relative: 'apps/web/src/features/notifications/installs.ts',
+    old: "userId: ''",
+    neu: 'export function setUserId',
+    hint: 'Add setUserId and write the stored id on the next syncInstall.',
+  },
+  {
+    relative: 'apps/web/src/core/AppContainer.ts',
+    old: 'notifications.scheduler = browserNotifications',
+    neu: 'notificationPresentation.present',
+    hint: 'Wire the presenter and deliverDue on the live container.',
+  },
+  {
+    relative: 'apps/web/src/routes/__root.tsx',
+    old: '<SiteHeader />',
+    neu: '<NotificationBanner />',
+    hint: 'Mount <NotificationBanner /> under the site header and listen for geeknative-notification-open.',
+  },
+  {
+    relative: 'apps/web/public/firebase-messaging-sw.js',
+    old: 'deliverAt: null',
+    neu: "notificationclick",
+    hint: 'Handle notificationclick with route and routeParams.',
+  },
+]
+
+/**
+ * Copies presenter and banner files into a stock project, and replaces starter
+ * notification files that still match the previous template. Drifted files stay.
+ * @param {string} root
+ * @param {{ dryRun: boolean }} options
+ * @returns {{ changed: string[], regen: boolean }}
+ */
+function addNotificationPresenter(root, { dryRun }) {
+  /** @type {string[]} */
+  const changed = []
+  const template = templateDir()
+  for (const relative of PRESENTER_NEW_FILES) {
+    const dest = path.join(root, relative)
+    if (existsSync(dest)) continue
+    const incoming = path.join(template, relative)
+    if (!existsSync(incoming)) {
+      console.error(`notification-presenter: the template is missing ${relative}.`)
+      continue
+    }
+    changed.push(relative)
+    if (!dryRun) {
+      mkdirSync(path.dirname(dest), { recursive: true })
+      copyFileSync(incoming, dest)
+    }
+  }
+  for (const file of PRESENTER_STOCK_FILES) {
+    changed.push(...replaceStockNotificationFile(root, template, file, dryRun))
+  }
+  changed.push(...ensurePresenterStrings(root, dryRun))
+  changed.push(...ensurePresenterIcons(root, dryRun))
+  return { changed: [...new Set(changed.filter(Boolean))], regen: true }
+}
+
+/**
+ * @param {string} root
+ * @param {string} template
+ * @param {{ relative: string, old: string, neu: string, hint: string }} file
+ * @param {boolean} dryRun
+ * @returns {string[]}
+ */
+function replaceStockNotificationFile(root, template, file, dryRun) {
+  const dest = path.join(root, file.relative)
+  if (!existsSync(dest)) return []
+  const text = readFileSync(dest, 'utf8')
+  if (text.includes(file.neu)) return []
+  if (!text.includes(file.old)) {
+    console.error(`notification-presenter: ${file.relative} does not match the template. ${file.hint}`)
+    return []
+  }
+  const incoming = path.join(template, file.relative)
+  if (!existsSync(incoming)) {
+    console.error(`notification-presenter: the template is missing ${file.relative}.`)
+    return []
+  }
+  if (!dryRun) writeFileSync(dest, readFileSync(incoming))
+  return [file.relative]
+}
+
+/**
+ * @param {string} root
+ * @param {boolean} dryRun
+ * @returns {string[]}
+ */
+function ensurePresenterStrings(root, dryRun) {
+  const relative = 'contracts/strings/en.json'
+  const file = path.join(root, relative)
+  if (!existsSync(file)) return []
+  let text = readFileSync(file, 'utf8')
+  const keys = [
+    ['"notifications.bannerDismiss"', '  "notifications.bannerDismiss": "Dismiss"'],
+    ['"notifications.bannerLabel"', '  "notifications.bannerLabel": "Notification"'],
+  ]
+  let changed = false
+  for (const [needle, line] of keys) {
+    if (text.includes(needle)) continue
+    text = text.replace(/\n}\s*$/, `,\n${line}\n}`)
+    changed = true
+  }
+  if (!changed) return []
+  if (!dryRun) writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`)
+  return [relative]
+}
+
+/**
+ * @param {string} root
+ * @param {boolean} dryRun
+ * @returns {string[]}
+ */
+function ensurePresenterIcons(root, dryRun) {
+  const relative = 'contracts/icons.json'
+  const file = path.join(root, relative)
+  if (!existsSync(file)) return []
+  const text = readFileSync(file, 'utf8')
+  if (text.includes('"bell"')) return []
+  const next = text.replace(/\n}\s*$/, ',\n  "bell": "bell"\n}')
+  if (next === text) {
+    console.error('notification-presenter: contracts/icons.json does not match the template. Add "bell": "bell".')
+    return []
+  }
+  if (!dryRun) writeFileSync(file, next.endsWith('\n') ? next : `${next}\n`)
+  return [relative]
 }
 
 /**

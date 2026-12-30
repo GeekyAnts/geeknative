@@ -41,6 +41,22 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .bottom) { DevErrorOverlay() }
+        .onAppear {
+            if ProcessInfo.processInfo.arguments.contains("-showNotificationBanner") {
+                presentation.banner = AppNotification(
+                        id: "ui-banner",
+                        kind: "reminder",
+                        title: "Banner title",
+                        body: "Banner body",
+                        createdAt: "2026-01-01T00:00:00Z",
+                        readAt: nil,
+                        route: "home",
+                        routeParams: [:],
+                        deliverAt: "2026-01-01T00:00:00Z",
+                        deliveredAt: nil
+                    )
+            }
+        }
     }
 
     /// Overrides the style on the windows themselves, so sheets and alerts follow too.

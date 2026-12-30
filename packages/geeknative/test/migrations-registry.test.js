@@ -39,6 +39,11 @@ test('migrationStatus distinguishes pending, prepared, and completed', () => {
   assert.equal(migrationStatus({ migrations: ['b'], migrationsPrepared: ['b'] }, migration), 'completed')
 })
 
+test('the registry includes the notification presenter migration', async () => {
+  const { MIGRATIONS } = await import('../src/migrations/registry.js')
+  assert.ok(MIGRATIONS.some((item) => item.id === 'notification-presenter' && item.kind === 'scripted'))
+})
+
 test('statuses lists migrations at or before the CLI version', () => {
   const list = [
     { id: 'a', since: '0.1.0', kind: /** @type {const} */ ('scripted'), title: 'A' },

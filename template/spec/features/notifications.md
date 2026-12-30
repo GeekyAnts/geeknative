@@ -2,9 +2,9 @@
 id: notifications
 title: Notifications
 status:
-  ios: planned
-  android: planned
-  web: planned
+  ios: done
+  android: done
+  web: done
 ---
 
 # Notifications

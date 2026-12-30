@@ -2,6 +2,17 @@ import Foundation
 import UIKit
 import UserNotifications
 
+/// The tap payload for a local notification. Includes `route` and `routeParams`.
+func notificationTapUserInfo(_ notification: AppNotification) -> [String: Any] {
+    var userInfo: [String: Any] = [:]
+    if let route = notification.route { userInfo["route"] = route }
+    if let data = try? JSONSerialization.data(withJSONObject: notification.routeParams),
+       let text = String(data: data, encoding: .utf8) {
+        userInfo["routeParams"] = text
+    }
+    return userInfo
+}
+
 /// A tap on a system notification. `route` and `routeParams` come from the inbox row.
 struct NotificationOpen: Equatable {
     var route: String?
@@ -54,13 +65,7 @@ final class SystemNotificationScheduler: NSObject, NotificationScheduler, UNUser
         content.title = notification.title
         content.body = notification.body
         content.sound = .default
-        var userInfo: [String: Any] = [:]
-        if let route = notification.route { userInfo["route"] = route }
-        if let data = try? JSONSerialization.data(withJSONObject: notification.routeParams),
-           let text = String(data: data, encoding: .utf8) {
-            userInfo["routeParams"] = text
-        }
-        content.userInfo = userInfo
+        content.userInfo = notificationTapUserInfo(notification)
         let request = UNNotificationRequest(identifier: notification.id, content: content, trigger: trigger)
         UNUserNotificationCenter.current().add(request)
     }

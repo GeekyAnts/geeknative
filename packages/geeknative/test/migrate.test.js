@@ -224,3 +224,33 @@ test('the logic release profile migration inserts the profile once', () => {
   assert.match(next, /debug = "line-tables-only"/)
   assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
 })
+
+test('the notification presenter migration copies stock files and leaves drift alone', () => {
+  const migration = MIGRATIONS.find((item) => item.id === 'notification-presenter')
+  assert.ok(migration?.run)
+  const dir = tempDir()
+  const rootView = 'apps/ios/App/Core/RootView.swift'
+  mkdirSync(path.join(dir, 'apps/ios/App/Core'), { recursive: true })
+  mkdirSync(path.join(dir, 'contracts/strings'), { recursive: true })
+  writeFileSync(
+    path.join(dir, rootView),
+    'path = (note.object as? String) == "settings" ? [.settings] : []\n',
+  )
+  writeFileSync(path.join(dir, 'contracts/strings/en.json'), '{\n  "home.openSettings": "Settings"\n}\n')
+  writeFileSync(path.join(dir, 'contracts/icons.json'), '{\n  "settings": "settings"\n}\n')
+  const first = migration.run(dir, { dryRun: false })
+  assert.equal(first.regen, true)
+  assert.ok(first.changed.includes(rootView))
+  assert.ok(first.changed.includes('apps/ios/App/Features/Notifications/NotificationBanner.swift'))
+  assert.match(readFileSync(path.join(dir, rootView), 'utf8'), /NotificationBanner\(/)
+  assert.match(readFileSync(path.join(dir, 'contracts/strings/en.json'), 'utf8'), /notifications.bannerDismiss/)
+  assert.match(readFileSync(path.join(dir, 'contracts/icons.json'), 'utf8'), /"bell"/)
+  assert.deepEqual(migration.run(dir, { dryRun: false }).changed, [])
+
+  const drifted = tempDir()
+  mkdirSync(path.join(drifted, 'apps/ios/App/Core'), { recursive: true })
+  writeFileSync(path.join(drifted, rootView), '// custom root\n')
+  const skipped = migration.run(drifted, { dryRun: false }).changed
+  assert.equal(readFileSync(path.join(drifted, rootView), 'utf8'), '// custom root\n')
+  assert.equal(skipped.includes(rootView), false)
+})

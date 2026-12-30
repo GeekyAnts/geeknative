@@ -8,9 +8,14 @@ type Listener = () => void
 class NotificationPresentation {
   banner: AppNotification | null = null
   shouldSuppress: (notification: AppNotification) => boolean = () => false
+  /** Tests set this. Live code leaves it undefined and reads visibility. */
+  isForegroundOverride: boolean | undefined
+  /** Tests record OS posts. Live code leaves it undefined and uses the Notification API. */
+  postOs: ((notification: AppNotification) => void) | undefined
   private listeners = new Set<Listener>()
 
   get isForeground(): boolean {
+    if (this.isForegroundOverride !== undefined) return this.isForegroundOverride
     return typeof document !== 'undefined' && document.visibilityState === 'visible'
   }
 
@@ -26,7 +31,8 @@ class NotificationPresentation {
       this.emit()
       return
     }
-    showOs(notification)
+    if (this.postOs) this.postOs(notification)
+    else showOs(notification)
   }
 
   dismissBanner(): void {

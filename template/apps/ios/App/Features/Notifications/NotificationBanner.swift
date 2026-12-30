@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 /// In-app banner for a due row while the app is on screen.
@@ -43,6 +44,7 @@ struct NotificationBanner: View {
         .accessibilityIdentifier("notifications.banner")
         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
         .task(id: notification.id) {
+            if ProcessInfo.processInfo.arguments.contains("-showNotificationBanner") { return }
             try? await Task.sleep(for: .seconds(4))
             onDismiss()
         }

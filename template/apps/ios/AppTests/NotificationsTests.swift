@@ -125,4 +125,100 @@ struct NotificationsTests {
             #expect(repository.list().isEmpty)
         }
     }
+
+    @Test("AC-notifications-1: a row with deliverAt null is stored and is not presented")
+    func inboxOnly() {
+        withFreshDefaults { defaults in
+            let repository = UserDefaultsNotificationsRepository(defaults: defaults)
+            repository.setEnabled(true)
+            let presenter = RecordingPresenter()
+            repository.presenter = presenter
+            repository.upsert(note(id: "quiet", createdAt: "2026-01-01T00:00:00Z"))
+            repository.deliverDue(now: "2026-01-02T00:00:00Z", presenter: presenter)
+            #expect(presenter.ids.isEmpty)
+            #expect(repository.list().map(\.id) == ["quiet"])
+        }
+    }
+
+    @Test("AC-notifications-2: a due row in the foreground shows the banner, not the OS")
+    func foregroundBanner() {
+        let presentation = NotificationPresentation.shared
+        presentation.isForegroundOverride = true
+        presentation.shouldSuppress = { _ in false }
+        var os: [String] = []
+        presentation.postOs = { os.append($0.id) }
+        presentation.banner = nil
+        presentation.present(note(id: "due", createdAt: "2026-01-01T00:00:00Z", deliverAt: "2026-01-01T00:00:00Z"))
+        #expect(presentation.banner?.id == "due")
+        #expect(os.isEmpty)
+        presentation.dismissBanner()
+        presentation.isForegroundOverride = nil
+        presentation.postOs = nil
+    }
+
+    @Test("AC-notifications-3: a due row in the background posts an OS notification")
+    func backgroundOs() {
+        let presentation = NotificationPresentation.shared
+        presentation.isForegroundOverride = false
+        presentation.shouldSuppress = { _ in false }
+        var os: [String] = []
+        presentation.postOs = { os.append($0.id) }
+        presentation.banner = nil
+        presentation.present(note(id: "due", createdAt: "2026-01-01T00:00:00Z", deliverAt: "2026-01-01T00:00:00Z"))
+        #expect(presentation.banner == nil)
+        #expect(os == ["due"])
+        presentation.isForegroundOverride = nil
+        presentation.postOs = nil
+    }
+
+    @Test("AC-notifications-4: when delivery is off, a due row is stored and is not presented")
+    func preferenceOff() {
+        withFreshDefaults { defaults in
+            let repository = UserDefaultsNotificationsRepository(defaults: defaults)
+            let presenter = RecordingPresenter()
+            repository.presenter = presenter
+            repository.upsert(note(id: "due", createdAt: "2026-01-01T00:00:00Z", deliverAt: "2026-01-01T00:00:00Z"))
+            repository.deliverDue(now: "2026-01-02T00:00:00Z", presenter: presenter)
+            #expect(presenter.ids.isEmpty)
+            #expect(repository.list().map(\.id) == ["due"])
+        }
+    }
+
+    @Test("AC-notifications-5: the suppress hook skips both surfaces")
+    func suppress() {
+        withFreshDefaults { defaults in
+            let repository = UserDefaultsNotificationsRepository(defaults: defaults)
+            repository.setEnabled(true)
+            repository.shouldSuppress = { _ in true }
+            let presenter = RecordingPresenter()
+            repository.upsert(note(id: "due", createdAt: "2026-01-01T00:00:00Z", deliverAt: "2026-01-01T00:00:00Z"))
+            repository.deliverDue(now: "2026-01-02T00:00:00Z", presenter: presenter)
+            #expect(presenter.ids.isEmpty)
+        }
+        let presentation = NotificationPresentation.shared
+        presentation.isForegroundOverride = true
+        presentation.shouldSuppress = { _ in true }
+        presentation.banner = nil
+        presentation.present(note(id: "due", createdAt: "2026-01-01T00:00:00Z", deliverAt: "2026-01-01T00:00:00Z"))
+        #expect(presentation.banner == nil)
+        presentation.shouldSuppress = { _ in false }
+        presentation.isForegroundOverride = nil
+    }
+
+    @Test("AC-notifications-6: a tap payload includes route and routeParams")
+    func tapPayload() {
+        var item = note(id: "due", createdAt: "2026-01-01T00:00:00Z")
+        item.route = "settings"
+        item.routeParams = ["tab": "saved"]
+        let info = notificationTapUserInfo(item)
+        #expect(info["route"] as? String == "settings")
+        #expect(PushInbox.routeParams(from: info) == ["tab": "saved"])
+    }
+
+    @Test("AC-notifications-7: setUserId is stored for the next install sync")
+    func storedUserId() {
+        InstallRegistry.setUserId("user_123")
+        #expect(UserDefaults.standard.string(forKey: "installs.userId") == "user_123")
+        InstallRegistry.setUserId("")
+    }
 }

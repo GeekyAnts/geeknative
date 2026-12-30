@@ -11,17 +11,23 @@ final class NotificationPresentation: NotificationPresenter {
     var banner: AppNotification?
     /// Chat sets this when the destination named by the row is already open.
     var shouldSuppress: (AppNotification) -> Bool = { _ in false }
+    /// Tests set this. Live code leaves it nil and reads the app state.
+    var isForegroundOverride: Bool?
+    /// Tests record OS posts. Live code leaves it nil and uses the scheduler.
+    var postOs: ((AppNotification) -> Void)?
 
     private init() {}
 
     var isForeground: Bool {
-        UIApplication.shared.applicationState == .active
+        isForegroundOverride ?? (UIApplication.shared.applicationState == .active)
     }
 
     func present(_ notification: AppNotification) {
         if shouldSuppress(notification) { return }
         if isForeground {
             banner = notification
+        } else if let postOs {
+            postOs(notification)
         } else {
             SystemNotificationScheduler.shared.showNow(notification)
         }

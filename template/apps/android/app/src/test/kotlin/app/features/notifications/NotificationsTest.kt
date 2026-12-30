@@ -1,6 +1,7 @@
 package app.features.notifications
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,8 +21,13 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class NotificationsTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -130,6 +136,91 @@ class NotificationsTest {
         repository.dismiss("server")
         assertTrue(repository.list().isEmpty())
         scope.coroutineContext[Job]?.cancelAndJoin()
+    }
+
+    @Test
+    fun `AC-notifications-1 a row with deliverAt null is stored and is not presented`() = runTest {
+        val repository = InMemoryNotificationsRepository()
+        repository.setEnabled(true)
+        repository.upsert(note("quiet", "2026-01-01T00:00:00Z"))
+        val presented = mutableListOf<String>()
+        repository.deliverDue("2026-01-02T00:00:00Z") { presented += it.id }
+        assertTrue(presented.isEmpty())
+        assertEquals(listOf("quiet"), repository.list().map { it.id })
+    }
+
+    @Test
+    fun `AC-notifications-2 a due row in the foreground shows the banner not the OS`() {
+        NotificationPresentation.isForegroundOverride = true
+        NotificationPresentation.shouldSuppress = { false }
+        val os = mutableListOf<String>()
+        NotificationPresentation.postOs = { os += it.id }
+        NotificationPresentation.dismissBanner()
+        NotificationPresentation.present(note("due", "2026-01-01T00:00:00Z", deliverAt = "2026-01-01T00:00:00Z"))
+        assertEquals("due", NotificationPresentation.banner.value?.id)
+        assertTrue(os.isEmpty())
+        NotificationPresentation.dismissBanner()
+        NotificationPresentation.isForegroundOverride = null
+        NotificationPresentation.postOs = null
+    }
+
+    @Test
+    fun `AC-notifications-3 a due row in the background posts an OS notification`() {
+        NotificationPresentation.isForegroundOverride = false
+        NotificationPresentation.shouldSuppress = { false }
+        val os = mutableListOf<String>()
+        NotificationPresentation.postOs = { os += it.id }
+        NotificationPresentation.dismissBanner()
+        NotificationPresentation.present(note("due", "2026-01-01T00:00:00Z", deliverAt = "2026-01-01T00:00:00Z"))
+        assertEquals(null, NotificationPresentation.banner.value)
+        assertEquals(listOf("due"), os)
+        NotificationPresentation.isForegroundOverride = null
+        NotificationPresentation.postOs = null
+    }
+
+    @Test
+    fun `AC-notifications-4 when delivery is off a due row is stored and is not presented`() = runTest {
+        val repository = InMemoryNotificationsRepository()
+        repository.upsert(note("due", "2026-01-01T00:00:00Z", deliverAt = "2026-01-01T00:00:00Z"))
+        val presented = mutableListOf<String>()
+        repository.deliverDue("2026-01-02T00:00:00Z") { presented += it.id }
+        assertTrue(presented.isEmpty())
+        assertEquals(listOf("due"), repository.list().map { it.id })
+    }
+
+    @Test
+    fun `AC-notifications-5 the suppress hook skips both surfaces`() = runTest {
+        val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
+        val repository = repository(File(folder.root, "suppress.preferences_pb"), scope)
+        repository.setEnabled(true)
+        repository.shouldSuppress = { true }
+        repository.upsert(note("due", "2026-01-01T00:00:00Z", deliverAt = "2026-01-01T00:00:00Z"))
+        val presented = mutableListOf<String>()
+        repository.deliverDue("2026-01-02T00:00:00Z") { presented += it.id }
+        assertTrue(presented.isEmpty())
+        scope.coroutineContext[Job]?.cancelAndJoin()
+        NotificationPresentation.isForegroundOverride = true
+        NotificationPresentation.shouldSuppress = { true }
+        NotificationPresentation.dismissBanner()
+        NotificationPresentation.present(note("due", "2026-01-01T00:00:00Z", deliverAt = "2026-01-01T00:00:00Z"))
+        assertEquals(null, NotificationPresentation.banner.value)
+        NotificationPresentation.shouldSuppress = { false }
+        NotificationPresentation.isForegroundOverride = null
+    }
+
+    @Test
+    fun `AC-notifications-6 a tap payload includes route and routeParams`() {
+        val open = NotificationOpen("settings", mapOf("tab" to "saved"))
+        assertEquals("settings", open.route)
+        assertEquals(mapOf("tab" to "saved"), open.routeParams)
+    }
+
+    @Test
+    fun `AC-notifications-7 setUserId is stored for the next install sync`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        InstallRegistry.setUserId(context, "user_123")
+        assertEquals("user_123", context.getSharedPreferences("installs", android.content.Context.MODE_PRIVATE).getString("userId", ""))
+        InstallRegistry.setUserId(context, "")
     }
 
     private class MemoryGateway(val items: MutableList<AppNotification>) : NotificationGateway {

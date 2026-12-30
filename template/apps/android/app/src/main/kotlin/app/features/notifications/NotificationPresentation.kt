@@ -14,6 +14,10 @@ object NotificationPresentation : NotificationPresenter {
 
     /** Chat sets this when the destination named by the row is already open. */
     var shouldSuppress: (AppNotification) -> Boolean = { false }
+    /** Tests set this. Live code leaves it null and reads the process lifecycle. */
+    var isForegroundOverride: Boolean? = null
+    /** Tests record OS posts. Live code leaves it null and uses the scheduler. */
+    var postOs: ((AppNotification) -> Unit)? = null
 
     lateinit var appContext: Context
         private set
@@ -23,12 +27,13 @@ object NotificationPresentation : NotificationPresenter {
     }
 
     val isForeground: Boolean
-        get() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        get() = isForegroundOverride
+            ?: ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     override fun present(notification: AppNotification) {
         if (shouldSuppress(notification)) return
         if (isForeground) bannerState.value = notification
-        else SystemNotificationScheduler.show(appContext, notification)
+        else postOs?.invoke(notification) ?: SystemNotificationScheduler.show(appContext, notification)
     }
 
     fun dismissBanner() {
