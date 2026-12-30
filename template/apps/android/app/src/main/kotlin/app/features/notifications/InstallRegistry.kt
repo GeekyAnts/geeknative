@@ -17,6 +17,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 private const val PREFS = "installs"
 private const val TOKEN_KEY = "token"
 private const val REGISTERED_AT = "registeredAt"
+private const val USER_ID = "userId"
 
 /**
  * Writes this install when Firebase has issued a token.
@@ -27,6 +28,11 @@ object InstallRegistry {
 
     fun ready(context: Context): Boolean =
         context.resources.getIdentifier("google_app_id", "string", context.packageName) != 0
+
+    /** Associates this install with a signed-in person. The next [sync] writes it. */
+    fun setUserId(context: Context, userId: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(USER_ID, userId).apply()
+    }
 
     fun sync(context: Context, enabled: Boolean) {
         if (!ready(context)) return
@@ -50,7 +56,7 @@ object InstallRegistry {
                     "platform" to "android",
                     "deviceLabel" to deviceLabel(),
                     "enabled" to enabled,
-                    "userId" to "",
+                    "userId" to (prefs.getString(USER_ID, "") ?: ""),
                     "registeredAt" to registeredAt,
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ),

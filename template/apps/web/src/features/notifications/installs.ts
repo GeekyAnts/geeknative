@@ -4,6 +4,13 @@ import { AppIdentity } from '#/generated/app'
 import { firebaseApp, firebaseWebConfig } from './firebaseWeb'
 
 const TOKEN_KEY = 'installs.token'
+const USER_ID_KEY = 'installs.userId'
+
+/** Associates this install with a signed-in person. The next `syncInstall` writes it. */
+export function setUserId(userId: string): void {
+  if (typeof localStorage === 'undefined') return
+  localStorage.setItem(USER_ID_KEY, userId)
+}
 
 /** Saves this browser when Firebase returns a token. No-ops until the web config is filled in. */
 export async function syncInstall(enabled: boolean): Promise<void> {
@@ -24,7 +31,15 @@ export async function syncInstall(enabled: boolean): Promise<void> {
   localStorage.setItem('installs.registeredAt', registeredAt)
   await setDoc(
     doc(firestore, AppIdentity.installsCollection, token),
-    { token, platform: 'web', deviceLabel: browserLabel(), enabled, userId: '', registeredAt, updatedAt: serverTimestamp() },
+    {
+      token,
+      platform: 'web',
+      deviceLabel: browserLabel(),
+      enabled,
+      userId: localStorage.getItem(USER_ID_KEY) ?? '',
+      registeredAt,
+      updatedAt: serverTimestamp(),
+    },
     { merge: true },
   )
   localStorage.setItem(TOKEN_KEY, token)

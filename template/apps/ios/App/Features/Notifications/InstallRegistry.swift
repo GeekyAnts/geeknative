@@ -9,6 +9,11 @@ import UserNotifications
 /// Writes this install when Firebase has issued a token.
 /// Does nothing until GoogleService-Info.plist is in the app bundle.
 enum InstallRegistry {
+    /// Associates this install with a signed-in person. The next `sync` writes it.
+    static func setUserId(_ userId: String) {
+        UserDefaults.standard.set(userId, forKey: "installs.userId")
+    }
+
     static func registerOnLaunch(notifications: any NotificationsRepository) async {
         guard ready else { return }
         let enabled = notifications.enabled
@@ -43,7 +48,7 @@ enum InstallRegistry {
                 "platform": "ios",
                 "deviceLabel": Self.deviceLabel,
                 "enabled": enabled,
-                "userId": "",
+                "userId": defaults.string(forKey: "installs.userId") ?? "",
                 "registeredAt": registeredAt,
                 "updatedAt": FieldValue.serverTimestamp(),
             ], merge: true) { error in
