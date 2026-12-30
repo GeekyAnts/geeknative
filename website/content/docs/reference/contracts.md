@@ -298,7 +298,7 @@ The type is inferred. Values that are all `true` or `false` become booleans. Val
 
 Any other `SCREAMING_SNAKE` key is a secret. There is one value, not one per environment. `MAPS_API_KEY` becomes `AppSecrets.mapsApiKey`. A `GEEKNATIVE_*` key that is not public is rejected. `GEEKNATIVE_ENV` stays a shell or `make ENV=` switch.
 
-`.env` is git-ignored. `make gen` writes `.env.example` with the public values filled in and the secret values blank, and that file is committed. `.env` overrides `.env.example`. A fresh clone still generates public settings from the example. The starter has no keys, because it has no backend yet.
+`.env` is git-ignored. `make gen` writes `.env.example` with every key and a blank value, and that file is committed. Copy it to `.env` and fill in the values. `.env` overrides `.env.example`. A fresh clone still generates, and `make gen` warns while a public or secret value is empty. If you already have a filled `.env.example`, copy it to `.env` before the next `make gen`, because that run rewrites the example with blank values. The starter has no keys, because it has no backend yet.
 
 ### Generated
 
@@ -335,7 +335,7 @@ Secret keys are every `.env` key that does not start with `GEEKNATIVE_PUBLIC_`. 
 
 The web module throws if it runs in the browser. Use it only in server functions and API routes.
 
-If a secret is missing or empty, the mobile value is empty and `make gen` prints a warning, so a fresh clone still builds. `make doctor` reports the same thing. Copy `.env.example` to `.env` and fill in the secret lines.
+If a public or secret value is missing or empty, the generated value is empty and `make gen` prints a warning, so a fresh clone still builds. `make doctor` reports the same thing. Copy `.env.example` to `.env` and fill in the lines.
 
 Mobile apps embed the values they are built with, so treat the built app as readable by anyone who has it. Keep keys that must stay private on a server.
 

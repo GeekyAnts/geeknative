@@ -11,7 +11,7 @@ my-app/
 ├── DESIGN.md                 Look and feel, what's shared and what's native, components
 ├── README.md
 ├── .env                      Public values and secrets (git-ignored; created from .env.example)
-├── .env.example              Generated: public values filled in, secret values blank
+├── .env.example              Generated: every key listed, values blank
 ├── Makefile                  Includes .geeknative/framework.mk; add your own targets below it
 ├── package.json              npm workspaces (apps/web), firebase-admin and geeknative dev dependencies
 ├── firebase.json             Points Firebase tools at firestore.rules

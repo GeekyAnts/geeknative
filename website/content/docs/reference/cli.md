@@ -221,7 +221,7 @@ npx geeknative doctor [--fix]   # or: make doctor, make doctor FIX=1
 | simulator | An iPhone simulator is available | |
 | java | A JDK can start Gradle | |
 | android | An Android SDK is found (and `local.properties` is written). Skipped when Android is not in `platforms`. | |
-| secrets | Every secret key in `.env` has a value. This is a warning, not a failure, and is skipped when none are declared. | Copies `.env.example` to `.env` if there is no `.env` |
+| env | Every public and secret key in `.env` has a value. This is a warning, not a failure, and is skipped when none are declared. | Copies `.env.example` to `.env` if there is no `.env` |
 | firebase | `.firebase/service-account.json` exists, plus the Firebase config file for each app in `platforms` (`GoogleService-Info.plist`, `google-services.json`, `apps/web/.env.local`). A warning only: the apps still build and run without Firebase, and `npm run admin` connects it when ready. See [Notifications](/docs/concepts/notifications/#connecting-firebase). | |
 | platform | The Android API level the app compiles against (37) is installed | Accepts the SDK licenses and installs it with `sdkmanager` |
 | rust | `cargo` is on `PATH` when `logic` is `shared`. A `native` project skips this | |
