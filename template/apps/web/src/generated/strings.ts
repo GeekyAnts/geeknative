@@ -17,6 +17,8 @@ const messages: Record<Locale, Record<string, string | Plural>> = {
     "nav.closeMenu": "Close menu",
     "nav.home": "Home",
     "nav.openMenu": "Open menu",
+    "notifications.bannerDismiss": "Dismiss",
+    "notifications.bannerLabel": "Notification",
     "settings.about.title": "About",
     "settings.about.version": "Version {version} ({build:int})",
     "settings.appearance.dark": "Dark",
@@ -83,6 +85,14 @@ export const strings = {
   /** Open menu */
   get navOpenMenu() {
     return text("nav.openMenu")
+  },
+  /** Dismiss */
+  get notificationsBannerDismiss() {
+    return text("notifications.bannerDismiss")
+  },
+  /** Notification */
+  get notificationsBannerLabel() {
+    return text("notifications.bannerLabel")
   },
   /** About */
   get settingsAboutTitle() {

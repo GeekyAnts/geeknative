@@ -3,6 +3,7 @@
   "back": { "icon": "arrow-left", "mirrored": true },
   "home": "house",
   "settings": "settings",
+  "bell": "bell",
   "menu": "menu",
   "close": "x"
 }

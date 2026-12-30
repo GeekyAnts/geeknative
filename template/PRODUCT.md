@@ -19,6 +19,7 @@ _Not described yet._
 |---|---|---|
 | Home | [spec/features/home.md](spec/features/home.md) | Starter screen with a welcome card |
 | Settings | [spec/features/settings.md](spec/features/settings.md) | Appearance (System, Light, Dark) and app version |
+| Notifications | [spec/features/notifications.md](spec/features/notifications.md) | Inbox rows, in-app banner, and OS delivery |
 
 ## Platforms
 

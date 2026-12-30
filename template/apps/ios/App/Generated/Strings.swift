@@ -32,6 +32,12 @@ nonisolated enum Strings {
     /// Open menu
     static var navOpenMenu: String { NSLocalizedString("nav.openMenu", comment: "") }
 
+    /// Dismiss
+    static var notificationsBannerDismiss: String { NSLocalizedString("notifications.bannerDismiss", comment: "") }
+
+    /// Notification
+    static var notificationsBannerLabel: String { NSLocalizedString("notifications.bannerLabel", comment: "") }
+
     /// About
     static var settingsAboutTitle: String { NSLocalizedString("settings.about.title", comment: "") }
 

@@ -10,6 +10,8 @@ import app.R
 object AppIcons {
     val back: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.generated_icon_back)
+    val bell: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.generated_icon_bell)
     val close: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.generated_icon_close)
     val home: ImageVector

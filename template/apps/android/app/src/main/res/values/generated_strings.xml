@@ -11,6 +11,8 @@
     <string name="nav_close_menu">Close menu</string>
     <string name="nav_home">Home</string>
     <string name="nav_open_menu">Open menu</string>
+    <string name="notifications_banner_dismiss">Dismiss</string>
+    <string name="notifications_banner_label">Notification</string>
     <string name="settings_about_title">About</string>
     <string name="settings_about_version">Version %1$s (%2$d)</string>
     <string name="settings_appearance_dark">Dark</string>

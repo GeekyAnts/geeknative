@@ -16,5 +16,7 @@
   "settings.about.title": "About",
   "settings.about.version": "Version {version} ({build:int})",
   "devError.dismiss": "Dismiss",
-  "devError.inLocation": "in {at}"
+  "devError.inLocation": "in {at}",
+  "notifications.bannerDismiss": "Dismiss",
+  "notifications.bannerLabel": "Notification"
 }

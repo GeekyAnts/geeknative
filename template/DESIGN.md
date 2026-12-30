@@ -77,6 +77,7 @@ How each platform builds the shared patterns. Add a row whenever a new pattern a
 | Card | `AppColors.surface` fill, `AppRadius.lg` corners | `Surface` in `AppTheme.colors.surface`, `AppRadius.lg` corners | `bg-surface rounded-lg` |
 | Primary action | `.buttonStyle(.primary)` (Core/DesignSystem/PrimaryButtonStyle.swift): `onPrimary` on `primary`. Not plain `.borderedProminent`, whose white text is unreadable on a light dark-mode `primary` | `Button` | `button` with `bg-primary text-on-primary` |
 | Icon | `Image(AppIcon.settings)` (a template image) | `Icon(AppIcons.settings, contentDescription = ...)` | `<AppIcons.settings className="size-icon-md" />` |
+| In-app notification banner | Overlay at the top of `RootView`: `surface` card, `bell` icon, row title and body, dismiss control. Tap opens the row's route. Honors reduce motion | Overlay at the top of the activity: same card, icon, copy, tap and dismiss | Overlay under the site header: same card, icon, copy, tap and dismiss. Motion uses `motion-safe:` |
 
 ## Accessibility
 

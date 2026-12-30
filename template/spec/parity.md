@@ -11,6 +11,7 @@ test drives the real UI (iOS UI tests, Android Compose tests, web tests that ren
 | Feature | iOS | Android | Web |
 |---|---|---|---|
 | [Home](features/home.md) | ✅ done · 3/3 tested | ✅ done · 3/3 tested | ✅ done · 3/3 tested |
+| [Notifications](features/notifications.md) | ⏳ planned · 0/8 tested | ⏳ planned · 0/8 tested | ⏳ planned · 0/8 tested |
 | [Settings](features/settings.md) | ✅ done · 6/6 tested | ✅ done · 6/6 tested | ✅ done · 6/6 tested |
 
 ## Acceptance criteria coverage
@@ -22,6 +23,19 @@ test drives the real UI (iOS UI tests, Android Compose tests, web tests that ren
 | AC-home-1: Home shows the app name as its title. | ✅ | ✅ | ✅ |
 | AC-home-2: Home shows the welcome card's title and text. | ✅ | ✅ | ✅ |
 | AC-home-3 (ui): Home has an entry point that opens Settings. | ✅ | ✅ | ✅ |
+
+### Notifications
+
+| Criterion | iOS | Android | Web |
+|---|---|---|---|
+| AC-notifications-1: A row with `deliverAt: null` is stored and is not presented. | ❌ | ❌ | ❌ |
+| AC-notifications-2: A due row with the app on screen shows the in-app banner and does not post an OS notification. | ❌ | ❌ | ❌ |
+| AC-notifications-3: A due row with the app off screen posts an OS notification when delivery is on. | ❌ | ❌ | ❌ |
+| AC-notifications-4: When `notifications.enabled` is off, a due row is stored and is not presented. | ❌ | ❌ | ❌ |
+| AC-notifications-5: When the suppress hook says the destination is already open, neither surface is shown. | ❌ | ❌ | ❌ |
+| AC-notifications-6: A tap payload includes `route` and `routeParams`. | ❌ | ❌ | ❌ |
+| AC-notifications-7: `setUserId` is stored and written on the next install sync. | ❌ | ❌ | ❌ |
+| AC-notifications-8 (ui): The banner shows the row title and body, and dismiss hides it. | ❌ | ❌ | ❌ |
 
 ### Settings
 
