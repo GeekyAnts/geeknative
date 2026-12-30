@@ -3,12 +3,13 @@ title: Notifications
 description: One inbox for every geeknative app, plus Firebase push delivery and a local admin console.
 ---
 
-Every generated app ships two pieces for notifications:
+Every generated app ships three pieces for notifications:
 
 1. **The in-app inbox** (`NotificationsRepository`), stored on the device or behind a remote gateway.
-2. **Push delivery** through Firebase Cloud Messaging and Firestore, driven by `npm run admin` or `npm run notify`.
+2. **The presenter**, which shows a due row as an in-app banner while the app is on screen, or as an OS notification when it is not.
+3. **Push delivery** through Firebase Cloud Messaging and Firestore, driven by `npm run admin` or `npm run notify`.
 
-Features write inbox rows through `NotificationsRepository`. They never talk to the OS notification center or a push provider directly. Both pieces work out of the box without Firebase: until a project is connected, the install registry skips registration and the local inbox continues to work.
+Features write inbox rows through `NotificationsRepository`. They never talk to the OS notification center or a push provider directly. The inbox and presenter work out of the box without Firebase: until a project is connected, the install registry skips registration and the local inbox continues to work.
 
 ## One record
 
@@ -22,12 +23,25 @@ iOS, Android and web store the same JSON array under `notifications.inbox`:
 | `createdAt` | When it was created, ISO-8601 UTC. |
 | `readAt` | When it was read, or null. |
 | `route`, `routeParams` | The screen a tap opens, and string parameters for that screen. |
-| `deliverAt` | When the OS may show it. Null keeps it in the inbox only. |
-| `deliveredAt` | Set after the app has asked the OS to show it, so it is not shown again. |
+| `deliverAt` | When the presenter may show it. Null keeps it in the inbox only. |
+| `deliveredAt` | Set after the presenter has run, so the row is not shown again. |
 
 `list` returns unread rows first, then the newest `createdAt`.
 
-The device preference is separate: `notifications.enabled` is `on` or `off`, and it defaults to `off`. Settings shows it as a switch titled `settings.notifications.title`. Turning it off leaves the rows in place and stops OS delivery.
+The device preference is separate: `notifications.enabled` is `on` or `off`, and it defaults to `off`. Settings shows it as a switch titled `settings.notifications.title`. Turning it off leaves the rows in place and stops the banner and OS delivery.
+
+## Presenter
+
+A feature `upsert`s one row. The starter decides the surface:
+
+- `deliverAt: null`: inbox only.
+- Due and the app is on screen: in-app banner (`notifications.banner`). Tap opens the row's `route` with `routeParams`. Dismiss hides it.
+- Due and the app is off screen: OS notification, when permission and `notifications.enabled` allow it.
+- The app may suppress both surfaces when the destination is already open.
+
+The starter opens Settings for `settings`. `home` or an unknown route opens Home. A project adds its own routes to that map (`NotificationRoutes` on iOS and Android, `openNotificationRoute` on web). `deliverDue` runs on launch and when the app returns to the foreground.
+
+There is no starter Notifications list screen.
 
 ## Local inbox
 
@@ -39,7 +53,7 @@ The live implementation writes that JSON on the device:
 | Android | `DataStoreNotificationsRepository` |
 | Web | `LocalNotificationsRepository` (localStorage) |
 
-`deliverDue(now)` finds rows whose `deliverAt` is due, sets `deliveredAt`, and hands each one to a presenter you supply. That presenter is where the app talks to the system notification center. Features do not.
+`deliverDue(now)` finds rows whose `deliverAt` is due, sets `deliveredAt`, and hands each one to the starter presenter. That presenter talks to the in-app banner or the system notification center. Features do not.
 
 ## Remote inbox
 
@@ -94,9 +108,11 @@ When a platform's Firebase config file is present, the first launch asks for not
 | `platform` | `"ios"`, `"android"` or `"web"` |
 | `deviceLabel` | Device name or model on mobile; browser and OS (such as `Chrome on macOS`) on web |
 | `enabled` | `true` or `false`, synced whenever the Settings switch changes |
-| `userId` | Optional user identifier (`""` until your app associates one) |
+| `userId` | Optional user identifier (`""` until the app calls `setUserId` after sign-in) |
 | `registeredAt` | ISO-8601 UTC timestamp of the first registration on that install |
 | `updatedAt` | Firestore server timestamp, refreshed on launch and toggle changes |
+
+After sign-in, call `InstallRegistry.setUserId` on iOS and Android, or `setUserId` from `installs.ts` on web. The id is stored on the device and written on the next install sync, so `npm run notify -- --user` can target one person.
 
 Toggling notifications off in Settings keeps the document and sets `enabled` to `false`. When FCM rotates a token on Android or web, the new document is written and the old token document is deleted. `firestore.rules` blocks client `get` and `list`. The document id must equal `token`, and a write may only set `token`, `platform`, `deviceLabel`, `enabled`, `userId`, `registeredAt`, and `updatedAt`. Delete also requires the stored `token` field to match the document id. Firestore rules cannot read an App Check token, so they do not gate writes on one. Existing projects pick up the corrected rules with `make migrate`, then Connect Firebase again so the rules are published. A debug build still prints an App Check debug token on first launch. Web also needs `VITE_FIREBASE_APPCHECK_SITE_KEY` in `apps/web/.env.local` if you later enforce App Check on Firestore in the Firebase console.
 

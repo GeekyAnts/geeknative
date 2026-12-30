@@ -51,7 +51,7 @@ Before changing anything, decide what kind of request it is. State it as the fir
 | App name, ID, version, locale, consistency, icons, platform settings, which apps this project maintains, whether product state is shared Rust or per app, and installed capability packages | contracts/app.json |
 | Installed capability package coordinates | contracts/packages.json |
 | Public settings and secrets | `.env` at the project root. `GEEKNATIVE_PUBLIC_<NAME>__<environment>` is public. Every other key is a secret. |
-| Notifications (inbox, device preference, Firebase push installs) | `NotificationsRepository` and `InstallRegistry` / `installs.ts` in each app, plus `admin/` and `scripts/notify.mjs`. See .geeknative/playbooks/notifications.md |
+| Notifications (inbox, presenter, banner, device preference, Firebase push installs) | `NotificationsRepository`, `NotificationPresentation`, and `InstallRegistry` / `installs.ts` in each app, plus `admin/` and `scripts/notify.mjs`. See .geeknative/playbooks/notifications.md |
 | Colors, spacing, radii, icon sizes and type | contracts/tokens.json |
 | The typeface, one for every app in this project | contracts/tokens.json `font`, with the files in contracts/fonts (`make font FAMILY=...`) |
 | All user-facing text | `contracts/strings/<locale>.json` |
@@ -83,7 +83,7 @@ Before changing anything, decide what kind of request it is. State it as the fir
 - **Native, not identical.** Features, flows, data, copy and brand match. Navigation chrome, controls, gestures and system conventions follow each platform. DESIGN.md says which is which. How far layouts may diverge is Consistency above.
 - **One feature at a time.** Finish a feature on every platform before starting the next, unless Consistency allows shipping one platform first.
 - **Spec changes ripple.** If building one platform changes the spec, recheck the platforms you already did.
-- **Notifications.** The starter ships `NotificationsRepository` with a local implementation and a remote one. Features call that repository. They do not talk to the notification center or a push provider themselves. See .geeknative/playbooks/notifications.md.
+- **Notifications.** The starter ships `NotificationsRepository` with a local implementation and a remote one. Features `upsert` a row and set `deliverAt` when it should notify. The presenter shows an in-app banner while the app is on screen and an OS notification when it is not. Features do not talk to the notification center or a push provider themselves. See .geeknative/playbooks/notifications.md.
 - **Product state follows `logic` in `contracts/app.json`.** When it is `native`, each app implements `<Name>ViewModel` (`use<Name>ViewModel` on web) beside `<Name>Screen`. It loads stored ids, applies the user's choice, and persists through `<Name>Repository`. Do not add `core/`. Do not call `geeknative import-api` or a capability SDK. Do not reimplement the same rule a second way in another file.
 <!-- shared-logic:begin -->
 - **Shared Rust.** When `logic` is `shared`, read `.geeknative/playbooks/logic.md` before writing `core/crates/modules/<name>`. Re-export it from `core/crates/app/src/lib.rs` with `pub use <name>::*`, then run `make gen`. Do not edit `core/bindings`, `Logic.swift`, `Logic.kt`, or `apps/web/src/generated/logic/`.
