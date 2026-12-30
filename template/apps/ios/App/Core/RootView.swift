@@ -24,7 +24,8 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .notificationOpened)) { note in
             // A tap already opened this app. Show the screen the row points at.
-            path = (note.object as? String) == "settings" ? [.settings] : []
+            let open = note.object as? NotificationOpen
+            path = open?.route == "settings" ? [.settings] : []
         }
         .overlay(alignment: .bottom) { DevErrorOverlay() }
     }

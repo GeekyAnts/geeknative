@@ -21,11 +21,11 @@ import app.features.settings.SettingsViewModel
 fun AppNavigation() {
     val container = LocalAppContainer.current
     val backStack = rememberNavBackStack(Route.Home)
-    val opened by NotificationRoutes.route.collectAsStateWithLifecycle()
+    val opened by NotificationRoutes.opened.collectAsStateWithLifecycle()
     LaunchedEffect(opened) {
-        val route = opened ?: return@LaunchedEffect
+        val tap = opened ?: return@LaunchedEffect
         // A tap already opened this app. Show the screen the row points at.
-        if (route == "settings") backStack.add(Route.Settings) else {
+        if (tap.route == "settings") backStack.add(Route.Settings) else {
             backStack.clear()
             backStack.add(Route.Home)
         }

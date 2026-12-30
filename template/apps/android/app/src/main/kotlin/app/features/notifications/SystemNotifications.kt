@@ -18,14 +18,21 @@ import kotlinx.coroutines.flow.StateFlow
 
 private const val CHANNEL_ID = "reminders"
 const val NOTIFICATION_ROUTE = "notification.route"
+const val NOTIFICATION_ROUTE_PARAMS = "notification.routeParams"
+
+/** A tap on a system notification. Navigation consumes it once. */
+data class NotificationOpen(
+    val route: String?,
+    val routeParams: Map<String, String> = emptyMap(),
+)
 
 /** The route from the notification the user just tapped. Navigation consumes it once. */
 object NotificationRoutes {
-    private val pending = MutableStateFlow<String?>(null)
-    val route: StateFlow<String?> = pending
+    private val pending = MutableStateFlow<NotificationOpen?>(null)
+    val opened: StateFlow<NotificationOpen?> = pending
 
-    fun open(route: String?) {
-        pending.value = route ?: ""
+    fun open(route: String?, routeParams: Map<String, String> = emptyMap()) {
+        pending.value = NotificationOpen(route, routeParams)
     }
 
     fun consume() {
@@ -36,6 +43,7 @@ object NotificationRoutes {
 /** Posts a shade notification and cancels it. A future `deliverAt` is an alarm that posts the same notification. */
 class SystemNotificationScheduler(private val context: Context) : NotificationScheduler {
     override fun schedule(notification: AppNotification) {
+        if (notification.deliverAt == null || notification.deliveredAt != null) return
         val whenMs = notification.deliverAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
         val now = System.currentTimeMillis()
         if (whenMs != null && whenMs > now + 500) {
@@ -43,7 +51,7 @@ class SystemNotificationScheduler(private val context: Context) : NotificationSc
             alarm.set(AlarmManager.RTC_WAKEUP, whenMs, broadcast(notification))
             return
         }
-        show(context, notification)
+        NotificationPresentation.present(notification)
     }
 
     override fun cancel(id: String) {
@@ -63,6 +71,7 @@ class SystemNotificationScheduler(private val context: Context) : NotificationSc
             .putExtra("title", notification?.title)
             .putExtra("body", notification?.body)
             .putExtra("route", notification?.route)
+            .putExtra("routeParams", notification?.routeParams?.let { org.json.JSONObject(it).toString() })
         return PendingIntent.getBroadcast(
             context,
             id.hashCode(),
@@ -82,6 +91,7 @@ class SystemNotificationScheduler(private val context: Context) : NotificationSc
             val open = Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra(NOTIFICATION_ROUTE, notification.route)
+                .putExtra(NOTIFICATION_ROUTE_PARAMS, org.json.JSONObject(notification.routeParams).toString())
             val pending = PendingIntent.getActivity(
                 context,
                 notification.id.hashCode(),
@@ -116,8 +126,13 @@ interface NotificationScheduler {
 class NotificationAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra("id") ?: return
-        SystemNotificationScheduler.show(
-            context,
+        val params = intent.getStringExtra("routeParams")?.let { raw ->
+            runCatching {
+                val json = org.json.JSONObject(raw)
+                json.keys().asSequence().associateWith { json.getString(it) }
+            }.getOrDefault(emptyMap())
+        } ?: emptyMap()
+        NotificationPresentation.present(
             AppNotification(
                 id = id,
                 kind = "reminder",
@@ -125,6 +140,8 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
                 body = intent.getStringExtra("body").orEmpty(),
                 createdAt = "",
                 route = intent.getStringExtra("route"),
+                routeParams = params,
+                deliverAt = NotificationsCoding.now(),
             ),
         )
     }

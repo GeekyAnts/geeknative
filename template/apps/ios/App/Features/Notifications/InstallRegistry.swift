@@ -77,7 +77,7 @@ enum InstallRegistry {
 
 /// Saves a push into the local inbox. The data keys match the payload `npm run notify` sends.
 enum PushInbox {
-    static func save(_ userInfo: [AnyHashable: Any]) {
+    static func save(_ userInfo: [AnyHashable: Any], presentedBySystem: Bool = UIApplication.shared.applicationState != .active) {
         guard let id = userInfo["id"] as? String, !id.isEmpty,
               let title = userInfo["title"] as? String, !title.isEmpty
         else { return }
@@ -95,18 +95,43 @@ enum PushInbox {
                 routeParams[key] = value
             }
         }
-        let deliveredAt = ISO8601DateFormatter().string(from: Date())
-        UserDefaultsNotificationsRepository(defaults: .standard).upsert(AppNotification(
-            id: id,
-            kind: kind,
-            title: title,
-            body: body,
-            createdAt: createdAt,
-            readAt: nil,
-            route: route,
-            routeParams: routeParams,
-            deliverAt: nil,
-            deliveredAt: deliveredAt
-        ))
+        save(
+            AppNotification(
+                id: id,
+                kind: kind,
+                title: title,
+                body: body,
+                createdAt: createdAt,
+                readAt: nil,
+                route: route,
+                routeParams: routeParams,
+                deliverAt: createdAt,
+                deliveredAt: presentedBySystem ? NotificationsCoding.now() : nil
+            ),
+            presentedBySystem: presentedBySystem
+        )
+    }
+
+    static func save(_ notification: AppNotification, presentedBySystem: Bool) {
+        let repository = UserDefaultsNotificationsRepository(defaults: .standard)
+        repository.scheduler = SystemNotificationScheduler.shared
+        repository.presenter = NotificationPresentation.shared
+        repository.shouldSuppress = NotificationPresentation.shared.shouldSuppress
+        var row = notification
+        if presentedBySystem { row.deliveredAt = row.deliveredAt ?? NotificationsCoding.now() }
+        repository.upsert(row)
+    }
+
+    static func routeParams(from userInfo: [AnyHashable: Any]) -> [String: String] {
+        guard let raw = userInfo["routeParams"] as? String, !raw.isEmpty,
+              let data = raw.data(using: .utf8),
+              let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return [:] }
+        var routeParams: [String: String] = [:]
+        for (key, value) in parsed {
+            guard let value = value as? String else { return [:] }
+            routeParams[key] = value
+        }
+        return routeParams
     }
 }

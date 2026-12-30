@@ -108,8 +108,8 @@ export function notificationFromPush(data: Record<string, string | undefined>): 
     readAt: null,
     route: data.route || null,
     routeParams,
-    deliverAt: null,
-    deliveredAt: new Date().toISOString(),
+    deliverAt: data.createdAt || new Date().toISOString(),
+    deliveredAt: typeof document !== 'undefined' && document.visibilityState === 'visible' ? null : new Date().toISOString(),
   }
 }
 

@@ -93,18 +93,39 @@ interface NotificationGateway {
 class DataStoreNotificationsRepository(private val dataStore: DataStore<Preferences>) : NotificationsRepository {
     /** Set by the live container. Tests leave it null. */
     var scheduler: NotificationScheduler? = null
+    /** Set by the live container. Immediate due rows go here. */
+    var presenter: NotificationPresenter? = null
+    /** Chat sets this when the destination named by the row is already open. */
+    var shouldSuppress: (AppNotification) -> Boolean = { false }
     override val enabled: Flow<Boolean> = dataStore.data.map { it[enabledKey] == "on" }
 
     override suspend fun setEnabled(enabled: Boolean) {
         dataStore.edit { it[enabledKey] = if (enabled) "on" else "off" }
-        if (enabled) stored().forEach { scheduler?.schedule(it) } else stored().forEach { scheduler?.cancel(it.id) }
+        if (enabled) {
+            stored().forEach { consider(it) }
+            presenter?.let { deliverDue(NotificationsCoding.now(), it) }
+        } else {
+            stored().forEach { scheduler?.cancel(it.id) }
+        }
     }
 
     override suspend fun list(): List<AppNotification> = NotificationsCoding.sorted(stored())
 
     override suspend fun upsert(notification: AppNotification) {
         write(stored().filter { it.id != notification.id } + notification)
-        if (enabled.first()) scheduler?.schedule(notification)
+        consider(notification)
+        val enabledNow = enabled.first()
+        if (notificationIsDeliverable(notification, enabledNow) &&
+            notification.deliverAt?.let { !NotificationsCoding.isFuture(it) } == true
+        ) {
+            presenter?.let { deliverDue(NotificationsCoding.now(), it) }
+        }
+    }
+
+    private suspend fun consider(notification: AppNotification) {
+        if (!notificationIsDeliverable(notification, enabled.first())) return
+        val deliverAt = notification.deliverAt ?: return
+        if (NotificationsCoding.isFuture(deliverAt)) scheduler?.schedule(notification)
     }
 
     override suspend fun markRead(id: String, readAt: String) {
@@ -123,7 +144,7 @@ class DataStoreNotificationsRepository(private val dataStore: DataStore<Preferen
     override suspend fun deliverDue(now: String, present: NotificationPresenter) {
         val (inbox, due) = NotificationsCoding.due(stored(), enabled.first(), now)
         write(inbox)
-        due.forEach { present.present(it) }
+        due.forEach { if (!shouldSuppress(it)) present.present(it) }
     }
 
     private suspend fun stored(): List<AppNotification> = NotificationsCoding.decode(dataStore.data.first()[inboxKey])

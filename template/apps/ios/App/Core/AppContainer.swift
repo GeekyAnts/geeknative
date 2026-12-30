@@ -17,6 +17,9 @@ final class AppContainer {
         let defaults = UserDefaults.standard
         let notifications = UserDefaultsNotificationsRepository(defaults: defaults)
         notifications.scheduler = SystemNotificationScheduler.shared
+        notifications.presenter = NotificationPresentation.shared
+        notifications.shouldSuppress = { NotificationPresentation.shared.shouldSuppress($0) }
+        NotificationPresentation.shared.deliverDue(using: notifications)
         LogicSdk.configureLive()
         LogicRealtime.start()
         return AppContainer(

@@ -16,10 +16,14 @@ private val pushJson = Json { ignoreUnknownKeys = true }
 class PushMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val notification = message.toInboxRow() ?: return
+        NotificationPresentation.install(this)
         runBlocking {
-            DataStoreNotificationsRepository(notificationsDataStore).upsert(notification)
+            val repository = DataStoreNotificationsRepository(notificationsDataStore)
+            repository.scheduler = SystemNotificationScheduler(this@PushMessagingService)
+            repository.presenter = NotificationPresentation
+            repository.shouldSuppress = NotificationPresentation.shouldSuppress
+            repository.upsert(notification)
         }
-        if (canPostNotifications(this)) SystemNotificationScheduler.show(this, notification)
     }
 }
 
@@ -40,6 +44,7 @@ internal fun RemoteMessage.toInboxRow(): AppNotification? {
         createdAt = data["createdAt"]?.takeIf { it.isNotEmpty() } ?: Instant.now().toString(),
         route = data["route"]?.takeIf { it.isNotEmpty() },
         routeParams = routeParams,
-        deliveredAt = Instant.now().toString(),
+        deliverAt = data["createdAt"]?.takeIf { it.isNotEmpty() } ?: Instant.now().toString(),
+        deliveredAt = if (NotificationPresentation.isForeground) null else Instant.now().toString(),
     )
 }

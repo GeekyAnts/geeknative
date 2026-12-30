@@ -2,13 +2,18 @@ import Foundation
 import UIKit
 import UserNotifications
 
+/// A tap on a system notification. `route` and `routeParams` come from the inbox row.
+struct NotificationOpen: Equatable {
+    var route: String?
+    var routeParams: [String: String]
+}
+
 extension Notification.Name {
-    /// Posted when the user taps a system notification. `object` is the route string, or nil.
+    /// Posted when the user taps a system notification. `object` is a `NotificationOpen`.
     static let notificationOpened = Notification.Name("notificationOpened")
 }
 
-/// Schedules local notifications. A banner is not shown while this app is in the foreground:
-/// `willPresent` returns no options, and an immediate row is not scheduled until the app is inactive.
+/// Schedules future OS notifications. Immediate rows go through `NotificationPresentation`.
 final class SystemNotificationScheduler: NSObject, NotificationScheduler, UNUserNotificationCenterDelegate {
     static let shared = SystemNotificationScheduler()
 
@@ -30,16 +35,32 @@ final class SystemNotificationScheduler: NSObject, NotificationScheduler, UNUser
     }
 
     func schedule(_ notification: AppNotification) {
+        guard notification.deliverAt != nil, notification.deliveredAt == nil else { return }
+        let trigger = trigger(for: notification)
+        guard trigger != nil else {
+            NotificationPresentation.shared.present(notification)
+            return
+        }
+        add(notification, trigger: trigger)
+    }
+
+    /// Posts the OS notification now. Used when the app is not on screen.
+    func showNow(_ notification: AppNotification) {
+        add(notification, trigger: nil)
+    }
+
+    private func add(_ notification: AppNotification, trigger: UNNotificationTrigger?) {
         let content = UNMutableNotificationContent()
         content.title = notification.title
         content.body = notification.body
         content.sound = .default
-        if let route = notification.route {
-            content.userInfo = ["route": route]
+        var userInfo: [String: Any] = [:]
+        if let route = notification.route { userInfo["route"] = route }
+        if let data = try? JSONSerialization.data(withJSONObject: notification.routeParams),
+           let text = String(data: data, encoding: .utf8) {
+            userInfo["routeParams"] = text
         }
-        let trigger = trigger(for: notification)
-        // Immediate delivery while the app is on screen would be a second banner beside the open app.
-        if trigger == nil && UIApplication.shared.applicationState == .active { return }
+        content.userInfo = userInfo
         let request = UNNotificationRequest(identifier: notification.id, content: content, trigger: trigger)
         UNUserNotificationCenter.current().add(request)
     }
@@ -56,7 +77,7 @@ final class SystemNotificationScheduler: NSObject, NotificationScheduler, UNUser
         center.removeAllDeliveredNotifications()
     }
 
-    /// A future `deliverAt` waits. Anything else is delivered as soon as the app is not active.
+    /// A future `deliverAt` waits. Anything else is due now.
     private func trigger(for notification: AppNotification) -> UNNotificationTrigger? {
         guard let deliverAt = notification.deliverAt, let date = ISO8601DateFormatter().date(from: deliverAt) else { return nil }
         let interval = date.timeIntervalSinceNow
@@ -64,12 +85,12 @@ final class SystemNotificationScheduler: NSObject, NotificationScheduler, UNUser
         return UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
     }
 
-    /// The system only calls this while the app is in the foreground. Show nothing.
+    /// The system only calls this while the app is in the foreground. Show the in-app banner.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        PushInbox.save(notification.request.content.userInfo)
+        PushInbox.save(notification.request.content.userInfo, presentedBySystem: false)
         return []
     }
 
@@ -78,9 +99,13 @@ final class SystemNotificationScheduler: NSObject, NotificationScheduler, UNUser
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let route = response.notification.request.content.userInfo["route"] as? String
+        let info = response.notification.request.content.userInfo
+        let open = NotificationOpen(
+            route: info["route"] as? String,
+            routeParams: PushInbox.routeParams(from: info)
+        )
         await MainActor.run {
-            NotificationCenter.default.post(name: .notificationOpened, object: route)
+            NotificationCenter.default.post(name: .notificationOpened, object: open)
         }
     }
 }

@@ -37,6 +37,7 @@ struct AppMain: App {
                         LogicRealtime.background()
                     case .active:
                         LogicRealtime.foreground()
+                        NotificationPresentation.shared.deliverDue(using: container.notificationsRepository)
                     default:
                         break
                     }

@@ -10,6 +10,7 @@ import {
   type AppNotification,
 } from './Notification'
 import type { NotificationsRepository } from './NotificationsRepository'
+import { isFuture, notificationIsDeliverable, nowIso } from './NotificationPresentation'
 
 type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>
 
@@ -25,6 +26,10 @@ export class LocalNotificationsRepository implements NotificationsRepository {
   private readonly storage: KeyValueStorage | undefined
   /** Set for the live app. Tests leave it unset. */
   scheduler: NotificationScheduler | undefined
+  /** Set for the live app. Immediate due rows go here. */
+  presenter: ((notification: AppNotification) => void) | undefined
+  /** Chat sets this when the destination named by the row is already open. */
+  shouldSuppress: (notification: AppNotification) => boolean = () => false
 
   constructor(storage: KeyValueStorage | undefined) {
     this.storage = storage
@@ -36,11 +41,11 @@ export class LocalNotificationsRepository implements NotificationsRepository {
 
   async setEnabled(enabled: boolean): Promise<void> {
     this.storage?.setItem(NOTIFICATIONS_ENABLED_KEY, enabledValue(enabled))
-    if (!this.scheduler) return
     if (enabled) {
-      for (const item of decodeInbox(this.storage?.getItem(NOTIFICATIONS_INBOX_KEY))) this.scheduler.schedule(item)
+      for (const item of decodeInbox(this.storage?.getItem(NOTIFICATIONS_INBOX_KEY))) this.consider(item)
+      if (this.presenter) await this.deliverDue(nowIso(), this.presenter)
     } else {
-      this.scheduler.cancelAll()
+      this.scheduler?.cancelAll()
     }
   }
 
@@ -51,7 +56,20 @@ export class LocalNotificationsRepository implements NotificationsRepository {
   async upsert(notification: AppNotification): Promise<void> {
     const items = decodeInbox(this.storage?.getItem(NOTIFICATIONS_INBOX_KEY)).filter((item) => item.id !== notification.id)
     this.storage?.setItem(NOTIFICATIONS_INBOX_KEY, encodeInbox([...items, notification]))
-    if (await this.isEnabled()) this.scheduler?.schedule(notification)
+    if (await this.isEnabled()) this.consider(notification)
+    if (
+      notificationIsDeliverable(notification, await this.isEnabled()) &&
+      notification.deliverAt &&
+      !isFuture(notification.deliverAt) &&
+      this.presenter
+    ) {
+      await this.deliverDue(nowIso(), this.presenter)
+    }
+  }
+
+  private consider(notification: AppNotification): void {
+    if (!notification.deliverAt || notification.deliveredAt) return
+    if (isFuture(notification.deliverAt)) this.scheduler?.schedule(notification)
   }
 
   async markRead(id: string, readAt: string): Promise<void> {
@@ -75,7 +93,10 @@ export class LocalNotificationsRepository implements NotificationsRepository {
     const current = decodeInbox(this.storage?.getItem(NOTIFICATIONS_INBOX_KEY))
     const { inbox, present: due } = dueDeliveries(current, await this.isEnabled(), now)
     this.storage?.setItem(NOTIFICATIONS_INBOX_KEY, encodeInbox(inbox))
-    for (const notification of due) present(notification)
+    for (const notification of due) {
+      if (this.shouldSuppress(notification)) continue
+      present(notification)
+    }
   }
 
   private async update(id: string, change: (item: AppNotification) => AppNotification): Promise<void> {

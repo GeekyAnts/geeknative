@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as App).container
         // A notification tap starts this activity with the row's route.
-        intent.getStringExtra(NOTIFICATION_ROUTE)?.let { NotificationRoutes.open(it) }
+        openNotification(intent)
 
         setContent {
             // Waiting until DataStore emits. Skip that first frame rather than flash the wrong theme.
@@ -89,7 +89,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(NOTIFICATION_ROUTE)?.let { NotificationRoutes.open(it) }
+        openNotification(intent)
+    }
+
+    private fun openNotification(intent: Intent) {
+        val route = intent.getStringExtra(NOTIFICATION_ROUTE) ?: return
+        val params = intent.getStringExtra(app.features.notifications.NOTIFICATION_ROUTE_PARAMS)?.let { raw ->
+            runCatching {
+                val json = org.json.JSONObject(raw)
+                json.keys().asSequence().associateWith { json.getString(it) }
+            }.getOrDefault(emptyMap())
+        } ?: emptyMap()
+        NotificationRoutes.open(route, params)
     }
 
     /** Asks once. A token is stored only after Firebase is configured for this app. */

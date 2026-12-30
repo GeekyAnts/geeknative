@@ -6,6 +6,10 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.core.AppContainer
 import app.core.LogicRealtime
+import app.features.notifications.NotificationPresentation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class App : Application() {
     /** The app's dependencies, created once at launch. */
@@ -18,6 +22,9 @@ class App : Application() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 LogicRealtime.foreground()
+                CoroutineScope(Dispatchers.Main.immediate).launch {
+                    NotificationPresentation.deliverDue(container.notificationsRepository)
+                }
             }
 
             override fun onStop(owner: LifecycleOwner) {

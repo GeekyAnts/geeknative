@@ -138,12 +138,21 @@ protocol NotificationScheduler: AnyObject {
     func cancelAll()
 }
 
+/// True when the row should be handed to the presenter or the OS.
+func notificationIsDeliverable(_ notification: AppNotification, enabled: Bool) -> Bool {
+    enabled && notification.deliverAt != nil && notification.deliveredAt == nil
+}
+
 /// Keeps the inbox and the preference in UserDefaults.
 final class UserDefaultsNotificationsRepository: NotificationsRepository {
     private(set) var enabled: Bool
     private let defaults: UserDefaults
     /// Set by the live container. Tests leave it nil, so they never touch the system.
     var scheduler: (any NotificationScheduler)?
+    /// Set by the live container. Immediate due rows go here.
+    var presenter: (any NotificationPresenter)?
+    /// Chat sets this when the destination named by the row is already open.
+    var shouldSuppress: (AppNotification) -> Bool = { _ in false }
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -154,7 +163,8 @@ final class UserDefaultsNotificationsRepository: NotificationsRepository {
         self.enabled = enabled
         defaults.set(enabled ? "on" : "off", forKey: AppNotification.enabledKey)
         if enabled {
-            list().forEach { scheduler?.schedule($0) }
+            list().forEach { consider($0) }
+            if let presenter { deliverDue(now: NotificationsCoding.now(), presenter: presenter) }
         } else {
             scheduler?.cancelAll()
         }
@@ -168,7 +178,19 @@ final class UserDefaultsNotificationsRepository: NotificationsRepository {
         var items = stored().filter { $0.id != notification.id }
         items.append(notification)
         write(items)
-        if enabled { scheduler?.schedule(notification) }
+        consider(notification)
+        if notificationIsDeliverable(notification, enabled: enabled),
+           let deliverAt = notification.deliverAt,
+           !NotificationsCoding.isFuture(deliverAt),
+           let presenter {
+            deliverDue(now: NotificationsCoding.now(), presenter: presenter)
+        }
+    }
+
+    private func consider(_ notification: AppNotification) {
+        guard notificationIsDeliverable(notification, enabled: enabled) else { return }
+        guard let deliverAt = notification.deliverAt, NotificationsCoding.isFuture(deliverAt) else { return }
+        scheduler?.schedule(notification)
     }
 
     func markRead(id: String, readAt: String) {
@@ -197,7 +219,10 @@ final class UserDefaultsNotificationsRepository: NotificationsRepository {
     func deliverDue(now: String, presenter: any NotificationPresenter) {
         let result = NotificationsCoding.due(stored(), enabled: enabled, now: now)
         write(result.inbox)
-        result.present.forEach { presenter.present($0) }
+        result.present.forEach { notification in
+            if shouldSuppress(notification) { return }
+            presenter.present(notification)
+        }
     }
 
     private func stored() -> [AppNotification] {

@@ -16,6 +16,7 @@ export interface NotificationsRepository {
   deliverDue(now: string, present: (notification: AppNotification) => void): Promise<void>
 }
 
+
 /** Inbox reads and writes for a remote implementation. The app still owns `notifications.enabled`. */
 export interface NotificationGateway {
   list(): Promise<AppNotification[]>

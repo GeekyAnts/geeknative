@@ -6,6 +6,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import app.features.notifications.DataStoreNotificationsRepository
 import app.features.notifications.InMemoryNotificationsRepository
 import app.features.notifications.NotificationsRepository
+import app.features.notifications.NotificationPresentation
 import app.features.notifications.SystemNotificationScheduler
 import app.features.settings.DataStoreSettingsRepository
 import app.features.settings.InMemorySettingsRepository
@@ -27,7 +28,10 @@ class AppContainer(
     companion object {
         fun live(context: Context): AppContainer {
             val notifications = DataStoreNotificationsRepository(context.applicationContext.notificationsDataStore)
+            NotificationPresentation.install(context)
             notifications.scheduler = SystemNotificationScheduler(context.applicationContext)
+            notifications.presenter = NotificationPresentation
+            notifications.shouldSuppress = NotificationPresentation.shouldSuppress
             LogicSdk.configureLive(context)
             LogicRealtime.start()
             return AppContainer(
