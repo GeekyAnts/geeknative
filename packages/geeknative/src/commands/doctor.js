@@ -136,8 +136,8 @@ export async function doctor(root, { fix = false }) {
     problem('contracts', /** @type {Error} */ (error).message)
   }
 
-  // Secrets: warnings only, so CI and fresh clones without secrets still pass.
-  checkSecrets(root, fix)
+  // Env keys: warnings only, so CI and fresh clones with blank values still pass.
+  checkEnv(root, fix)
   checkFirebase(root, platforms)
 
   // iOS
@@ -333,32 +333,34 @@ function compilePlatformPackage(sdk) {
 }
 
 /**
- * Warns when a secret in .env has no value. Skipped when none are declared, or when .env cannot
- * be read (the contracts step already reported that).
+ * Warns when a public or secret key in .env has no value. Skipped when none are declared, or when
+ * .env cannot be read (the contracts step already reported that).
  * @param {string} root
  * @param {boolean} fix copy .env.example to .env when there is no .env
  */
-function checkSecrets(root, fix) {
+export function checkEnv(root, fix) {
   let config
   try {
     config = readConfig(root)
   } catch {
     return
   }
-  const declared = Object.keys(config.secrets).length
+  const declared =
+    Object.values(config.values).reduce((count, value) => count + Object.keys(value.perEnv).length, 0) +
+    Object.keys(config.secrets).length
   if (!declared) return
 
   const example = path.join(root, '.env.example')
   if (fix && !existsSync(path.join(root, '.env')) && existsSync(example)) {
     copyFileSync(example, path.join(root, '.env'))
-    log.step('secrets', 'created .env from .env.example')
+    log.step('env', 'created .env from .env.example')
     try {
       config = readConfig(root)
     } catch {
       return
     }
   }
-  if (!config.warnings.length) return log.ok('secrets', `${declared} key${declared === 1 ? '' : 's'} set in .env`)
-  for (const warning of config.warnings) log.warn('secrets', warning)
-  log.detail('Fill in .env, then run `make gen` to update the mobile apps.')
+  if (!config.warnings.length) return log.ok('env', `${declared} key${declared === 1 ? '' : 's'} set in .env`)
+  for (const warning of config.warnings) log.warn('env', warning)
+  log.detail('Fill in .env, then run `make gen` to update the apps.')
 }

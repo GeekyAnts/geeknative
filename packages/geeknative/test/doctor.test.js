@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { firebaseConfigFiles, geeknativeSource } from '../src/commands/doctor.js'
+import { checkEnv, firebaseConfigFiles, geeknativeSource } from '../src/commands/doctor.js'
 import { MIGRATIONS } from '../src/migrations/registry.js'
-import { TEMPLATE, tempDir } from './helpers.js'
+import { TEMPLATE, tempDir, tempProject } from './helpers.js'
 
 test('doctor: tells a live link to a checkout from a pinned snapshot and an npm version', () => {
   const root = tempDir()
@@ -20,6 +20,47 @@ test('doctor: tells a live link to a checkout from a pinned snapshot and an npm 
   })
   assert.deepEqual(geeknativeSource('^0.1.1', root), { kind: 'registry', target: '^0.1.1' })
   assert.deepEqual(geeknativeSource(undefined, root), { kind: 'missing' })
+})
+
+test('doctor: copies .env.example for public keys and warns while values are blank', () => {
+  const dir = tempProject()
+  writeFileSync(
+    path.join(dir, '.env.example'),
+    [
+      'GEEKNATIVE_PUBLIC_TITLE__development=',
+      'GEEKNATIVE_PUBLIC_TITLE__staging=',
+      'GEEKNATIVE_PUBLIC_TITLE__production=',
+      '',
+    ].join('\n'),
+  )
+  const lines = []
+  const write = console.log
+  console.log = (message) => {
+    lines.push(String(message))
+  }
+  try {
+    checkEnv(dir, false)
+    assert.equal(existsSync(path.join(dir, '.env')), false)
+    assert.match(lines.join('\n'), /GEEKNATIVE_PUBLIC_TITLE__development/)
+    lines.length = 0
+    checkEnv(dir, true)
+    assert.equal(existsSync(path.join(dir, '.env')), true)
+    assert.match(lines.join('\n'), /created \.env from \.env\.example/)
+    writeFileSync(
+      path.join(dir, '.env'),
+      [
+        'GEEKNATIVE_PUBLIC_TITLE__development=Live',
+        'GEEKNATIVE_PUBLIC_TITLE__staging=Live',
+        'GEEKNATIVE_PUBLIC_TITLE__production=Live',
+        '',
+      ].join('\n'),
+    )
+    lines.length = 0
+    checkEnv(dir, false)
+    assert.match(lines.join('\n'), /3 keys set in \.env/)
+  } finally {
+    console.log = write
+  }
 })
 
 test('doctor: firebase files follow the platforms in the project', () => {
