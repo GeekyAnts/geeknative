@@ -75,7 +75,7 @@ export function gen(root, { check = false, quiet = false, platforms = [], active
     ? `${logic.binaries.length} ${logic.binaries.length === 1 ? 'library' : 'libraries'}`
     : ''
   if (!quiet) {
-    for (const warning of warnings) log.warn('secrets', warning)
+    for (const warning of warnings) log.warn('env', warning)
     for (const warning of assetWarnings) log.warn('assets', warning)
     if (check) log.ok('contracts', 'valid, generated files up to date')
     else {

@@ -144,22 +144,46 @@ test('classifyEnv warns when a secret is empty, and names a missing .env', () =>
   assert.match(withoutFile.warnings[0], /\.env is missing: MAPS_API_KEY is empty/)
 })
 
-test('mergeEnvMaps lets .env override .env.example', () => {
-  assert.deepEqual(mergeEnvMaps({ MAPS_API_KEY: '', GEEKNATIVE_PUBLIC_TITLE__development: 'Example' }, { MAPS_API_KEY: 'secret' }), {
-    MAPS_API_KEY: 'secret',
-    GEEKNATIVE_PUBLIC_TITLE__development: 'Example',
-  })
+test('classifyEnv warns when a public value is empty, and names a missing .env', () => {
+  const entries = {
+    GEEKNATIVE_PUBLIC_TITLE__development: '',
+    GEEKNATIVE_PUBLIC_TITLE__staging: '',
+    GEEKNATIVE_PUBLIC_TITLE__production: '',
+  }
+  const withFile = classifyEnv(entries, { hasEnvFile: true })
+  assert.equal(withFile.values.title.perEnv.development, '')
+  assert.match(withFile.warnings[0], /\.env lacks GEEKNATIVE_PUBLIC_TITLE__development/)
+  assert.match(withFile.warnings[0], /empty in AppConfig/)
+  const withoutFile = classifyEnv(entries, { hasEnvFile: false })
+  assert.match(withoutFile.warnings[0], /\.env is missing: GEEKNATIVE_PUBLIC_TITLE__development/)
+  assert.match(withoutFile.warnings[0], /Copy \.env\.example to \.env and fill it in/)
+})
+
+test('mergeEnvMaps lets .env override a blank .env.example', () => {
+  assert.deepEqual(
+    mergeEnvMaps(
+      { MAPS_API_KEY: '', GEEKNATIVE_PUBLIC_TITLE__development: '' },
+      { MAPS_API_KEY: 'secret', GEEKNATIVE_PUBLIC_TITLE__development: 'Live' },
+    ),
+    {
+      MAPS_API_KEY: 'secret',
+      GEEKNATIVE_PUBLIC_TITLE__development: 'Live',
+    },
+  )
 })
 
 test('readProjectEnv reads the example first and lets .env override it', () => {
   const dir = tempDir()
   writeFileSync(
     path.join(dir, '.env.example'),
-    'GEEKNATIVE_PUBLIC_TITLE__development=Example\nGEEKNATIVE_PUBLIC_TITLE__staging=Example\nGEEKNATIVE_PUBLIC_TITLE__production=Example\nMAPS_API_KEY=\n',
+    'GEEKNATIVE_PUBLIC_TITLE__development=\nGEEKNATIVE_PUBLIC_TITLE__staging=\nGEEKNATIVE_PUBLIC_TITLE__production=\nMAPS_API_KEY=\n',
   )
-  writeFileSync(path.join(dir, '.env'), 'MAPS_API_KEY=secret\n')
+  writeFileSync(
+    path.join(dir, '.env'),
+    'GEEKNATIVE_PUBLIC_TITLE__development=Live\nGEEKNATIVE_PUBLIC_TITLE__staging=Live\nGEEKNATIVE_PUBLIC_TITLE__production=Live\nMAPS_API_KEY=secret\n',
+  )
   const classified = readProjectEnv(dir)
-  assert.equal(classified.values.title.perEnv.development, 'Example')
+  assert.equal(classified.values.title.perEnv.development, 'Live')
   assert.equal(classified.secretValues.mapsApiKey, 'secret')
   assert.deepEqual(classified.warnings, [])
 })

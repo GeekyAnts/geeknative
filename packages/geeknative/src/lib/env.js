@@ -67,7 +67,7 @@ export function readNamedEnv(root, name) {
 }
 
 /**
- * `.env.example` first, then `.env` overrides. Secret values stay out of the example when it is rewritten.
+ * `.env.example` first, then `.env` overrides. The rewritten example lists keys with blank values.
  * @param {Record<string, string>} example
  * @param {Record<string, string>} env
  * @returns {Record<string, string>}
@@ -118,6 +118,8 @@ export function classifyEnv(entries, { hasEnvFile = true } = {}) {
   const secretValues = {}
   /** @type {string[]} */
   const missingSecrets = []
+  /** @type {string[]} */
+  const missingPublic = []
 
   for (const [key, value] of Object.entries(entries)) {
     if (key.startsWith(PUBLIC_PREFIX)) {
@@ -182,10 +184,21 @@ export function classifyEnv(entries, { hasEnvFile = true } = {}) {
       )
     }
     values[name] = { type: /** @type {ValueType} */ ([...kinds][0]), envKey: group.envKey, perEnv }
+    for (const environment of environments) {
+      if (group.perEnv[environment] === '') missingPublic.push(`${PUBLIC_PREFIX}${group.envKey}__${environment}`)
+    }
   }
 
   /** @type {string[]} */
   const warnings = []
+  if (missingPublic.length) {
+    const empty = `${missingPublic.join(', ')} ${missingPublic.length === 1 ? 'is' : 'are'} empty in AppConfig`
+    warnings.push(
+      hasEnvFile
+        ? `.env lacks ${missingPublic.join(', ')}: ${empty}.`
+        : `.env is missing: ${empty}. Copy .env.example to .env and fill it in.`,
+    )
+  }
   if (missingSecrets.length) {
     const empty = `${missingSecrets.join(', ')} ${missingSecrets.length === 1 ? 'is' : 'are'} empty in AppSecrets`
     warnings.push(

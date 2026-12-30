@@ -4,6 +4,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { main } from '../src/cli.js'
 import { androidAbiForCheck } from '../src/commands/check.js'
+import { generateAll } from '../src/codegen/index.js'
 import { gen } from '../src/commands/gen.js'
 import { CliError } from '../src/lib/log.js'
 import { ANDROID_ABIS, nativeTargetsFor } from '../src/logic/build.js'
@@ -107,6 +108,29 @@ test('a hand-written .env.example is never removed', () => {
   writeFileSync(path.join(dir, '.env.example'), 'MY_OWN_KEY=\n')
   assert.deepEqual(gen(dir, { quiet: true }).removed, [])
   assert.ok(existsSync(path.join(dir, '.env.example')))
+})
+
+test('blank public keys in .env.example still generate, and warn when .env is missing', () => {
+  const dir = tempProject()
+  writeFileSync(
+    path.join(dir, '.env.example'),
+    [
+      'GEEKNATIVE_PUBLIC_TITLE__development=',
+      'GEEKNATIVE_PUBLIC_TITLE__staging=',
+      'GEEKNATIVE_PUBLIC_TITLE__production=',
+      '',
+    ].join('\n'),
+  )
+  const { outputs, warnings } = generateAll(dir)
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /\.env is missing: GEEKNATIVE_PUBLIC_TITLE__development/)
+  assert.match(warnings[0], /Copy \.env\.example to \.env and fill it in/)
+  assert.ok(outputs.some((output) => output.path === '.env.example'))
+  assert.doesNotThrow(() => gen(dir, { quiet: true }))
+  assert.match(
+    outputs.find((output) => String(output.path).endsWith('AppConfig.swift'))?.content ?? '',
+    /static let title: String/,
+  )
 })
 
 test('cli gen accepts --active for single-slice platform runs and rejects unknown platforms', async () => {
