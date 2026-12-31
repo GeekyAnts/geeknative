@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { locationPlugin } from '../web/index.js'
+import { locationPlugin, placeName } from '../web/index.js'
 
 const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
 
@@ -78,7 +78,7 @@ describe('web host', { concurrency: false }, () => {
     }, async () => {
       const body = JSON.parse(await locationPlugin('get_current_location', '{"accuracy":"high"}'))
       assert.equal(body.ok, true)
-      assert.deepEqual(body.data, { latitude: 12.97, longitude: 77.59, accuracy: 6 })
+      assert.deepEqual(body.data, { latitude: 12.97, longitude: 77.59, accuracy: 6, name: null })
       assert.equal(options.enableHighAccuracy, true)
       assert.equal(options.maximumAge, 0)
       const remembered = JSON.parse(await locationPlugin('get_last_known_location', '{}'))
@@ -103,6 +103,52 @@ describe('web host', { concurrency: false }, () => {
       assert.equal(body.ok, true)
       assert.equal(high, false)
     })
+  })
+
+  test('a reverse geocode fills the location name', async () => {
+    await withHost(() => {
+      setNavigator({
+        geolocation: {
+          getCurrentPosition(success) {
+            success({ coords: { latitude: 12.97, longitude: 77.59, accuracy: 6 } })
+          },
+        },
+      })
+      globalThis.fetch = async (url) => {
+        assert.match(String(url), /nominatim\.openstreetmap\.org\/reverse/)
+        assert.match(String(url), /lat=12\.97/)
+        assert.match(String(url), /lon=77\.59/)
+        return {
+          ok: true,
+          async json() {
+            return {
+              name: 'Bengaluru',
+              display_name: 'Bengaluru, Karnataka, India',
+              address: { city: 'Bengaluru', state: 'Karnataka', country: 'India' },
+            }
+          },
+        }
+      }
+    }, async () => {
+      const body = JSON.parse(await locationPlugin('get_current_location', '{"accuracy":"high"}'))
+      assert.equal(body.ok, true)
+      assert.equal(body.data.name, 'Bengaluru, Karnataka, India')
+      const remembered = JSON.parse(await locationPlugin('get_last_known_location', '{}'))
+      assert.equal(remembered.data.name, 'Bengaluru, Karnataka, India')
+    })
+  })
+
+  test('placeName prefers city, region, and country', () => {
+    assert.equal(
+      placeName({
+        name: 'MG Road',
+        display_name: 'MG Road, Bengaluru, Karnataka, India',
+        address: { city: 'Bengaluru', state: 'Karnataka', country: 'India' },
+      }),
+      'Bengaluru, Karnataka, India',
+    )
+    assert.equal(placeName({ display_name: 'Somewhere' }), 'Somewhere')
+    assert.equal(placeName(null), null)
   })
 
   test('a denied geolocation error stays permission_denied', async () => {
@@ -144,10 +190,15 @@ describe('web host', { concurrency: false }, () => {
  * @param {() => Promise<void>} run
  */
 async function withHost(install, run) {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => {
+    throw new Error('offline')
+  }
   install()
   try {
     await run()
   } finally {
+    globalThis.fetch = originalFetch
     if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator)
   }
 }

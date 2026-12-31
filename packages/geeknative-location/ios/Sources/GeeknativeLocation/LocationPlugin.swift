@@ -27,8 +27,9 @@ public enum LocationPlugin: Sendable {
 private final class LocationHost: NSObject {
     static let shared = LocationHost()
     private let manager = CLLocationManager()
+    private let geocoder = CLGeocoder()
     private var permissionWaiters: [CheckedContinuation<String, Never>] = []
-    private var locationWaiter: CheckedContinuation<[String: Double], Error>?
+    private var locationWaiter: CheckedContinuation<CLLocation, Error>?
 
     private override init() {
         super.init()
@@ -49,17 +50,47 @@ private final class LocationHost: NSObject {
         }
     }
 
-    func current() async throws -> [String: Double] {
-        if let fix = manager.location.map(locationFix(from:)) { return fix }
-        manager.desiredAccuracy = kCLLocationAccuracyBest
-        return try await withCheckedThrowingContinuation { continuation in
-            locationWaiter = continuation
-            manager.requestLocation()
+    func current() async throws -> [String: Any] {
+        let location: CLLocation
+        if let cached = manager.location {
+            location = cached
+        } else {
+            manager.desiredAccuracy = kCLLocationAccuracyBest
+            location = try await withCheckedThrowingContinuation { continuation in
+                locationWaiter = continuation
+                manager.requestLocation()
+            }
         }
+        return await namedFix(from: location)
     }
 
-    func lastKnown() -> [String: Double]? {
-        manager.location.map(locationFix(from:))
+    func lastKnown() async -> [String: Any]? {
+        guard let location = manager.location else { return nil }
+        return await namedFix(from: location)
+    }
+
+    private func namedFix(from location: CLLocation) async -> [String: Any] {
+        var fix: [String: Any] = locationFix(from: location)
+        if let name = await reverseGeocode(location) {
+            fix["name"] = name
+        } else {
+            fix["name"] = NSNull()
+        }
+        return fix
+    }
+
+    private func reverseGeocode(_ location: CLLocation) async -> String? {
+        await withCheckedContinuation { continuation in
+            let finish = ResumeOnce(continuation)
+            geocoder.cancelGeocode()
+            geocoder.reverseGeocodeLocation(location) { placemarks, _ in
+                finish.resume(placemarks?.first.flatMap { placeName(from: $0) })
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                self?.geocoder.cancelGeocode()
+                finish.resume(nil)
+            }
+        }
     }
 
     private func map(_ status: CLAuthorizationStatus) -> String {
@@ -84,7 +115,7 @@ extension LocationHost: @MainActor CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last, let waiter = locationWaiter else { return }
         locationWaiter = nil
-        waiter.resume(returning: locationFix(from: location))
+        waiter.resume(returning: location)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -94,12 +125,49 @@ extension LocationHost: @MainActor CLLocationManagerDelegate {
     }
 }
 
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<String?, Never>?
+
+    init(_ continuation: CheckedContinuation<String?, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume(_ value: String?) {
+        lock.lock()
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(returning: value)
+    }
+}
+
 func locationFix(from location: CLLocation) -> [String: Double] {
     [
         "latitude": location.coordinate.latitude,
         "longitude": location.coordinate.longitude,
         "accuracy": max(0, location.horizontalAccuracy),
     ]
+}
+
+func placeName(from placemark: CLPlacemark) -> String? {
+    placeName(
+        locality: placemark.locality ?? placemark.subLocality ?? placemark.name,
+        region: placemark.administrativeArea,
+        country: placemark.country,
+        fallback: placemark.name
+    )
+}
+
+func placeName(locality: String?, region: String?, country: String?, fallback: String?) -> String? {
+    var parts: [String] = []
+    for value in [locality, region, country, fallback] {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { continue }
+        if parts.contains(trimmed) { continue }
+        parts.append(trimmed)
+        if parts.count == 3 { break }
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: ", ")
 }
 
 private func envelope(ok value: Any?) -> String {

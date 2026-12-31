@@ -5,6 +5,7 @@ description: Release notes for geeknative.
 
 ## Unreleased
 
+- **Location name:** `geeknative_location::get_current_location` and `get_last_known_location` return `name` with the coordinates. The host reverse geocodes a place label such as city, region, and country. `name` is `None` when that lookup fails. See [Capability packages](/docs/guides/packages/).
 - **Notification presenter:** the starter presents a due inbox row as an in-app banner while the app is on screen, or as an OS notification when it is not. `deliverAt: null` stays inbox only. A tap carries `route` and `routeParams`. After sign-in the app may call `setUserId` so installs can be targeted. Existing stock apps pick this up with `make migrate`. See [Notifications](/docs/concepts/notifications/).
 - **Blank `.env.example`:** `make gen` writes every public and secret key with an empty value. Real values stay in git-ignored `.env`. Empty public values warn the same way empty secrets do, and `make doctor` copies the example and reports those keys too. Copy a filled `.env.example` to `.env` before regenerating, because the next `make gen` blanks the committed example.
 - **Install registration:** `firestore.rules` no longer require `request.appCheck.token`. Firestore rules cannot read that field, so every device write was denied and the notifications admin listed no devices. Existing projects pick up the rules with `make migrate`, then Connect Firebase again to publish them.

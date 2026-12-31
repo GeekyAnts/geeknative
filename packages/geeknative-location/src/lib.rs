@@ -32,6 +32,9 @@ pub struct LocationFix {
     pub latitude: f64,
     pub longitude: f64,
     pub accuracy: f64,
+    /// Human-readable place, typically city, region, and country. `None` when the host cannot resolve it.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 /// Asks the host for location permission. `precise` requests full accuracy.
@@ -44,12 +47,12 @@ pub async fn get_permission() -> Result<String, PluginError> {
     invoke("location", "get_permission", &serde_json::json!({})).await
 }
 
-/// Reads the current position.
+/// Reads the current position, including a place name when the host can resolve one.
 pub async fn get_current_location(options: &LocationOptions) -> Result<LocationFix, PluginError> {
     invoke("location", "get_current_location", options).await
 }
 
-/// Returns the last fix the host already has, if any.
+/// Returns the last fix the host already has, if any. The name is filled the same way as a current reading.
 pub async fn get_last_known_location() -> Result<Option<LocationFix>, PluginError> {
     invoke("location", "get_last_known_location", &serde_json::json!({})).await
 }
@@ -76,7 +79,7 @@ mod tests {
     }
 
     fn fix() -> serde_json::Value {
-        json!({ "latitude": 12.97, "longitude": 77.59, "accuracy": 5.0 })
+        json!({ "latitude": 12.97, "longitude": 77.59, "accuracy": 5.0, "name": "Bengaluru, Karnataka, India" })
     }
 
     #[tokio::test]
@@ -91,6 +94,18 @@ mod tests {
         assert_eq!(reading.latitude, 12.97);
         assert_eq!(reading.longitude, 77.59);
         assert_eq!(reading.accuracy, 5.0);
+        assert_eq!(reading.name.as_deref(), Some("Bengaluru, Karnataka, India"));
+    }
+
+    #[tokio::test]
+    async fn a_fix_without_a_name_still_deserializes() {
+        let _guard = MockGuard::install();
+        install_mock_plugin("location", |_method, _payload| {
+            Ok(json!({ "latitude": 12.97, "longitude": 77.59, "accuracy": 5.0 }))
+        });
+        let reading = get_current_location(&LocationOptions::high()).await.unwrap();
+        assert_eq!(reading.latitude, 12.97);
+        assert_eq!(reading.name, None);
     }
 
     #[tokio::test]
@@ -152,6 +167,7 @@ mod tests {
         install_mock_plugin("location", |_method, _payload| Ok(fix()));
         let reading = get_last_known_location().await.unwrap().unwrap();
         assert_eq!(reading.latitude, 12.97);
+        assert_eq!(reading.name.as_deref(), Some("Bengaluru, Karnataka, India"));
     }
 
     #[tokio::test]

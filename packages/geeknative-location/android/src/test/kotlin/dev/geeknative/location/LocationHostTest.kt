@@ -101,7 +101,7 @@ class LocationHostTest {
         assertEquals(LocationManager.FUSED_PROVIDER, LocationPlugin.chooseProvider(manager, high = true))
     }
 
-    @Test(timeout = 8000)
+    @Test(timeout = 20000)
     fun currentLocationReturnsTheDeliveredFix() {
         shadowOf(context).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         val manager = context.getSystemService(LocationManager::class.java)
@@ -131,6 +131,7 @@ class LocationHostTest {
         assertEquals(12.97, data.getDouble("latitude"), 0.0001)
         assertEquals(77.59, data.getDouble("longitude"), 0.0001)
         assertEquals(8.0, data.getDouble("accuracy"), 0.0001)
+        assertTrue(data.has("name"))
     }
 
     @Test
@@ -149,6 +150,18 @@ class LocationHostTest {
         assertEquals(12.5, data.getDouble("latitude"), 0.0001)
         assertEquals(77.5, data.getDouble("longitude"), 0.0001)
         assertEquals(0.0, data.getDouble("accuracy"), 0.0001)
+        assertTrue(data.has("name"))
+    }
+
+    @Test
+    fun placeNameJoinsCityRegionAndCountry() {
+        assertEquals(
+            "Bengaluru, Karnataka, India",
+            LocationPlugin.placeName("Bengaluru", "Karnataka", "India", "MG Road"),
+        )
+        assertEquals("MG Road", LocationPlugin.placeName(null, null, null, "MG Road"))
+        assertNull(LocationPlugin.placeName("  ", null, null, null))
+        assertEquals("Bengaluru, India", LocationPlugin.placeName("Bengaluru", "Bengaluru", "India", null))
     }
 
     private fun reading(latitude: Double, longitude: Double, accuracy: Float, time: Long): Location {

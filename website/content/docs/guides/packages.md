@@ -31,11 +31,13 @@ let fix = geeknative_location::get_current_location(
 ).await?;
 ```
 
+The reading is `{ latitude, longitude, accuracy, name }`. `name` is a place label such as `Bengaluru, Karnataka, India` when the host can reverse geocode the coordinates. It is `None` when that lookup fails. iOS uses `CLGeocoder`. Android uses `Geocoder`. Web asks OpenStreetMap Nominatim.
+
 `geeknative_location::get_current_location` calls `geeknative_sdk_core::invoke`. The app installs one plugin host into that crate at launch. The package looks the host up in the same crate, so both sides must depend on the same `geeknative-sdk-core` version. `add-package` refuses a mismatch.
 
 The host returns the same JSON envelope as `geeknative native-module`: `{"ok":true,"data":...}` or `{"ok":false,"code","message"}`.
 
-Location still needs a usage string and Android permissions. `add-package` prints them. Set `INFOPLIST_KEY_NSLocationWhenInUseUsageDescription` in `apps/ios/Config/App.xcconfig`. Add `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION` to `AndroidManifest.xml` until the published Android archive merges them.
+Location still needs a usage string and Android permissions. `add-package` prints them. Set `INFOPLIST_KEY_NSLocationWhenInUseUsageDescription` in `apps/ios/Config/App.xcconfig`. Add `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, and `INTERNET` to `AndroidManifest.xml` until the published Android archive merges them.
 
 Camera is the same shape. Install it with `npx geeknative add-package geeknative-camera`, then call `geeknative_camera::capture_photo` with `CameraOptions::back()` or `CameraOptions::front()`. That opens the device camera. The person takes the photo, and the host returns that camera's JPEG at full quality as `{ mime_type, width, height, base64 }`. On Android, `CameraOptions::front()` asks the camera app for the front camera. A desktop browser takes a still from the webcam at the largest size the camera offers. `record_video` opens the camera in video mode and returns `{ mime_type, uri, duration_ms, width, height }`. `VideoOptions::back()` and `VideoOptions::front()` take `max_duration` in seconds and `low_quality`. A limit of `0` leaves the length to the device camera. A desktop browser records for 15 seconds in that case. `scan_barcode` takes one still and returns `{ type, value }`. `ScanOptions::types` limits the symbologies (`qr`, `ean13`, `ean8`, `code128`, `code39`, `code93`, `upce`, `pdf417`, `aztec`, `data_matrix`, `itf`, `codabar`). An empty list accepts every type the host can read. No barcode in the still is `not_found`. A browser without `BarcodeDetector` returns `unavailable`. Set `INFOPLIST_KEY_NSCameraUsageDescription` and `INFOPLIST_KEY_NSMicrophoneUsageDescription`. Android needs `CAMERA` and `RECORD_AUDIO`.
 

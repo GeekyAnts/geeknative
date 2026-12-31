@@ -4,13 +4,19 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Address
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.util.Locale
 import kotlin.coroutines.resume
 
 /**
@@ -62,17 +68,17 @@ object LocationPlugin {
             continuation.invokeOnCancellation { manager.removeUpdates(listener) }
             manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
         }
-        return ok(fix(location))
+        return ok(namedFix(context, location))
     }
 
     @SuppressLint("MissingPermission")
-    private fun lastKnown(context: Context): JSONObject? {
+    private suspend fun lastKnown(context: Context): JSONObject? {
         if (permission(context) != "granted") return null
         val manager = context.getSystemService(LocationManager::class.java)
         val location = knownProviders()
             .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
             .maxByOrNull { it.time }
-        return location?.let { fix(it) }
+        return location?.let { namedFix(context, it) }
     }
 
     internal fun chooseProvider(manager: LocationManager, high: Boolean): String? {
@@ -105,6 +111,55 @@ object LocationPlugin {
 
     private fun enabled(manager: LocationManager, provider: String): Boolean {
         return runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+    }
+
+    private suspend fun namedFix(context: Context, location: Location): JSONObject {
+        val json = fix(location)
+        val name = reverseGeocode(context, location.latitude, location.longitude)
+        json.put("name", name ?: JSONObject.NULL)
+        return json
+    }
+
+    private suspend fun reverseGeocode(context: Context, latitude: Double, longitude: Double): String? {
+        if (!Geocoder.isPresent()) return null
+        val geocoder = Geocoder(context, Locale.getDefault())
+        val address = withTimeoutOrNull(5_000) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    suspendCancellableCoroutine { continuation ->
+                        geocoder.getFromLocation(latitude, longitude, 1) { results ->
+                            if (continuation.isActive) continuation.resume(results.firstOrNull())
+                        }
+                    }
+                } else {
+                    withContext(Dispatchers.IO) {
+                        @Suppress("DEPRECATION")
+                        geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
+                    }
+                }
+            }.getOrNull()
+        }
+        return address?.let(::placeName)
+    }
+
+    internal fun placeName(address: Address): String? {
+        return placeName(
+            locality = address.locality ?: address.subLocality ?: address.featureName,
+            region = address.adminArea,
+            country = address.countryName,
+            fallback = address.getAddressLine(0) ?: address.featureName,
+        )
+    }
+
+    internal fun placeName(locality: String?, region: String?, country: String?, fallback: String?): String? {
+        val parts = mutableListOf<String>()
+        for (value in listOf(locality, region, country, fallback)) {
+            val trimmed = value?.trim().orEmpty()
+            if (trimmed.isEmpty() || parts.contains(trimmed)) continue
+            parts.add(trimmed)
+            if (parts.size == 3) break
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")
     }
 
     private fun fix(location: Location): JSONObject = JSONObject()

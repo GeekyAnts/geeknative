@@ -46,12 +46,12 @@ function current(geolocation, payloadJson) {
   const high = payloadJson.includes('"high"')
   return new Promise((resolve) => {
     geolocation.getCurrentPosition(
-      (position) => {
-        const fix = {
+      async (position) => {
+        const fix = await namedFix({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           accuracy: position.coords.accuracy,
-        }
+        })
         lastFix.current = fix
         resolve(ok(fix))
       },
@@ -59,6 +59,82 @@ function current(geolocation, payloadJson) {
       { enableHighAccuracy: high, timeout: 15000, maximumAge: 0 },
     )
   })
+}
+
+/**
+ * @param {{ latitude: number, longitude: number, accuracy: number }} coords
+ */
+async function namedFix(coords) {
+  return { ...coords, name: await reverseGeocode(coords.latitude, coords.longitude) }
+}
+
+/**
+ * @param {number} latitude
+ * @param {number} longitude
+ * @returns {Promise<string | null>}
+ */
+async function reverseGeocode(latitude, longitude) {
+  if (typeof fetch !== 'function') return null
+  const controller = typeof AbortController === 'function' ? new AbortController() : undefined
+  const timer = controller ? setTimeout(() => controller.abort(), 5000) : undefined
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(String(longitude))}`
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: controller?.signal,
+    })
+    if (!response.ok) return null
+    return placeName(await response.json())
+  } catch {
+    return null
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+/**
+ * @param {unknown} body
+ * @returns {string | null}
+ */
+export function placeName(body) {
+  if (!body || typeof body !== 'object') return null
+  const record = /** @type {{ name?: unknown, display_name?: unknown, address?: Record<string, unknown> }} */ (body)
+  const address = record.address && typeof record.address === 'object' ? record.address : {}
+  return joinPlaceName(
+    firstString(address.city, address.town, address.village, address.municipality, address.suburb, record.name),
+    firstString(address.state, address.region, address.county),
+    firstString(address.country),
+    firstString(record.display_name, record.name),
+  )
+}
+
+/**
+ * @param {...unknown} values
+ * @returns {string | null}
+ */
+function firstString(...values) {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim()
+  }
+  return null
+}
+
+/**
+ * @param {string | null} locality
+ * @param {string | null} region
+ * @param {string | null} country
+ * @param {string | null} fallback
+ * @returns {string | null}
+ */
+function joinPlaceName(locality, region, country, fallback) {
+  /** @type {string[]} */
+  const parts = []
+  for (const value of [locality, region, country, fallback]) {
+    if (!value || parts.includes(value)) continue
+    parts.push(value)
+    if (parts.length === 3) break
+  }
+  return parts.length ? parts.join(', ') : null
 }
 
 /** @param {unknown} data */
